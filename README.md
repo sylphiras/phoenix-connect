@@ -1,8 +1,8 @@
 # 🔥 Phoenix Connect
 
-**A community chat platform where every feature is free.**
+**A community chat platform where almost everything is free.**
 
-Phoenix Connect is a real-time platform for communities, friends, and creators: servers, text, voice, video, streaming, and everything in between. It aims to match the full feature set of today's leading community chat apps, with one big difference: **there is no paid tier.** HD streaming, large uploads, custom emoji everywhere, profile customization, and server perks are included for everyone.
+Phoenix Connect is a real-time platform for communities, friends, and creators: servers, text, voice, video, streaming, and everything in between. It aims to match the full feature set of today's leading community chat apps, with one big difference: **far more is free.** Custom emoji everywhere, animated avatars, profile effects, per-server profiles, and the soundboard are included for everyone. A cheap optional subscription, **Phoenix Plus**, adds a short list of extras, and servers can be powered up with **Flares** (Phoenix's version of server boosting).
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
@@ -32,7 +32,9 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
   - [Notifications](#notifications)
   - [Search](#search)
   - [Settings, accessibility, and clients](#settings-accessibility-and-clients)
-- [Premium perks, free for everyone](#premium-perks-free-for-everyone)
+- [Free vs. Phoenix Plus](#free-vs-phoenix-plus)
+- [Flares (server boosting)](#flares-server-boosting)
+- [Badges](#badges)
 - [Phoenix signature features](#phoenix-signature-features)
 - [How Phoenix makes money](#how-phoenix-makes-money)
 - [Roadmap](#roadmap)
@@ -43,9 +45,9 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
 
 ## Principles
 
-1. **Everything free.** No subscription, no paywalled perks. Features that other platforms charge for are standard here.
+1. **Generous for free.** Most features other platforms charge for are standard here. Only a short, clearly listed set of extras is in Phoenix Plus.
 2. **Privacy first.** End-to-end encrypted DMs, minimal data collection, clear controls, and no selling user data.
-3. **Community owned.** Server owners get powerful tools without needing to buy boosts.
+3. **Community owned.** Every server gets the full moderation and community toolset for free; Flares only add extra slots and polish.
 4. **Fast and real-time.** Messages, presence, and typing indicators feel instant.
 5. **Open to builders.** A public API, bots, and webhooks from day one.
 
@@ -72,7 +74,7 @@ Supporting pieces likely to be added as the build starts (not final):
 
 ## Feature list
 
-Every feature below is free for every user.
+Features below are free for every user unless marked **(Plus)** for Phoenix Plus or **(Flares)** for boosted servers.
 
 ### Accounts and profiles
 
@@ -88,6 +90,7 @@ Every feature below is free for every user.
 - Connected accounts (gaming platforms, music, streaming, social)
 - Multiple account switching
 - Data export and account deletion
+- Profile badges (see [Badges](#badges))
 
 ### Friends and social
 
@@ -111,12 +114,12 @@ Every feature below is free for every user.
 - Create servers from templates or from scratch
 - Server icon, banner, invite splash, and description
 - Invite links with expiry, use limits, and temporary membership
-- **Custom vanity invite URLs for every server**
+- Custom vanity invite URLs **(Flares, Level 3)**
 - Categories to group channels, with drag-and-drop ordering
 - Server folders on the user's sidebar
 - Membership screening and rules acceptance
 - Onboarding questions and customized channel/role selection (see [Flight Paths](#flight-paths-onboarding))
-- Welcome screen and system messages (joins, boosts, etc.)
+- Welcome screen and system messages (joins, Flares, etc.)
 - Server templates (save and share a server's structure)
 - Server insights and analytics
 - Server ownership transfer
@@ -145,7 +148,8 @@ Every feature below is free for every user.
 - Reactions with any emoji, including **super reactions (burst reactions) for everyone**
 - Pinned messages
 - Polls
-- File and media uploads with previews, galleries, and alt text
+- File and media uploads with previews, galleries, and alt text (25 MB free; up to 500 MB with **Plus**)
+- Messages up to 2,000 characters (4,000 with **Plus**)
 - Link embeds and rich previews
 - Voice messages
 - GIF search and picker
@@ -162,7 +166,8 @@ Every feature below is free for every user.
 - Push-to-talk and voice activity detection
 - Per-user volume, server mute/deafen, and priority speaker
 - Video calls with camera and background blur/replacement
-- **Screen share and Go Live streaming in up to 4K / 60fps for everyone**
+- Screen share and Go Live streaming at 720p / 30fps for everyone
+- HD streaming at 1080p / 60fps **(Plus)**
 - Watch streams in voice channels with multiple viewers
 - Stream preview thumbnails
 - Video and voice in DMs and group DMs
@@ -173,7 +178,7 @@ Every feature below is free for every user.
 ### Roles and permissions
 
 - Unlimited roles with names, colors, and hierarchy
-- **Role icons and gradient/holographic role colors for every server**
+- Role icons and gradient role colors **(Flares, Level 2)**
 - Granular permissions at server, category, and channel level
 - Permission overrides per role and per user
 - Linked roles (based on connected accounts)
@@ -218,11 +223,11 @@ Every feature below is free for every user.
 - Unicode emoji with skin tones
 - **Custom emoji and animated emoji usable in every server and DM**
 - Custom stickers per server
-- **Expanded emoji and sticker slots for every server** (no boost needed)
+- Expanded emoji, sticker, and soundboard slots **(Flares)**
 - Emoji and sticker picker with favorites and search
 - **Soundboard** with default and custom sounds, **usable in any server for everyone**
 - Voice channel entrance sounds
-- Custom app icons and client themes
+- Custom app icons and client themes **(Plus)**
 
 ### Activities and apps
 
@@ -262,7 +267,7 @@ Every feature below is free for every user.
 
 ### Settings, accessibility, and clients
 
-- Light, dark, and custom themes; compact and cozy message display
+- Light and dark themes (custom client themes with **Plus**); compact and cozy message display
 - Font scaling, zoom, and saturation controls
 - Screen reader support, reduced motion, and keyboard navigation
 - Text-to-speech and speech captions
@@ -274,27 +279,72 @@ Every feature below is free for every user.
 
 ---
 
-## Premium perks, free for everyone
+## Free vs. Phoenix Plus
 
-On other platforms these require a paid subscription or server boosts. In Phoenix Connect, they are standard.
+| Perk | Free | Phoenix Plus |
+|---|---|---|
+| Custom emoji and stickers anywhere | ✅ | ✅ |
+| Animated avatars, banners, profile effects, decorations | ✅ | ✅ |
+| Per-server profiles | ✅ | ✅ |
+| Super reactions | ✅ | ✅ |
+| Soundboard sounds across servers | ✅ | ✅ |
+| Message length | 2,000 characters | **4,000 characters** |
+| File upload size | 25 MB | **500 MB** ⚠️ |
+| Streaming and screen share | 720p / 30fps | **HD 1080p / 60fps** |
+| Servers you can join | 100 | **200+** (target: 300) |
+| Custom app icons | ❌ | ✅ |
+| Custom client themes | Light / dark only | ✅ |
+| Plus badge | ❌ | ✅ |
+| Free Flares | ❌ | **1 Flare per month** |
+| Flare discount | ❌ | 20% off |
 
-| Perk | Phoenix Connect |
+> ⚠️ **Large file warning:** Files over 25 MB uploaded with Plus are **automatically deleted 7 days after upload.** The uploader sees a warning before sending, and the file shows an expiry date in chat. Files of 25 MB or less are kept like normal messages.
+
+---
+
+## Flares (server boosting)
+
+**Flares** are Phoenix's version of server boosting. Members buy Flares and give them to servers they love; the more Flares a server has, the higher its **Flare Level** and the more perks it unlocks for everyone in it.
+
+- Price target: **$1.99 per Flare per month** (Plus members get 1 free Flare a month and 20% off more)
+- Flares can be moved to another server after 7 days
+- Servers lose a level if their Flare count drops, with a 3-day grace period
+
+| Perk | No Flares | Level 1 (2 Flares) | Level 2 (7 Flares) | Level 3 (14 Flares) |
+|---|---|---|---|---|
+| Emoji slots | 50 | 100 | 150 | 250 |
+| Sticker slots | 5 | 15 | 30 | 60 |
+| Soundboard slots | 8 | 24 | 36 | 48 |
+| Voice audio quality | 96 kbps | 128 kbps | 256 kbps | 384 kbps |
+| Stream quality for members | 720p / 30fps | 720p / 60fps | 1080p / 60fps | 1080p / 60fps |
+| Upload limit for all members | 25 MB | 25 MB | 50 MB | 100 MB |
+| Animated server icon | ❌ | ✅ | ✅ | ✅ |
+| Invite splash background | ❌ | ✅ | ✅ | ✅ |
+| Server banner | ❌ | ❌ | ✅ | ✅ (animated) |
+| Role icons and gradient role colors | ❌ | ❌ | ✅ | ✅ |
+| **Custom vanity invite URL** | ❌ | ❌ | ❌ | ✅ |
+
+**Perks for people who give Flares:**
+- A **Flare badge** that grows over time (1 month, 3 months, 6 months, 1 year, 2 years)
+- A special "Flared" role and highlighted name in the server's member list
+
+---
+
+## Badges
+
+| Badge | Who gets it |
 |---|---|
-| HD streaming and screen share | Up to 4K / 60fps for everyone |
-| File upload size | Large uploads for every user (target: 500 MB) |
-| Custom emoji and stickers anywhere | Use any emoji or sticker you have access to, in any server or DM |
-| Animated avatars, banners, profile themes | Included |
-| Per-server profiles | Included |
-| Avatar decorations and profile effects | Included |
-| Super reactions | Included |
-| Longer messages | Up to 4,000 characters for everyone |
-| Custom app icons and client themes | Included |
-| Soundboard sounds across servers | Included |
-| More servers joined | High limit for everyone (target: 200) |
-| Custom profile badge | A "Phoenix" badge for everyone |
-| **Server boost perks** | Every server gets the top tier automatically: max emoji, sticker, and soundboard slots, best audio quality, vanity URL, animated server icon and banner, invite background, role icons, and larger upload limits |
+| **Early Phoenix** | The **first 200 accounts** ever created on Phoenix Connect. Never given out again. |
+| **Phoenix Supporter** | Anyone who donates |
+| **Phoenix Plus** | Active Plus subscribers |
+| **Flare** | Members currently giving Flares to a server (grows with time) |
+| **Phoenix Staff** | Official Phoenix Connect employees only |
+| **Phoenix Moderator** | Official Trust & Safety team only |
+| **Phoenix Developer** | Official Phoenix engineering team only |
+| **Phoenix Support** | Official support team only |
+| **Phoenix Community Team** | Official community managers only |
 
-> Phoenix Connect earns money from a 15% marketplace cut, donations, the Phoenix Shop, and the optional Phoenix Plus subscription, never by locking features. See [How Phoenix makes money](#how-phoenix-makes-money).
+Staff badges (**Staff, Moderator, Developer, Support, Community Team**) can **only** be assigned by Phoenix administrators to verified staff accounts. They cannot be bought, earned, or requested, and the client shows a verification checkmark on hover so they can't be faked.
 
 ---
 
@@ -352,7 +402,7 @@ Built for streamers, artists, and community leaders.
 
 ## How Phoenix makes money
 
-Rule one: **no feature in the feature list is ever paywalled.** Phoenix earns money in four ways.
+Phoenix earns money in five ways.
 
 ### 1. 15% platform cut
 - Creators can sell server subscriptions, paid roles, exclusive channels, digital goods, and emoji/sticker/theme packs
@@ -362,32 +412,34 @@ Rule one: **no feature in the feature list is ever paywalled.** Phoenix earns mo
 ### 2. Donations and the Phoenix Supporter badge
 - Anyone can donate any amount, once or monthly
 - Every donor gets the **Phoenix Supporter badge** on their profile
-- Donations unlock no features; the badge is a thank-you
 
 ### 3. Phoenix Shop
-- Optional one-time purchases: exclusive avatar decorations, profile effects, nameplates, animated themes, sticker packs, soundboard packs, and app icons
-- Free users still get a large set of cosmetics; the Shop sells *extra* styles, not features
+- Optional one-time purchases: exclusive avatar decorations, profile effects, nameplates, sticker packs, and soundboard packs
+- Free users still get a large set of cosmetics; the Shop sells *extra* styles
 - Seasonal and limited collections, artist collaborations, and gifting to friends
 
-### 4. Phoenix Plus (cheap, limited subscription)
-A low-cost optional subscription (target: **$2.99/month or $29.99/year**). It is deliberately limited: it adds small extras and never takes anything away from free users.
+### 4. Phoenix Plus
+A cheap optional subscription (target: **$2.99/month or $29.99/year**) with a short list of extras:
 
-What Plus includes:
-- A **Plus badge** and a Plus-only profile frame
-- A small monthly **Shop credit** (for example, one free cosmetic a month)
-- Exclusive Plus-only profile themes and color effects
-- Early access to beta features before they roll out to everyone
-- Discount on Phoenix Shop purchases (for example, 15% off)
+- **Longer messages:** up to 4,000 characters
+- **Bigger file uploads:** up to 500 MB (⚠️ files over 25 MB are deleted after 7 days)
+- **HD streaming:** 1080p / 60fps
+- **More servers:** join 200+ servers
+- **Custom app icons and client themes**
+- **Plus badge**
+- **1 free Flare per month** and 20% off extra Flares
 
-What Plus does **not** include:
-- No HD streaming, upload size, emoji, profile, or server perks that free users lack (everyone already has those)
-- No boosts, no pay-to-win advantages, no extra Ember reputation
+See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
+
+### 5. Flares
+- Members buy Flares (target: $1.99 each per month) to power up servers
+- See [Flares (server boosting)](#flares-server-boosting)
 
 ### What Phoenix will never do
 - Sell user data
 - Read messages to target ads
 - Put ads in DMs or in the middle of conversations
-- Lock existing free features behind a paywall later
+- Take a feature away from free users after it has launched
 
 ---
 
@@ -403,12 +455,13 @@ What Plus does **not** include:
 - Real-time messaging over WebSockets: send, edit, delete, reply, reactions, typing, presence
 - Roles and permissions (basic hierarchy and channel overrides)
 - Friends, DMs, and group DMs
+- Badges, including **Early Phoenix** for the first 200 accounts and staff-only badges
 - File uploads and link embeds
 - Web client
 
 ### Phase 2: Voice and video
 - Voice channels, DM calls, and group calls (WebRTC SFU)
-- Video, screen share, and Go Live at HD/4K
+- Video, screen share, and Go Live (720p free, 1080p/60fps with Plus)
 - Stage channels
 - Noise suppression and voice settings
 
@@ -424,7 +477,6 @@ What Plus does **not** include:
 - Custom emoji, animated emoji, and stickers usable everywhere
 - Soundboard and entrance sounds
 - Profile themes, animated avatars/banners, decorations, per-server profiles
-- All "boost" perks enabled for every server
 - Polls, voice messages, super reactions
 
 ### Phase 5: Platform and developers
@@ -451,6 +503,7 @@ What Plus does **not** include:
 - Creator and app marketplace with a 15% platform cut and payouts
 - Donations with the Phoenix Supporter badge
 - Phoenix Plus subscription
+- Flares (server boosting) and Flare Levels
 
 ---
 
