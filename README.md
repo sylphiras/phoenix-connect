@@ -34,6 +34,7 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
   - [Settings, accessibility, and clients](#settings-accessibility-and-clients)
 - [Premium perks, free for everyone](#premium-perks-free-for-everyone)
 - [Phoenix signature features](#phoenix-signature-features)
+- [How Phoenix makes money](#how-phoenix-makes-money)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -293,7 +294,7 @@ On other platforms these require a paid subscription or server boosts. In Phoeni
 | Custom profile badge | Supporter-free "Phoenix" badge for everyone |
 | **Server boost perks** | Every server gets the top tier automatically: max emoji, sticker, and soundboard slots, best audio quality, vanity URL, animated server icon and banner, invite background, role icons, and larger upload limits |
 
-> Phoenix Connect will be sustained by optional donations, a creator marketplace, and sponsorships, never by locking features.
+> Phoenix Connect earns money from optional extras and from helping creators earn, never by locking features. See [How Phoenix makes money](#how-phoenix-makes-money).
 
 ---
 
@@ -349,6 +350,51 @@ Built for streamers, artists, and community leaders.
 
 ---
 
+## How Phoenix makes money
+
+Rule one: **no feature is ever paywalled.** Everything in the feature list stays free. Revenue comes from optional purchases, a share of money creators earn, and business customers.
+
+### 1. Phoenix Shop (cosmetics)
+- Optional one-time purchases: exclusive avatar decorations, profile effects, nameplates, animated themes, sticker packs, soundboard packs, and app icons
+- Free users still get a large set of cosmetics; the Shop sells *extra* styles, not features
+- Seasonal and limited collections, plus collaborations with artists and games
+- Gifting cosmetics to friends
+
+### 2. Creator marketplace (revenue share)
+- Creators sell server subscriptions, paid roles, exclusive channels, digital goods, and tips
+- Phoenix takes a small, transparent fee (target: 5-10%, lower than competitors)
+- Artists can sell emoji, sticker, and theme packs in the marketplace, and Phoenix takes a share of each sale
+
+### 3. App and Activity store
+- Developers sell premium bot features, games, and Activities
+- Phoenix takes a platform fee on in-app purchases (target: 10-15%)
+
+### 4. Phoenix Supporter (optional)
+- A voluntary monthly or one-time contribution for people who want to fund the platform
+- Supporters get a thank-you badge, early access to beta features, and a monthly Shop credit
+- Supporting unlocks **no features** that free users lack
+
+### 5. Phoenix for Business and Education
+- Paid plans for companies, schools, and large organizations that need extras such as SSO/SAML, compliance and data retention controls, admin consoles, guaranteed uptime (SLA), and priority support
+- Optional self-hosted or dedicated-region deployments
+
+### 6. Sponsored discovery and events (opt-in, privacy-safe)
+- Brands and game studios can sponsor events, Quests, or featured placement in server discovery
+- Clearly labeled, never based on message content, never inside DMs, and users can turn them off
+- Sponsored Quests reward users with cosmetics or Embers for trying a game or watching a stream
+
+### 7. Partnerships
+- Game launches, esports tournaments, and creator collaborations with revenue share
+- Official merch for Phoenix and for big community servers
+
+### What Phoenix will never do
+- Sell user data
+- Read messages to target ads
+- Put ads in DMs or in the middle of conversations
+- Lock existing free features behind a paywall later
+
+---
+
 ## Roadmap
 
 ### Phase 0: Foundation
@@ -396,12 +442,20 @@ Built for streamers, artists, and community leaders.
 - **Nests**
 - **Creator tools**: dashboard, subscriptions, content drops
 - Disappearing messages and device verification
+- Creator marketplace payouts and revenue share
 
 ### Phase 7: Apps and scale
 - Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android)
 - Game overlay, rich presence, and connected accounts
 - Horizontal scaling: sharded gateway, database replication, CDN
 - Accessibility audit and localization
+
+### Phase 8: Revenue
+- Phoenix Shop (cosmetics) and gifting
+- App and Activity store with developer payouts
+- Phoenix Supporter program
+- Phoenix for Business and Education plans
+- Opt-in sponsored Quests, events, and discovery placement
 
 ---
 
