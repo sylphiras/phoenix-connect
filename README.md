@@ -241,7 +241,7 @@ Every feature below is free for every user.
 - Developer portal with app management, tokens, and analytics
 - Rate limits and intents documented publicly
 - Sharding support for large bots
-- Server subscriptions and app monetization tools for creators (Phoenix takes no cut on free perks)
+- Server subscriptions and app monetization tools for creators (15% platform cut on sales)
 
 ### Notifications
 
@@ -291,10 +291,10 @@ On other platforms these require a paid subscription or server boosts. In Phoeni
 | Custom app icons and client themes | Included |
 | Soundboard sounds across servers | Included |
 | More servers joined | High limit for everyone (target: 200) |
-| Custom profile badge | Supporter-free "Phoenix" badge for everyone |
+| Custom profile badge | A "Phoenix" badge for everyone |
 | **Server boost perks** | Every server gets the top tier automatically: max emoji, sticker, and soundboard slots, best audio quality, vanity URL, animated server icon and banner, invite background, role icons, and larger upload limits |
 
-> Phoenix Connect earns money from optional extras and from helping creators earn, never by locking features. See [How Phoenix makes money](#how-phoenix-makes-money).
+> Phoenix Connect earns money from a 15% marketplace cut, donations, the Phoenix Shop, and the optional Phoenix Plus subscription, never by locking features. See [How Phoenix makes money](#how-phoenix-makes-money).
 
 ---
 
@@ -333,7 +333,7 @@ Small, persistent spaces for close groups inside or outside servers.
 Built for streamers, artists, and community leaders.
 
 - Creator dashboard with member growth, engagement, and event analytics
-- Server subscriptions and tip jars, with low platform fees
+- Server subscriptions and tip jars, with a flat 15% platform cut
 - Content drops: scheduled announcements, exclusive channels, and early access
 - Stream integration: go-live alerts and synced roles from streaming platforms
 - Fan rewards tied to Ember levels
@@ -352,40 +352,36 @@ Built for streamers, artists, and community leaders.
 
 ## How Phoenix makes money
 
-Rule one: **no feature is ever paywalled.** Everything in the feature list stays free. Revenue comes from optional purchases, a share of money creators earn, and business customers.
+Rule one: **no feature in the feature list is ever paywalled.** Phoenix earns money in four ways.
 
-### 1. Phoenix Shop (cosmetics)
+### 1. 15% platform cut
+- Creators can sell server subscriptions, paid roles, exclusive channels, digital goods, and emoji/sticker/theme packs
+- Developers can sell premium bot features, games, and Activities
+- Phoenix takes a flat, transparent **15% cut** of each sale; the creator or developer keeps 85%
+
+### 2. Donations and the Phoenix Supporter badge
+- Anyone can donate any amount, once or monthly
+- Every donor gets the **Phoenix Supporter badge** on their profile
+- Donations unlock no features; the badge is a thank-you
+
+### 3. Phoenix Shop
 - Optional one-time purchases: exclusive avatar decorations, profile effects, nameplates, animated themes, sticker packs, soundboard packs, and app icons
 - Free users still get a large set of cosmetics; the Shop sells *extra* styles, not features
-- Seasonal and limited collections, plus collaborations with artists and games
-- Gifting cosmetics to friends
+- Seasonal and limited collections, artist collaborations, and gifting to friends
 
-### 2. Creator marketplace (revenue share)
-- Creators sell server subscriptions, paid roles, exclusive channels, digital goods, and tips
-- Phoenix takes a small, transparent fee (target: 5-10%, lower than competitors)
-- Artists can sell emoji, sticker, and theme packs in the marketplace, and Phoenix takes a share of each sale
+### 4. Phoenix Plus (cheap, limited subscription)
+A low-cost optional subscription (target: **$2.99/month or $29.99/year**). It is deliberately limited: it adds small extras and never takes anything away from free users.
 
-### 3. App and Activity store
-- Developers sell premium bot features, games, and Activities
-- Phoenix takes a platform fee on in-app purchases (target: 10-15%)
+What Plus includes:
+- A **Plus badge** and a Plus-only profile frame
+- A small monthly **Shop credit** (for example, one free cosmetic a month)
+- Exclusive Plus-only profile themes and color effects
+- Early access to beta features before they roll out to everyone
+- Discount on Phoenix Shop purchases (for example, 15% off)
 
-### 4. Phoenix Supporter (optional)
-- A voluntary monthly or one-time contribution for people who want to fund the platform
-- Supporters get a thank-you badge, early access to beta features, and a monthly Shop credit
-- Supporting unlocks **no features** that free users lack
-
-### 5. Phoenix for Business and Education
-- Paid plans for companies, schools, and large organizations that need extras such as SSO/SAML, compliance and data retention controls, admin consoles, guaranteed uptime (SLA), and priority support
-- Optional self-hosted or dedicated-region deployments
-
-### 6. Sponsored discovery and events (opt-in, privacy-safe)
-- Brands and game studios can sponsor events, Quests, or featured placement in server discovery
-- Clearly labeled, never based on message content, never inside DMs, and users can turn them off
-- Sponsored Quests reward users with cosmetics or Embers for trying a game or watching a stream
-
-### 7. Partnerships
-- Game launches, esports tournaments, and creator collaborations with revenue share
-- Official merch for Phoenix and for big community servers
+What Plus does **not** include:
+- No HD streaming, upload size, emoji, profile, or server perks that free users lack (everyone already has those)
+- No boosts, no pay-to-win advantages, no extra Ember reputation
 
 ### What Phoenix will never do
 - Sell user data
@@ -452,10 +448,9 @@ Rule one: **no feature is ever paywalled.** Everything in the feature list stays
 
 ### Phase 8: Revenue
 - Phoenix Shop (cosmetics) and gifting
-- App and Activity store with developer payouts
-- Phoenix Supporter program
-- Phoenix for Business and Education plans
-- Opt-in sponsored Quests, events, and discovery placement
+- Creator and app marketplace with a 15% platform cut and payouts
+- Donations with the Phoenix Supporter badge
+- Phoenix Plus subscription
 
 ---
 
