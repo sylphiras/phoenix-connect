@@ -52,6 +52,7 @@ struct Presence {
 pub struct Gateway {
     tx: broadcast::Sender<Arc<Event>>,
     presence: Mutex<HashMap<u64, Presence>>,
+    voice: Mutex<HashMap<u64, crate::voice::VoiceState>>,
 }
 
 impl Default for Gateway {
@@ -66,12 +67,37 @@ impl Gateway {
         Self {
             tx,
             presence: Mutex::new(HashMap::new()),
+            voice: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn dispatch(&self, target: Target, name: &'static str, data: impl serde::Serialize) {
         let data = serde_json::to_value(data).unwrap_or(Value::Null);
         let _ = self.tx.send(Arc::new(Event { target, name, data }));
+    }
+
+    pub fn is_connected(&self, user_id: u64) -> bool {
+        self.presence.lock().unwrap().get(&user_id).map(|p| p.connections > 0).unwrap_or(false)
+    }
+
+    pub fn voice_state(&self, user_id: u64) -> Option<crate::voice::VoiceState> {
+        self.voice.lock().unwrap().get(&user_id).cloned()
+    }
+
+    pub fn set_voice_state(&self, user_id: u64, vs: Option<crate::voice::VoiceState>) {
+        let mut map = self.voice.lock().unwrap();
+        match vs {
+            Some(v) => {
+                map.insert(user_id, v);
+            }
+            None => {
+                map.remove(&user_id);
+            }
+        }
+    }
+
+    pub fn all_voice_states(&self) -> Vec<crate::voice::VoiceState> {
+        self.voice.lock().unwrap().values().cloned().collect()
     }
 
     /// Visible status of a user ("offline" when not connected or invisible).
@@ -229,6 +255,13 @@ async fn run(socket: WebSocket, state: AppState) {
                                 last_beat = tokio::time::Instant::now();
                                 if tx.send(frame("heartbeat_ack", Value::Null)).await.is_err() { break; }
                             }
+                            "voice_state_update" => {
+                                if let Ok(upd) = serde_json::from_value::<crate::voice::VoiceStateUpdate>(f.d.clone()) {
+                                    if let Err(e) = crate::voice::update_state(&state, user.id, upd).await {
+                                        let _ = tx.send(frame("error", json!({ "op": "voice_state_update", "message": e.to_string() }))).await;
+                                    }
+                                }
+                            }
                             "presence_update" => {
                                 let status = f.d.get("status").and_then(Value::as_str).unwrap_or("online");
                                 if ["online", "idle", "dnd", "invisible"].contains(&status) {
@@ -273,6 +306,17 @@ async fn run(socket: WebSocket, state: AppState) {
 
     if state.gateway.disconnect(user.id) {
         broadcast_presence(&state, user.id, "offline").await;
+    }
+    // When their last connection closes, they've left any call.
+    if !state.gateway.is_connected(user.id) {
+        if state.gateway.voice_state(user.id).is_some() {
+            let _ = crate::voice::update_state(
+                &state,
+                user.id,
+                crate::voice::VoiceStateUpdate { channel_id: None, self_mute: false, self_deaf: false, self_video: false, self_stream: false },
+            )
+            .await;
+        }
     }
 }
 
@@ -390,6 +434,8 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
         "dms": dms,
         "relationships": relationships,
         "presences": presences,
+        "voice_states": crate::voice::visible_states(state, user.id).await,
+        "voice_enabled": state.cfg.voice.enabled,
         "instance": { "name": state.cfg.server.instance_name, "version": env!("CARGO_PKG_VERSION") },
     }))
 }

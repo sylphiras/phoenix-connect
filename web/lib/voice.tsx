@@ -1,0 +1,357 @@
+"use client";
+
+import {
+
+  Room,
+  RoomEvent,
+  ScreenSharePresets,
+  Track,
+  VideoPresets,
+  type Participant,
+} from "livekit-client";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useApp } from "@/components/AppContext";
+import { api, ApiError } from "./api";
+
+export interface VoiceSettings {
+  inputId: string;
+  outputId: string;
+  noiseSuppression: boolean;
+  echoCancellation: boolean;
+  autoGainControl: boolean;
+  pushToTalk: boolean;
+  pushToTalkKey: string; // KeyboardEvent.code, e.g. "Backquote"
+  volumes: Record<string, number>; // per-user volume, 0..2
+}
+
+const SETTINGS_KEY = "phoenix_voice_settings";
+const defaults: VoiceSettings = {
+  inputId: "default",
+  outputId: "default",
+  noiseSuppression: true,
+  echoCancellation: true,
+  autoGainControl: true,
+  pushToTalk: false,
+  pushToTalkKey: "",
+  volumes: {},
+};
+
+function loadSettings(): VoiceSettings {
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+  } catch {
+    return defaults;
+  }
+}
+
+interface Voice {
+  room: Room | null;
+  channelId: string | null;
+  connecting: boolean;
+  error: string;
+  muted: boolean;
+  deafened: boolean;
+  camera: boolean;
+  screen: boolean;
+  speaking: Set<string>;
+  participants: Participant[];
+  settings: VoiceSettings;
+  /** Increments on any room change so tiles re-render. */
+  version: number;
+  join: (channelId: string) => Promise<void>;
+  leave: () => Promise<void>;
+  toggleMute: () => void;
+  toggleDeafen: () => void;
+  toggleCamera: () => Promise<void>;
+  toggleScreen: () => Promise<void>;
+  updateSettings: (patch: Partial<VoiceSettings>) => void;
+  setUserVolume: (userId: string, volume: number) => void;
+}
+
+const Ctx = createContext<Voice | null>(null);
+
+function livekitUrl(url: string) {
+  const override = process.env.NEXT_PUBLIC_LIVEKIT_URL;
+  if (override) return override;
+  if (url.startsWith("/")) return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${url}`;
+  return url;
+}
+
+export function VoiceProvider({ children }: { children: ReactNode }) {
+  const { send } = useApp();
+  const [room, setRoom] = useState<Room | null>(null);
+  const [channelId, setChannelId] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [deafened, setDeafened] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [screen, setScreen] = useState(false);
+  const [speaking, setSpeaking] = useState<Set<string>>(new Set());
+  const [version, setVersion] = useState(0);
+  const [settings, setSettings] = useState<VoiceSettings>(defaults);
+  const audioBox = useRef<HTMLDivElement>(null);
+  const pttDown = useRef(false);
+
+  useEffect(() => setSettings(loadSettings()), []);
+
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
+
+  // Tell everyone else what we're doing in the call.
+  useEffect(() => {
+    if (!channelId || !room) return;
+    send("voice_state_update", {
+      channel_id: channelId,
+      self_mute: muted,
+      self_deaf: deafened,
+      self_video: camera,
+      self_stream: screen,
+    });
+  }, [channelId, room, muted, deafened, camera, screen, send]);
+
+  const applyVolumes = useCallback(
+    (r: Room, deaf: boolean, s: VoiceSettings) => {
+      r.remoteParticipants.forEach((p) => p.setVolume(deaf ? 0 : (s.volumes[p.identity] ?? 1)));
+    },
+    [],
+  );
+
+  const leave = useCallback(async () => {
+    const r = room;
+    setRoom(null);
+    setChannelId(null);
+    setCamera(false);
+    setScreen(false);
+    setSpeaking(new Set());
+    send("voice_state_update", { channel_id: null });
+    if (r) await r.disconnect();
+    if (audioBox.current) audioBox.current.innerHTML = "";
+  }, [room, send]);
+
+  const join = useCallback(
+    async (cid: string) => {
+      if (channelId === cid) return;
+      setError("");
+      setConnecting(true);
+      try {
+        if (room) await leave();
+        const grant = await api<{ url: string; token: string; can_speak: boolean }>("POST", `/channels/${cid}/voice`);
+        const s = loadSettings();
+        const r = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+          audioCaptureDefaults: {
+            deviceId: s.inputId,
+            noiseSuppression: s.noiseSuppression,
+            echoCancellation: s.echoCancellation,
+            autoGainControl: s.autoGainControl,
+          },
+          audioOutput: { deviceId: s.outputId },
+          videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+          publishDefaults: {
+            videoEncoding: VideoPresets.h720.encoding,
+            screenShareEncoding: ScreenSharePresets.h720fps30.encoding,
+          },
+        });
+        r.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+          if (track.kind === Track.Kind.Audio && audioBox.current) {
+            const el = track.attach();
+            el.dataset.identity = participant.identity;
+            audioBox.current.appendChild(el);
+          }
+          bump();
+        })
+          .on(RoomEvent.TrackUnsubscribed, (track) => {
+            track.detach().forEach((el) => el.remove());
+            bump();
+          })
+          .on(RoomEvent.ParticipantConnected, (p) => {
+            p.setVolume(s.volumes[p.identity] ?? 1);
+            bump();
+          })
+          .on(RoomEvent.ParticipantDisconnected, bump)
+          .on(RoomEvent.TrackMuted, bump)
+          .on(RoomEvent.TrackUnmuted, bump)
+          .on(RoomEvent.LocalTrackPublished, bump)
+          .on(RoomEvent.LocalTrackUnpublished, (pub) => {
+            if (pub.source === Track.Source.ScreenShare) setScreen(false);
+            if (pub.source === Track.Source.Camera) setCamera(false);
+            bump();
+          })
+          .on(RoomEvent.ActiveSpeakersChanged, (speakers) => setSpeaking(new Set(speakers.map((p) => p.identity))))
+          .on(RoomEvent.Disconnected, () => {
+            setRoom((cur) => (cur === r ? null : cur));
+            setChannelId((cur) => (cur === cid ? null : cur));
+          });
+        await r.connect(livekitUrl(grant.url), grant.token);
+        await r.startAudio().catch(() => {});
+        const startMuted = !grant.can_speak || s.pushToTalk;
+        if (grant.can_speak) await r.localParticipant.setMicrophoneEnabled(!startMuted).catch((e) => setError(String(e.message ?? e)));
+        setMuted(startMuted);
+        setDeafened(false);
+        setRoom(r);
+        setChannelId(cid);
+        bump();
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : String((e as Error).message ?? e));
+      } finally {
+        setConnecting(false);
+      }
+    },
+    [channelId, room, leave, bump],
+  );
+
+  const toggleMute = useCallback(() => {
+    if (!room) return;
+    const next = !muted;
+    room.localParticipant.setMicrophoneEnabled(!next).catch(() => {});
+    setMuted(next);
+    if (!next && deafened) {
+      setDeafened(false);
+      applyVolumes(room, false, settings);
+    }
+  }, [room, muted, deafened, settings, applyVolumes]);
+
+  const toggleDeafen = useCallback(() => {
+    if (!room) return;
+    const next = !deafened;
+    setDeafened(next);
+    applyVolumes(room, next, settings);
+    // Deafening also mutes you, like every other chat app.
+    if (next && !muted) {
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      setMuted(true);
+    }
+  }, [room, deafened, muted, settings, applyVolumes]);
+
+  const toggleCamera = useCallback(async () => {
+    if (!room) return;
+    try {
+      await room.localParticipant.setCameraEnabled(!camera);
+      setCamera(!camera);
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    }
+  }, [room, camera]);
+
+  const toggleScreen = useCallback(async () => {
+    if (!room) return;
+    try {
+      // 720p at 30fps for everyone.
+      await room.localParticipant.setScreenShareEnabled(!screen, {
+        audio: true,
+        resolution: ScreenSharePresets.h720fps30.resolution,
+        contentHint: "detail",
+      });
+      setScreen(!screen);
+    } catch (e) {
+      // Cancelling the browser's picker is not an error worth showing.
+      if ((e as Error).name !== "NotAllowedError") setError(String((e as Error).message ?? e));
+    }
+  }, [room, screen]);
+
+  const updateSettings = useCallback(
+    (patch: Partial<VoiceSettings>) => {
+      setSettings((cur) => {
+        const next = { ...cur, ...patch };
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+        if (room) {
+          if (patch.inputId) room.switchActiveDevice("audioinput", patch.inputId).catch(() => {});
+          if (patch.outputId) room.switchActiveDevice("audiooutput", patch.outputId).catch(() => {});
+          if (patch.noiseSuppression !== undefined || patch.echoCancellation !== undefined || patch.autoGainControl !== undefined) {
+            const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+            mic?.mediaStreamTrack
+              .applyConstraints({
+                noiseSuppression: next.noiseSuppression,
+                echoCancellation: next.echoCancellation,
+                autoGainControl: next.autoGainControl,
+              })
+              .catch(() => {});
+          }
+        }
+        return next;
+      });
+    },
+    [room],
+  );
+
+  const setUserVolume = useCallback(
+    (userId: string, volume: number) => {
+      updateSettings({ volumes: { ...settings.volumes, [userId]: volume } });
+      if (room && !deafened) room.remoteParticipants.get(userId)?.setVolume(volume);
+    },
+    [room, deafened, settings.volumes, updateSettings],
+  );
+
+  // Push to talk: hold the key to speak while this tab is focused.
+  useEffect(() => {
+    if (!room || !settings.pushToTalk || !settings.pushToTalkKey) return;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== settings.pushToTalkKey || pttDown.current || deafened) return;
+      const t = e.target as HTMLElement;
+      if (t.tagName === "TEXTAREA" || t.tagName === "INPUT") return;
+      pttDown.current = true;
+      room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
+      setMuted(false);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== settings.pushToTalkKey || !pttDown.current) return;
+      pttDown.current = false;
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      setMuted(true);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [room, settings.pushToTalk, settings.pushToTalkKey, deafened]);
+
+  // Leave cleanly when the tab closes.
+  useEffect(() => {
+    const bye = () => room?.disconnect();
+    window.addEventListener("beforeunload", bye);
+    return () => window.removeEventListener("beforeunload", bye);
+  }, [room]);
+
+  const participants: Participant[] = room
+    ? [room.localParticipant, ...Array.from(room.remoteParticipants.values())]
+    : [];
+
+  return (
+    <Ctx.Provider
+      value={{
+        room,
+        channelId,
+        connecting,
+        error,
+        muted,
+        deafened,
+        camera,
+        screen,
+        speaking,
+        participants,
+        settings,
+        version,
+        join,
+        leave,
+        toggleMute,
+        toggleDeafen,
+        toggleCamera,
+        toggleScreen,
+        updateSettings,
+        setUserVolume,
+      }}
+    >
+      {children}
+      <div ref={audioBox} hidden aria-hidden="true" />
+    </Ctx.Provider>
+  );
+}
+
+export function useVoice() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useVoice outside VoiceProvider");
+  return ctx;
+}

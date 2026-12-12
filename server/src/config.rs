@@ -13,6 +13,28 @@ pub struct Config {
     pub storage: StorageConfig,
     pub safety: SafetyConfig,
     pub embeds: EmbedsConfig,
+    pub voice: VoiceConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct VoiceConfig {
+    pub enabled: bool,
+    /// LiveKit URL the browser connects to. A path like "/livekit" means "this site, over wss".
+    pub url: String,
+    pub api_key: String,
+    pub api_secret: String,
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: "/livekit".into(),
+            api_key: String::new(),
+            api_secret: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -98,6 +120,7 @@ impl Default for Config {
             storage: StorageConfig::default(),
             safety: SafetyConfig::default(),
             embeds: EmbedsConfig::default(),
+            voice: VoiceConfig::default(),
         }
     }
 }
@@ -150,6 +173,14 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_BIND") {
             cfg.server.bind = v;
+        }
+        if let (Ok(k), Ok(s)) = (std::env::var("LIVEKIT_API_KEY"), std::env::var("LIVEKIT_API_SECRET")) {
+            cfg.voice.enabled = true;
+            cfg.voice.api_key = k;
+            cfg.voice.api_secret = s;
+            if let Ok(u) = std::env::var("LIVEKIT_URL") {
+                cfg.voice.url = u;
+            }
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;

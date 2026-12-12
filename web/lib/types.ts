@@ -124,16 +124,31 @@ export interface Relationship {
   user: User;
 }
 
+export interface VoiceState {
+  user_id: Id;
+  channel_id: Id | null;
+  server_id?: Id;
+  left_channel_id?: Id;
+  self_mute: boolean;
+  self_deaf: boolean;
+  self_video: boolean;
+  self_stream: boolean;
+}
+
 export interface Ready {
   user: Me;
   servers: Server[];
   dms: Channel[];
   relationships: Relationship[];
   presences: { user_id: Id; status: string }[];
+  voice_states: VoiceState[];
+  voice_enabled: boolean;
   instance: { name: string; version: string };
 }
 
 export const Perm = {
+  CONNECT: 1n << 20n,
+  SPEAK: 1n << 21n,
   CREATE_INVITE: 1n << 0n,
   KICK_MEMBERS: 1n << 1n,
   ADMINISTRATOR: 1n << 3n,

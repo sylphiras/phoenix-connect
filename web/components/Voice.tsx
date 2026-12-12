@@ -1,0 +1,292 @@
+"use client";
+
+import { Track, type Participant, type TrackPublication } from "livekit-client";
+import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
+import { displayName, type Channel } from "@/lib/types";
+import { useVoice } from "@/lib/voice";
+import { useApp } from "./AppContext";
+import { Avatar } from "./Avatar";
+import { Modal } from "./Modal";
+import { dmName } from "./Sidebar";
+
+function VideoTrack({ pub, label }: { pub: TrackPublication; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const track = pub.track;
+    const el = ref.current;
+    if (!track || !el) return;
+    track.attach(el);
+    return () => {
+      track.detach(el);
+    };
+  }, [pub, pub.track]);
+  return <video ref={ref} className="voice-video" autoPlay playsInline muted aria-label={label} />;
+}
+
+function Tile({ p, screen }: { p: Participant; screen?: boolean }) {
+  const { state } = useApp();
+  const { t } = useT();
+  const voice = useVoice();
+  const user = Object.values(state.members).flat().find((m) => m.user.id === p.identity)?.user
+    ?? (state.me?.id === p.identity ? state.me : undefined);
+  const name = user ? displayName(user) : p.name || p.identity;
+  const pub = p.getTrackPublication(screen ? Track.Source.ScreenShare : Track.Source.Camera);
+  const hasVideo = pub && pub.track && !pub.isMuted;
+  const micMuted = !p.isMicrophoneEnabled;
+  const talking = voice.speaking.has(p.identity) && !micMuted;
+  const [showVolume, setShowVolume] = useState(false);
+  const isLocal = p.identity === state.me?.id;
+
+  return (
+    <figure className={`voice-tile ${talking ? "speaking" : ""} ${screen ? "screen" : ""}`}>
+      {hasVideo ? (
+        <VideoTrack pub={pub} label={screen ? t("common.voice.screen_label", { name }) : name} />
+      ) : (
+        <div className="voice-avatar">
+          <Avatar user={user ?? { id: p.identity, username: name } as never} size={72} />
+        </div>
+      )}
+      <figcaption>
+        {screen && <span className="live-badge">{t("common.voice.streaming")}</span>}
+        <span className="truncate">
+          {name} {isLocal && <span className="muted">{t("common.voice.you")}</span>}
+        </span>
+        {micMuted && !screen && <span aria-label={t("common.voice.mute")} title={t("common.voice.mute")}>🔇</span>}
+        {!isLocal && !screen && (
+          <button className="icon-button" onClick={() => setShowVolume(!showVolume)} aria-label={t("common.voice.volume", { name })} title={t("common.voice.volume", { name })}>
+            🔈
+          </button>
+        )}
+      </figcaption>
+      {showVolume && (
+        <input
+          className="volume-slider"
+          type="range"
+          min={0}
+          max={2}
+          step={0.05}
+          value={voice.settings.volumes[p.identity] ?? 1}
+          onChange={(e) => voice.setUserVolume(p.identity, Number(e.target.value))}
+          aria-label={t("common.voice.volume", { name })}
+        />
+      )}
+    </figure>
+  );
+}
+
+export function VoiceControls({ compact = false }: { compact?: boolean }) {
+  const v = useVoice();
+  const { t } = useT();
+  const [settings, setSettings] = useState(false);
+  return (
+    <div className={`voice-controls ${compact ? "compact" : ""}`} role="toolbar" aria-label={t("common.voice.connected")}>
+      <button onClick={v.toggleMute} aria-pressed={v.muted} className={v.muted ? "off" : ""} title={t(v.muted ? "common.voice.unmute" : "common.voice.mute")} aria-label={t(v.muted ? "common.voice.unmute" : "common.voice.mute")}>
+        {v.muted ? "🔇" : "🎙️"}
+      </button>
+      <button onClick={v.toggleDeafen} aria-pressed={v.deafened} className={v.deafened ? "off" : ""} title={t(v.deafened ? "common.voice.undeafen" : "common.voice.deafen")} aria-label={t(v.deafened ? "common.voice.undeafen" : "common.voice.deafen")}>
+        {v.deafened ? "🙉" : "🎧"}
+      </button>
+      {!compact && (
+        <>
+          <button onClick={v.toggleCamera} aria-pressed={v.camera} className={v.camera ? "on" : ""} title={t(v.camera ? "common.voice.camera_off" : "common.voice.camera_on")} aria-label={t(v.camera ? "common.voice.camera_off" : "common.voice.camera_on")}>
+            📷
+          </button>
+          <button onClick={v.toggleScreen} aria-pressed={v.screen} className={v.screen ? "on" : ""} title={t(v.screen ? "common.voice.stop_sharing" : "common.voice.share_screen")} aria-label={t(v.screen ? "common.voice.stop_sharing" : "common.voice.share_screen")}>
+            🖥️
+          </button>
+        </>
+      )}
+      <button onClick={() => setSettings(true)} title={t("common.voice.settings")} aria-label={t("common.voice.settings")}>
+        ⚙️
+      </button>
+      <button onClick={v.leave} className="danger-bg" title={t("common.voice.leave")} aria-label={t("common.voice.leave")}>
+        📞
+      </button>
+      {settings && <VoiceSettingsModal onClose={() => setSettings(false)} />}
+    </div>
+  );
+}
+
+/** The main area for a voice channel or a call. */
+export function VoiceView({ channel, title }: { channel: Channel; title: string }) {
+  const v = useVoice();
+  const { state } = useApp();
+  const { t } = useT();
+  const here = v.channelId === channel.id;
+  const others = Object.values(state.voice).filter((s) => s.channel_id === channel.id);
+
+  if (!here) {
+    return (
+      <div className="voice-lobby">
+        <h2>{title}</h2>
+        <p className="muted">
+          {others.length ? t("common.voice.in_channel", { count: others.length }) : t("common.voice.empty")}
+        </p>
+        {!state.voiceEnabled ? (
+          <p className="muted">{t("common.voice.disabled")}</p>
+        ) : (
+          <button className="primary" onClick={() => v.join(channel.id)} disabled={v.connecting}>
+            {v.connecting ? t("common.voice.joining") : t("common.voice.join")}
+          </button>
+        )}
+        {v.error && <p className="error" role="alert">{v.error}</p>}
+      </div>
+    );
+  }
+
+  const screens = v.participants.filter((p) => p.isScreenShareEnabled);
+  void v.version;
+  return (
+    <div className="voice-stage">
+      <div className={`voice-grid ${screens.length ? "has-screen" : ""}`}>
+        {screens.map((p) => (
+          <Tile key={`${p.identity}-screen`} p={p} screen />
+        ))}
+        {v.participants.map((p) => (
+          <Tile key={p.identity} p={p} />
+        ))}
+      </div>
+      {v.error && <p className="error" role="alert">{v.error}</p>}
+      <VoiceControls />
+    </div>
+  );
+}
+
+/** Shown above the user bar while connected anywhere. */
+export function VoiceBar() {
+  const v = useVoice();
+  const { state, setView } = useApp();
+  const { t } = useT();
+  if (!v.channelId) return null;
+  const server = Object.values(state.servers).find((s) => s.channels.some((c) => c.id === v.channelId));
+  const ch = server?.channels.find((c) => c.id === v.channelId) ?? state.dms[v.channelId];
+  return (
+    <div className="voice-bar">
+      <button
+        className="link voice-bar-title"
+        onClick={() => setView(server ? { kind: "server", serverId: server.id, channelId: v.channelId! } : { kind: "home", dmId: v.channelId! })}
+      >
+        <strong className="success">{t("common.voice.connected")}</strong>
+        <span className="muted truncate">
+          {server ? `${ch?.name ?? ""} / ${server.name}` : ch ? dmName(ch, state.me?.id) : ""}
+        </span>
+      </button>
+      <VoiceControls compact />
+    </div>
+  );
+}
+
+/** People in a voice channel, listed under it in the sidebar. */
+export function VoiceChannelMembers({ channelId }: { channelId: string }) {
+  const { state } = useApp();
+  const v = useVoice();
+  const people = Object.values(state.voice).filter((s) => s.channel_id === channelId);
+  if (!people.length) return null;
+  const users = Object.values(state.members).flat();
+  return (
+    <ul className="voice-members">
+      {people.map((s) => {
+        const u = users.find((m) => m.user.id === s.user_id)?.user ?? (state.me?.id === s.user_id ? state.me : undefined);
+        return (
+          <li key={s.user_id} className={v.speaking.has(s.user_id) ? "speaking" : ""}>
+            <Avatar user={u} size={20} />
+            <span className="truncate">{u ? displayName(u) : "…"}</span>
+            {s.self_stream && <span className="live-badge">LIVE</span>}
+            {s.self_video && <span aria-hidden="true">📷</span>}
+            {s.self_deaf ? <span aria-hidden="true">🙉</span> : s.self_mute ? <span aria-hidden="true">🔇</span> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function VoiceSettingsModal({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const v = useVoice();
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  const [capturing, setCapturing] = useState(false);
+
+  useEffect(() => {
+    navigator.mediaDevices
+      ?.enumerateDevices()
+      .then((d) => {
+        setInputs(d.filter((x) => x.kind === "audioinput"));
+        setOutputs(d.filter((x) => x.kind === "audiooutput"));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!capturing) return;
+    const grab = (e: KeyboardEvent) => {
+      e.preventDefault();
+      v.updateSettings({ pushToTalkKey: e.code });
+      setCapturing(false);
+    };
+    window.addEventListener("keydown", grab, { once: true });
+    return () => window.removeEventListener("keydown", grab);
+  }, [capturing, v]);
+
+  const s = v.settings;
+  return (
+    <Modal title={t("common.voice.settings")} onClose={onClose}>
+      <div className="stack">
+        <label>
+          {t("common.voice.input")}
+          <select value={s.inputId} onChange={(e) => v.updateSettings({ inputId: e.target.value })}>
+            {inputs.length === 0 && <option value="default">Default</option>}
+            {inputs.map((d) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label || d.deviceId}
+              </option>
+            ))}
+          </select>
+        </label>
+        {outputs.length > 0 && (
+          <label>
+            {t("common.voice.output")}
+            <select value={s.outputId} onChange={(e) => v.updateSettings({ outputId: e.target.value })}>
+              {outputs.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || d.deviceId}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <fieldset className="stack toggles">
+          {(
+            [
+              ["noiseSuppression", "noise_suppression"],
+              ["echoCancellation", "echo_cancellation"],
+              ["autoGainControl", "auto_gain"],
+              ["pushToTalk", "push_to_talk"],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k}>
+              <input type="checkbox" checked={s[k]} onChange={(e) => v.updateSettings({ [k]: e.target.checked })} />{" "}
+              {t(`common.voice.${label}`)}
+            </label>
+          ))}
+        </fieldset>
+        {s.pushToTalk && (
+          <div className="stack">
+            <div className="row">
+              <span>{t("common.voice.ptt_key")}:</span>
+              <button onClick={() => setCapturing(true)}>
+                {capturing ? t("common.voice.ptt_press") : s.pushToTalkKey || t("common.voice.ptt_none")}
+              </button>
+            </div>
+            <small className="muted">{t("common.voice.ptt_hint")}</small>
+          </div>
+        )}
+        <button className="primary" onClick={onClose}>
+          OK
+        </button>
+      </div>
+    </Modal>
+  );
+}

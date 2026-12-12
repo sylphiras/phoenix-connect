@@ -15,6 +15,7 @@ interface AppCtx {
   view: View;
   setView: (v: View) => void;
   setStatus: (s: string) => void;
+  send: (op: string, d: unknown) => void;
   status: string;
   logout: () => Promise<void>;
 }
@@ -89,7 +90,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ state, dispatch, connection, view, setView, setStatus, status, logout }}>
+    <Ctx.Provider
+      value={{ state, dispatch, connection, view, setView, setStatus, status, logout, send: (op, d) => gw.current?.send(op, d) }}
+    >
       {children}
     </Ctx.Provider>
   );

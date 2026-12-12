@@ -1,4 +1,4 @@
-import type { Channel, Me, Member, Message, Ready, Relationship, Role, Server, User } from "./types";
+import type { Channel, Me, Member, Message, Ready, Relationship, Role, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
@@ -12,6 +12,9 @@ export interface State {
   members: Record<string, Member[]>;
   typing: Record<string, Record<string, { username: string; until: number }>>;
   instanceName: string;
+  /** Who is in which call, by user id. */
+  voice: Record<string, VoiceState>;
+  voiceEnabled: boolean;
 }
 
 export const initialState: State = {
@@ -26,6 +29,8 @@ export const initialState: State = {
   members: {},
   typing: {},
   instanceName: "Phoenix Connect",
+  voice: {},
+  voiceEnabled: false,
 };
 
 export type Action =
@@ -118,6 +123,8 @@ function applyDispatch(state: State, t: string, d: any): State {
         relationships: Object.fromEntries(r.relationships.map((x) => [x.id, x])),
         presences: Object.fromEntries(r.presences.map((p) => [p.user_id, p.status])),
         instanceName: r.instance.name,
+        voice: Object.fromEntries((r.voice_states ?? []).map((v) => [v.user_id, v])),
+        voiceEnabled: !!r.voice_enabled,
       };
     }
     case "SERVER_CREATE": {
@@ -249,6 +256,13 @@ function applyDispatch(state: State, t: string, d: any): State {
           [d.channel_id]: { ...state.typing[d.channel_id], [d.user_id]: { username: d.username, until: Date.now() + 10_000 } },
         },
       };
+    }
+    case "VOICE_STATE_UPDATE": {
+      const v = d as VoiceState;
+      const voice = { ...state.voice };
+      if (v.channel_id) voice[v.user_id] = v;
+      else delete voice[v.user_id];
+      return { ...state, voice };
     }
     case "PRESENCE_UPDATE":
       return { ...state, presences: { ...state.presences, [d.user_id]: d.status } };

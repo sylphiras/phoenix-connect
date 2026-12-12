@@ -6,3 +6,4 @@ lib/en.generated.json
 public/locales/
 *.tsbuildinfo
 .env*.local
+AGENTS.md

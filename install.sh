@@ -35,6 +35,10 @@ WEB_PORT=3000
 MIN_RUST="1.85.0"
 MIN_NODE="20.9.0"
 NODE_VERSION="22.12.0"   # used only when the system Node.js is missing or too old
+LIVEKIT_VERSION="v1.14.0" # voice and video server, built from source with Go
+GO_BOOTSTRAP="1.24.7"     # any Go 1.21+ works; Go fetches the exact toolchain LiveKit needs (checksum-verified)
+VOICE_TCP_PORT=7881
+VOICE_UDP_PORT=7882
 
 # ---------------------------------------------------------------------------
 # Output helpers
@@ -227,7 +231,6 @@ install_packages() {
       ;;
   esac
   ok "System packages ready"
-  if [ "$WITH_VOICE" = 1 ]; then info "Voice and video (LiveKit) arrive in phase 2; nothing to install yet."; fi
   if [ "$WITH_SEARCH" = 1 ]; then info "Meilisearch search arrives in a later phase; using database search for now."; fi
   install_rust
   install_node
@@ -251,6 +254,58 @@ install_rust() {
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path >/dev/null
     ok "Rust $(rustc --version | awk '{print $2}')"
   fi
+}
+
+install_go() {
+  local have=""
+  if [ -x "$TOOLS/go/bin/go" ]; then export PATH="$TOOLS/go/bin:$PATH"; fi
+  if command -v go >/dev/null 2>&1; then have=$(go env GOVERSION 2>/dev/null | sed 's/^go//'); fi
+  if [ -n "$have" ] && version_ge "$have" "1.21"; then
+    ok "Go $have"
+    return
+  fi
+  local arch
+  case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "No Go build for $(uname -m). Install Go 1.21+ yourself, or use --no-voice." ;;
+  esac
+  info "Installing Go $GO_BOOTSTRAP into $TOOLS/go (needed to build the voice server)"
+  [ "$DRY_RUN" = 1 ] && return
+  local tmp; tmp=$(mktemp -d)
+  local name="go$GO_BOOTSTRAP.linux-$arch.tar.gz"
+  curl -fsSL "https://go.dev/dl/$name" -o "$tmp/$name"
+  local want
+  want=$(curl -fsSL "https://go.dev/dl/?mode=json&include=all" \
+    | "${NODE_BIN:-node}" -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{for(const r of JSON.parse(d))for(const f of r.files)if(f.filename===process.argv[1])console.log(f.sha256)})' "$name")
+  [ -n "$want" ] && echo "$want  $tmp/$name" | sha256sum -c - >/dev/null || die "Go download failed its checksum"
+  rm -rf "$TOOLS/go" && mkdir -p "$TOOLS" && tar -xzf "$tmp/$name" -C "$TOOLS"
+  rm -rf "$tmp"
+  export PATH="$TOOLS/go/bin:$PATH"
+  ok "Go $GO_BOOTSTRAP (checksum verified)"
+}
+
+# LiveKit (the open-source WebRTC media server) is built from source like everything else.
+# Go checks every downloaded module against its public checksum database.
+build_livekit() {
+  [ "$WITH_VOICE" = 1 ] || return 0
+  step "Building the voice and video server (LiveKit $LIVEKIT_VERSION)"
+  local out="$TOOLS/livekit/livekit-server-$LIVEKIT_VERSION"
+  if [ -x "$out" ]; then
+    ok "Already built"
+  else
+    install_go
+    if [ "$DRY_RUN" = 1 ]; then run go build github.com/livekit/livekit-server@"$LIVEKIT_VERSION"; return; fi
+    mkdir -p "$TOOLS/livekit"
+    export GOPATH="$TOOLS/gopath" GOTOOLCHAIN=auto GOFLAGS=-mod=mod
+    local dir
+    dir=$(go mod download -json "github.com/livekit/livekit-server@$LIVEKIT_VERSION" \
+      | "${NODE_BIN:-node}" -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).Dir))')
+    [ -d "$dir" ] || die "Couldn't download LiveKit $LIVEKIT_VERSION"
+    (cd "$dir" && go build -trimpath -o "$out" ./cmd/server)
+    ok "LiveKit built"
+  fi
+  [ "$DRY_RUN" = 1 ] || ln -sfn "$out" "$TOOLS/livekit/livekit-server"
 }
 
 install_node() {
@@ -498,8 +553,45 @@ upgrade_config() {
       "# Link previews. Their images load through this server so other sites never see users' IPs." \
       'enabled = true' 'proxy_images = true' >> "$CONFIG"
   fi
+  if [ "$WITH_VOICE" = 1 ] && ! grep -q '^\[voice\]' "$CONFIG"; then
+    local key secret
+    key="phx$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    printf '\n[voice]\nenabled = true\nurl = "/livekit"\napi_key = "%s"\napi_secret = "%s"\n' "$key" "$secret" >> "$CONFIG"
+    info "Added [voice] to $CONFIG"
+  fi
+  if [ "$WITH_VOICE" = 1 ]; then write_livekit_config; fi
   mkdir -p "$PREFIX/data/uploads"
   if id "$SERVICE_USER" >/dev/null 2>&1; then chown -R "$SERVICE_USER:$SERVICE_USER" "$PREFIX/data"; fi
+}
+
+toml_value() { sed -n "/^\[$1\]/,/^\[/ s/^$2 *= *\"\(.*\)\"/\1/p" "$CONFIG" | head -n1; }
+
+write_livekit_config() {
+  local key secret external=false
+  key=$(toml_value voice api_key); secret=$(toml_value voice api_secret)
+  [ -n "$key" ] && [ -n "$secret" ] || return 0
+  # Behind a domain the server is reachable from the internet, so ask a STUN server for the public IP.
+  [ -n "$DOMAIN" ] && external=true
+  umask 077
+  cat > "$CONFIG_DIR/livekit.yaml" <<EOF
+# LiveKit voice and video server, managed by install.sh. Keys must match [voice] in phoenix.toml.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: $VOICE_TCP_PORT
+  udp_port: $VOICE_UDP_PORT
+  use_external_ip: $external
+keys:
+  $key: $secret
+room:
+  auto_create: true
+  empty_timeout: 300
+logging:
+  level: info
+EOF
+  umask 022
+  if id "$SERVICE_USER" >/dev/null 2>&1; then chown root:"$SERVICE_USER" "$CONFIG_DIR/livekit.yaml"; chmod 640 "$CONFIG_DIR/livekit.yaml"; fi
 }
 
 write_caddyfile() {
@@ -509,6 +601,9 @@ write_caddyfile() {
 # Phoenix Connect reverse proxy. With a domain, Caddy gets and renews HTTPS certificates automatically.
 $site {
 	encode zstd gzip
+	handle_path /livekit/* {
+		reverse_proxy 127.0.0.1:7880
+	}
 	@api path /api/* /gateway
 	reverse_proxy @api 127.0.0.1:$API_PORT
 	reverse_proxy 127.0.0.1:$WEB_PORT
@@ -600,14 +695,39 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 [Install]
 WantedBy=multi-user.target
 EOF
+  local units="phoenix-api phoenix-web phoenix-proxy"
+  if [ "$WITH_VOICE" = 1 ]; then
+    cat > /etc/systemd/system/phoenix-voice.service <<EOF
+[Unit]
+Description=Phoenix Connect voice and video (LiveKit)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$SERVICE_USER
+ExecStart=$TOOLS/livekit/livekit-server --config $CONFIG_DIR/livekit.yaml
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    units="$units phoenix-voice"
+  fi
   # The distro's own caddy.service serves a placeholder page on :80; Phoenix runs its own Caddy instead.
   if systemctl is-enabled caddy >/dev/null 2>&1 && grep -q '/usr/share/caddy' /etc/caddy/Caddyfile 2>/dev/null; then
     systemctl disable --now caddy >/dev/null 2>&1 || true
     info "Turned off the default caddy service (it only served a placeholder page)."
   fi
   systemctl daemon-reload
-  systemctl enable phoenix-api phoenix-web phoenix-proxy >/dev/null 2>&1
-  ok "systemd services: phoenix-api, phoenix-web, phoenix-proxy"
+  # shellcheck disable=SC2086
+  systemctl enable $units >/dev/null 2>&1
+  ok "systemd services: $units"
 }
 
 # ---------------------------------------------------------------------------
@@ -652,6 +772,9 @@ finish() {
   if [ "$MODE" = install ]; then
     printf '\n  The first account you create becomes the %sOwner%s of this server.\n' "$BOLD" "$RESET"
   fi
+  if [ "$WITH_VOICE" = 1 ]; then
+    printf '\n  Voice and video need these ports open in your firewall: TCP 80, 443, %s and UDP %s.\n' "$VOICE_TCP_PORT" "$VOICE_UDP_PORT"
+  fi
   printf '\n  Useful commands:  phoenix status   phoenix logs   phoenix update   phoenix help\n\n'
 }
 
@@ -663,13 +786,15 @@ main() {
   backup_before_update
   fetch_source
   build
+  build_livekit
   if [ "$MODE" = install ]; then
     setup_database
     write_config
     install_services
   else
     start_mariadb
-    [ "$DRY_RUN" = 0 ] && upgrade_config
+    if [ "$DRY_RUN" = 0 ]; then upgrade_config; write_caddyfile; fi
+    install_services
   fi
   activate
   finish
