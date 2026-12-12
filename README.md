@@ -446,6 +446,11 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 
 | Badge | Who gets it |
 |---|---|
+| **Phoenix Founder** | Only the Owner who founded Phoenix Connect (one account, ever). Can't be given to anyone else. |
+| **Bug Hunter** | People who report bugs the team confirms. Three tiers: **Bronze** (1 confirmed bug), **Silver** (10), **Gold** (50). |
+| **Translator** | People who translate Phoenix into a language or make large translation fixes that get accepted. Shows the language they helped with. |
+| **Phoenix Partner** | Owners of verified **partnered servers** (active, well-moderated communities approved by the Community Team). |
+| **Anniversary** | Everyone, on their account's birthday. The flame **grows each year**, with special designs at **1, 2, and 5 years** and beyond. |
 | **Early Phoenix** | The **first 200 accounts** ever created on Phoenix Connect. Never given out again. |
 | **Phoenix Supporter** | Anyone who donates |
 | **Phoenix Plus** | Active Plus subscribers |
@@ -455,6 +460,8 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 | **Phoenix Developer** | Official Phoenix engineering team only |
 | **Phoenix Support** | Official support team only |
 | **Phoenix Community Team** | Official community managers only |
+
+**Earned and staff-granted badges** (Founder, Bug Hunter, Translator, Partner, Anniversary, Early Phoenix, and all staff badges) **can never be bought.** They are earned automatically or granted by staff, and every grant is recorded in the staff audit log.
 
 Staff badges (**Staff, Moderator, Developer, Support, Community Team**) can **only** be assigned by Phoenix administrators to verified staff accounts. They cannot be bought, earned, or requested, and the client shows a verification checkmark on hover so they can't be faked.
 
@@ -712,7 +719,7 @@ How the Phoenix Connect team runs the platform. These are **platform** roles for
 | **Developer** | Engineering team | View system health, logs, and error reports; manage feature flags in test environments; manage the bot and app review queue for the App Directory. No access to user messages. |
 | **Community Team** | Community managers | Manage server discovery and featured servers, partner and verified server programs, official events, Phoenix Shop collections, and announcements. |
 
-Each rank gets its matching staff-only badge (see [Badges](#badges)). The Owner account shows the **Phoenix Staff** badge with an Owner crown.
+Each rank gets its matching staff-only badge (see [Badges](#badges)). The Owner account shows the **Phoenix Founder** badge.
 
 ### Staff admin dashboard
 
@@ -724,7 +731,7 @@ A private web dashboard, reachable only by staff accounts:
 - **Report queue:** user reports and AutoMod flags, sorted by severity, with assign, claim, and resolve actions
 - **Appeals queue:** review and reverse bans and suspensions
 - **Content takedown:** remove messages, files, emoji, stickers, and servers that break the rules
-- **Badge management:** grant or remove Early Phoenix, Supporter, and staff badges
+- **Badge management:** grant or remove Bug Hunter, Translator, Partner, Early Phoenix, Supporter, and staff badges
 - **Plus, Flares, and billing:** view subscriptions, grant free Plus or Flares, issue refunds, cancel subscriptions
 - **Phoenix Shop management:** add, schedule, and retire cosmetics
 - **Feature flags:** turn features on or off for everyone, for a percentage of users, or for specific servers
