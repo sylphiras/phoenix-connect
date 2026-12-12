@@ -80,6 +80,27 @@ export interface Reaction {
   me: boolean;
 }
 
+export interface Attachment {
+  id: Id;
+  filename: string;
+  content_type: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  description: string | null;
+  url: string;
+}
+
+export interface Embed {
+  type: "link" | "image";
+  url: string;
+  title?: string;
+  description?: string;
+  site_name?: string;
+  color?: string;
+  image?: string;
+}
+
 export interface Message {
   id: Id;
   channel_id: Id;
@@ -90,6 +111,8 @@ export interface Message {
   created_at: string;
   author: User | null;
   reactions: Reaction[];
+  attachments: Attachment[];
+  embeds: Embed[];
   nonce?: string | null;
   pending?: boolean;
 }

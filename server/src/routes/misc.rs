@@ -23,7 +23,10 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Json<Value>> {
         "version": env!("CARGO_PKG_VERSION"),
         "registration_open": state.cfg.registration_open(),
         "needs_owner": users == 0,
-        "limits": { "message_length": state.cfg.limits.message_length },
+        "limits": {
+            "message_length": state.cfg.limits.message_length,
+            "max_upload_mb": state.cfg.storage.max_upload_mb,
+        },
     })))
 }
 

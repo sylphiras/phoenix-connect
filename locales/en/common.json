@@ -67,7 +67,14 @@
     "save": "Save",
     "load_more": "Load older messages",
     "typing": "{count, plural, one {{names} is typing…} other {{names} are typing…}}",
-    "no_permission": "You don't have permission to send messages here."
+    "no_permission": "You don't have permission to send messages here.",
+    "attach": "Upload a file",
+    "uploading": "Uploading {name}…",
+    "remove_file": "Remove {name}",
+    "too_big": "{name} is too big. Files can be up to {mb} MB.",
+    "drop_here": "Drop files to upload them to {channel}",
+    "download": "Download {name}",
+    "report": "Report"
   },
   "friends": {
     "title": "Friends",
@@ -119,5 +126,23 @@
     "developer": "Phoenix Developer",
     "support": "Phoenix Support",
     "community_team": "Phoenix Community Team"
+  },
+  "report": {
+    "title": "Report this message",
+    "hint": "Reports go to this server's moderators and the Phoenix staff. The person won't know who reported them.",
+    "reason": "What's wrong?",
+    "details": "Anything else we should know? (optional)",
+    "send": "Send report",
+    "sent": "Thanks. Your report was sent.",
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Harassment or bullying",
+      "hate": "Hate speech",
+      "violence": "Violence or threats",
+      "self_harm": "Self-harm",
+      "csam": "Child safety",
+      "impersonation": "Impersonation",
+      "other": "Something else"
+    }
   }
 }

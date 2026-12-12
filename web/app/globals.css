@@ -195,3 +195,25 @@ fieldset input { width: auto; }
   .sidebar { grid-column: 2; max-height: 40vh; }
   .main { grid-column: 1 / -1; }
 }
+
+/* Files, link previews, reports */
+.attachments, .embeds { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; align-items: flex-start; }
+.attachment-media img, video.attachment-media { display: block; max-width: min(400px, 100%); max-height: 300px; border-radius: var(--radius); height: auto; }
+.attachment-file { display: flex; align-items: center; gap: 10px; background: var(--bg-1); border: 1px solid var(--bg-3); border-radius: var(--radius); padding: 10px 12px; max-width: 420px; }
+.attachment-file-name { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.embed { border-inline-start: 4px solid; background: var(--bg-1); border-radius: 4px; padding: 8px 12px; max-width: 440px; display: flex; flex-direction: column; gap: 4px; }
+.embed-site { font-size: 12px; }
+.embed-title { font-weight: 600; }
+.embed-description { margin: 0; font-size: 14px; }
+.embed-image { max-width: 100%; max-height: 240px; border-radius: 4px; margin-top: 4px; }
+.composer-row { display: flex; gap: 8px; align-items: flex-end; background: var(--bg-3); border-radius: var(--radius); padding-inline-start: 8px; }
+.composer-row textarea { background: none; }
+.attach-button { background: var(--muted); color: var(--bg-2); border-radius: 50%; width: 26px; height: 26px; padding: 0; margin-bottom: 9px; font-weight: 700; flex-shrink: 0; }
+.pending-files { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pending-files li { display: flex; gap: 8px; align-items: center; background: var(--bg-1); padding: 4px 4px 4px 10px; border-radius: var(--radius); font-size: 13px; }
+.pending-files li span:first-child { flex: 1; }
+.chat { position: relative; }
+.drop-overlay { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 25%, #000a); color: white; font-size: 20px; font-weight: 600; pointer-events: none; }
+.report-reasons label { flex-direction: row; align-items: center; text-transform: none; font-size: 15px; color: var(--text); font-weight: 400; }
+.report-reasons input { width: auto; }
+.report-reasons legend { margin-bottom: 6px; }

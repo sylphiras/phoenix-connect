@@ -50,7 +50,7 @@ pub async fn list(
         v.reverse();
         v
     };
-    models::hydrate_messages(&state.db, &mut msgs, user.id).await?;
+    models::hydrate_messages(&state, &mut msgs, user.id).await?;
     Ok(Json(msgs))
 }
 
@@ -63,7 +63,7 @@ pub async fn get(
     let (_, p) = visible_channel(&state, cid, user.id).await?;
     perms::require(p, perms::READ_MESSAGE_HISTORY, "read message history")?;
     Ok(Json(
-        models::load_message(&state.db, cid, mid, user.id)
+        models::load_message(&state, cid, mid, user.id)
             .await?
             .ok_or(ApiError::NotFound("Message"))?,
     ))
@@ -71,7 +71,11 @@ pub async fn get(
 
 #[derive(Deserialize)]
 pub struct CreateMessage {
+    #[serde(default)]
     content: String,
+    /// Ids from POST /channels/{id}/attachments, up to 10.
+    #[serde(default)]
+    attachment_ids: Vec<String>,
     reply_to_id: Option<String>,
     /// Client-generated value echoed back so the sender can match its optimistic message.
     nonce: Option<String>,
@@ -92,8 +96,31 @@ pub async fn create(
         ));
     }
     let content = body.content.trim_end().to_owned();
-    if content.trim().is_empty() {
+    if body.attachment_ids.len() > 10 {
+        return Err(ApiError::bad("Up to 10 files per message."));
+    }
+    let attachment_ids: Vec<u64> = body
+        .attachment_ids
+        .iter()
+        .map(|s| id(s))
+        .collect::<Result<_, _>>()?;
+    if content.trim().is_empty() && attachment_ids.is_empty() {
         return Err(ApiError::bad("Messages can't be empty."));
+    }
+    for aid in &attachment_ids {
+        let ok: Option<(u64,)> = sqlx::query_as(
+            "SELECT id FROM attachments WHERE id = ? AND channel_id = ? AND uploader_id = ? AND message_id IS NULL",
+        )
+        .bind(aid)
+        .bind(cid)
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await?;
+        if ok.is_none() {
+            return Err(ApiError::bad(
+                "One of the files is missing or already used. Upload it again.",
+            ));
+        }
     }
     let max = state.cfg.limits.message_length;
     if content.chars().count() > max {
@@ -136,7 +163,7 @@ pub async fn create(
     }
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
     if let Some(r) = reply_to {
-        if models::load_message(&state.db, cid, r, user.id)
+        if models::load_message(&state, cid, r, user.id)
             .await?
             .is_none()
         {
@@ -154,20 +181,29 @@ pub async fn create(
         .bind(reply_to)
         .execute(&state.db)
         .await?;
+    for aid in &attachment_ids {
+        sqlx::query("UPDATE attachments SET message_id = ? WHERE id = ?")
+            .bind(mid)
+            .bind(aid)
+            .execute(&state.db)
+            .await?;
+    }
     sqlx::query("UPDATE channels SET last_message_id = ? WHERE id = ?")
         .bind(mid)
         .bind(cid)
         .execute(&state.db)
         .await?;
-    let mut msg = models::load_message(&state.db, cid, mid, user.id)
+    let mut msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     msg.server_id = ch.server_id.map(|s| s.to_string());
     let mut payload = serde_json::to_value(&msg).unwrap();
     payload["nonce"] = json!(body.nonce);
+    let target = target_for(&state, &ch).await?;
     state
         .gateway
-        .dispatch(target_for(&state, &ch).await?, "MESSAGE_CREATE", &payload);
+        .dispatch(target.clone(), "MESSAGE_CREATE", &payload);
+    crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
     Ok(Json(payload))
 }
 
@@ -184,14 +220,14 @@ pub async fn edit(
 ) -> ApiResult<Json<models::Message>> {
     let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
     let (ch, _) = visible_channel(&state, cid, user.id).await?;
-    let msg = models::load_message(&state.db, cid, mid, user.id)
+    let msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     if msg.author_id != user.id {
         return Err(ApiError::forbidden("You can only edit your own messages."));
     }
     let content = body.content.trim_end().to_owned();
-    if content.trim().is_empty() {
+    if content.trim().is_empty() && msg.attachments.is_empty() {
         return Err(ApiError::bad(
             "Messages can't be empty. Delete the message instead.",
         ));
@@ -202,18 +238,20 @@ pub async fn edit(
             state.cfg.limits.message_length
         )));
     }
-    sqlx::query("UPDATE messages SET content = ?, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
+    sqlx::query("UPDATE messages SET content = ?, embeds = NULL, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
         .bind(&content)
         .bind(mid)
         .execute(&state.db)
         .await?;
-    let mut msg = models::load_message(&state.db, cid, mid, user.id)
+    let mut msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     msg.server_id = ch.server_id.map(|s| s.to_string());
+    let target = target_for(&state, &ch).await?;
     state
         .gateway
-        .dispatch(target_for(&state, &ch).await?, "MESSAGE_UPDATE", &msg);
+        .dispatch(target.clone(), "MESSAGE_UPDATE", &msg);
+    crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
     Ok(Json(msg))
 }
 
@@ -224,7 +262,7 @@ pub async fn remove(
 ) -> ApiResult<Json<Value>> {
     let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
     let (ch, p) = visible_channel(&state, cid, user.id).await?;
-    let msg = models::load_message(&state.db, cid, mid, user.id)
+    let msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     if msg.author_id != user.id {
@@ -234,6 +272,8 @@ pub async fn remove(
         .bind(mid)
         .execute(&state.db)
         .await?;
+    let files: Vec<u64> = msg.attachments.iter().map(|a| a.id).collect();
+    super::attachments::delete_files(&state, &files).await;
     state.gateway.dispatch(
         target_for(&state, &ch).await?,
         "MESSAGE_DELETE",
@@ -269,7 +309,7 @@ async fn reaction_change(
     if !valid_emoji(&emoji) {
         return Err(ApiError::bad("Bad emoji."));
     }
-    models::load_message(&state.db, cid, mid, user.id)
+    models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     let changed = if add {
