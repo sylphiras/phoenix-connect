@@ -8,7 +8,7 @@ Phoenix Connect is **fully self-hosted**: you build it from source and run every
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
-> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, and DMs. Voice, uploads, and everything after Phase 1 are still to come. See the [roadmap](#roadmap).
+> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Voice and everything after Phase 1 are still to come. See the [roadmap](#roadmap).
 
 ---
 
