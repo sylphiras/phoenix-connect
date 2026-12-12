@@ -36,23 +36,29 @@ pub fn livekit_token(
     ttl_secs: i64,
 ) -> String {
     let now = chrono::Utc::now().timestamp();
+    sign_jwt(
+        secret,
+        json!({
+            "iss": key,
+            "sub": identity,
+            "name": name,
+            "nbf": now - 10,
+            "exp": now + ttl_secs,
+            "video": {
+                "room": room,
+                "roomJoin": true,
+                "canPublish": can_publish,
+                "canSubscribe": true,
+                "canPublishData": true,
+                // Only microphone, camera and screen share; no arbitrary ingress.
+                "canPublishSources": ["microphone", "camera", "screen_share", "screen_share_audio"],
+            },
+        }),
+    )
+}
+
+fn sign_jwt(secret: &str, claims: Value) -> String {
     let header = json!({ "alg": "HS256", "typ": "JWT" });
-    let claims = json!({
-        "iss": key,
-        "sub": identity,
-        "name": name,
-        "nbf": now - 10,
-        "exp": now + ttl_secs,
-        "video": {
-            "room": room,
-            "roomJoin": true,
-            "canPublish": can_publish,
-            "canSubscribe": true,
-            "canPublishData": true,
-            // Only microphone, camera and screen share; no arbitrary ingress.
-            "canPublishSources": ["microphone", "camera", "screen_share", "screen_share_audio"],
-        },
-    });
     let enc = |v: &Value| URL_SAFE_NO_PAD.encode(serde_json::to_vec(v).unwrap());
     let signing_input = format!("{}.{}", enc(&header), enc(&claims));
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("any key length works");
@@ -61,22 +67,33 @@ pub fn livekit_token(
     format!("{signing_input}.{sig}")
 }
 
-/// Check that a user may connect to a channel's call. Returns (channel, can_speak).
+/// Check that a user may connect to a channel's call. Returns (channel, may_speak, permissions).
+/// On a Stage, may_speak means "may speak once brought up"; everyone joins in the audience.
 pub async fn check_join(
     state: &AppState,
     channel_id: u64,
     user_id: u64,
-) -> ApiResult<(models::Channel, bool)> {
+) -> ApiResult<(models::Channel, bool, u64)> {
     let (ch, p) = visible_channel(state, channel_id, user_id).await?;
     match ch.kind {
-        channel_type::VOICE => {
-            perms::require(p, perms::CONNECT, "join this voice channel")?;
-            Ok((ch, p & perms::SPEAK != 0))
+        channel_type::VOICE | channel_type::STAGE => {
+            perms::require(p, perms::CONNECT, "join this channel")?;
+            Ok((ch, p & perms::SPEAK != 0, p))
         }
         // Calls in DMs and group DMs: every recipient may join and talk.
-        channel_type::DM | channel_type::GROUP_DM => Ok((ch, true)),
+        channel_type::DM | channel_type::GROUP_DM => Ok((ch, true, perms::ALL)),
         _ => Err(ApiError::bad("This channel doesn't have voice.")),
     }
+}
+
+fn voice_ready(state: &AppState) -> ApiResult<()> {
+    let v = &state.cfg.voice;
+    if !v.enabled || v.api_key.is_empty() {
+        return Err(ApiError::bad(
+            "Voice isn't set up on this server. The owner can add it by running `phoenix update`.",
+        ));
+    }
+    Ok(())
 }
 
 /// POST /channels/{id}/voice: get a token to join the channel's call.
@@ -85,12 +102,21 @@ pub async fn join(
     user: AuthUser,
     Path(channel_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
+    voice_ready(&state)?;
     let v = &state.cfg.voice;
-    if !v.enabled || v.api_key.is_empty() {
-        return Err(ApiError::bad("Voice isn't set up on this server. The owner can turn it on with `phoenix voice enable`."));
-    }
     let cid = id(&channel_id)?;
-    let (_, can_speak) = check_join(&state, cid, user.id).await?;
+    let (ch, may_speak, p) = check_join(&state, cid, user.id).await?;
+    let stage = ch.kind == channel_type::STAGE;
+    // On a Stage you start in the audience, unless you're reconnecting as a speaker.
+    let can_speak = if stage {
+        may_speak
+            && state
+                .gateway
+                .voice_state(user.id)
+                .is_some_and(|vs| vs.channel_id == cid.to_string() && !vs.suppress)
+    } else {
+        may_speak
+    };
     let me = models::load_user(&state.db, user.id)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -109,8 +135,10 @@ pub async fn join(
         "token": token,
         "room": room_name(cid),
         "can_speak": can_speak,
-        // Streaming limits for everyone (Phoenix Plus would raise these).
-        "limits": { "camera": { "width": 1280, "height": 720, "fps": 30 }, "screen": { "width": 1280, "height": 720, "fps": 30 } },
+        "stage": stage,
+        "moderator": stage && perms::is_stage_moderator(p),
+        // The same limits for everyone: there is no paid tier.
+        "limits": { "camera": { "width": 1280, "height": 720, "fps": 30 }, "screen": { "width": 1920, "height": 1080, "fps": 60 } },
     })))
 }
 
@@ -128,6 +156,12 @@ pub struct VoiceState {
     pub self_video: bool,
     #[serde(default)]
     pub self_stream: bool,
+    /// Stage only: true while in the audience.
+    #[serde(default)]
+    pub suppress: bool,
+    /// Stage only: when the user raised their hand.
+    #[serde(default)]
+    pub request_to_speak_timestamp: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -160,24 +194,35 @@ async fn target_of(state: &AppState, vs: &VoiceState) -> Option<Target> {
 
 /// Apply a voice state change from a user's gateway connection.
 pub async fn update_state(state: &AppState, user_id: u64, upd: VoiceStateUpdate) -> ApiResult<()> {
-    let previous = state.gateway.voice_state(user_id);
-    let next = match upd.channel_id.as_deref() {
+    let target = match upd.channel_id.as_deref() {
         None => None,
         Some(c) => {
             let cid = id(c)?;
-            let (ch, _) = check_join(state, cid, user_id).await?;
-            Some(VoiceState {
-                user_id: user_id.to_string(),
-                channel_id: cid.to_string(),
-                server_id: ch.server_id.map(|s| s.to_string()),
-                self_mute: upd.self_mute,
-                self_deaf: upd.self_deaf,
-                self_video: upd.self_video,
-                self_stream: upd.self_stream,
-            })
+            let (ch, _, _) = check_join(state, cid, user_id).await?;
+            Some((cid, ch))
         }
     };
-    state.gateway.set_voice_state(user_id, next.clone());
+    let (previous, next) = state.gateway.modify_voice_state(user_id, |previous| {
+        let (cid, ch) = target?;
+        // Staying in the same channel keeps your Stage role and raised hand.
+        let same = previous.filter(|p| p.channel_id == cid.to_string());
+        let suppress = match same {
+            Some(p) => p.suppress,
+            None => ch.kind == channel_type::STAGE,
+        };
+        Some(VoiceState {
+            suppress,
+            request_to_speak_timestamp: same.and_then(|p| p.request_to_speak_timestamp.clone()),
+            // Audience members can't stream or show a camera.
+            self_video: upd.self_video && !suppress,
+            self_stream: upd.self_stream && !suppress,
+            user_id: user_id.to_string(),
+            channel_id: cid.to_string(),
+            server_id: ch.server_id.map(|s| s.to_string()),
+            self_mute: upd.self_mute,
+            self_deaf: upd.self_deaf,
+        })
+    });
     // Tell the old channel the user left, if they moved.
     if let Some(prev) = &previous {
         if next.as_ref().map(|n| &n.channel_id) != Some(&prev.channel_id) {
@@ -195,6 +240,147 @@ pub async fn update_state(state: &AppState, user_id: u64, upd: VoiceStateUpdate)
         if let Some(t) = target_of(state, n).await {
             state.gateway.dispatch(t, "VOICE_STATE_UPDATE", n);
         }
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct StageStateUpdate {
+    pub suppress: Option<bool>,
+    pub request_to_speak: Option<bool>,
+}
+
+/// PATCH /channels/{id}/voice-states/{user_id|@me}: raise or lower your hand, bring someone up to
+/// speak, or move someone (or yourself) back to the audience.
+pub async fn update_stage_state(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, target)): Path<(String, String)>,
+    Json(body): Json<StageStateUpdate>,
+) -> ApiResult<Json<VoiceState>> {
+    voice_ready(&state)?;
+    let cid = id(&channel_id)?;
+    let (ch, _, p) = check_join(&state, cid, user.id).await?;
+    if ch.kind != channel_type::STAGE {
+        return Err(ApiError::bad("That only works on Stage channels."));
+    }
+    let target_id = if target == "@me" {
+        user.id
+    } else {
+        id(&target)?
+    };
+    let is_self = target_id == user.id;
+    let moderator = perms::is_stage_moderator(p);
+    let mut vs = state
+        .gateway
+        .voice_state(target_id)
+        .filter(|v| v.channel_id == cid.to_string())
+        .ok_or(ApiError::NotFound("That person on this Stage"))?;
+
+    if let Some(raise) = body.request_to_speak {
+        if !is_self {
+            return Err(ApiError::forbidden(
+                "You can only raise or lower your own hand.",
+            ));
+        }
+        vs.request_to_speak_timestamp = raise.then(|| chrono::Utc::now().to_rfc3339());
+    }
+    if let Some(suppress) = body.suppress {
+        // Anyone may step down; only moderators bring people up (themselves included).
+        if !suppress && !moderator {
+            return Err(ApiError::forbidden(
+                "Only Stage moderators can invite people to speak.",
+            ));
+        }
+        if suppress && !is_self && !moderator {
+            return Err(ApiError::forbidden(
+                "Only Stage moderators can move people to the audience.",
+            ));
+        }
+        if !suppress {
+            let (_, target_may_speak, _) = check_join(&state, cid, target_id).await?;
+            if !target_may_speak {
+                return Err(ApiError::forbidden(
+                    "That person doesn't have permission to speak here.",
+                ));
+            }
+        }
+        if suppress != vs.suppress {
+            set_can_publish(&state, cid, target_id, !suppress).await?;
+        }
+    }
+    // Apply the change to the latest state in one step; the person may have updated it meanwhile.
+    let (_, next) = state.gateway.modify_voice_state(target_id, |cur| {
+        let mut n = cur.filter(|v| v.channel_id == cid.to_string())?.clone();
+        if body.request_to_speak.is_some() {
+            n.request_to_speak_timestamp = vs.request_to_speak_timestamp.clone();
+        }
+        if let Some(suppress) = body.suppress {
+            n.suppress = suppress;
+            if suppress {
+                n.self_video = false;
+                n.self_stream = false;
+            } else {
+                n.request_to_speak_timestamp = None;
+            }
+        }
+        Some(n)
+    });
+    let vs = next.ok_or(ApiError::NotFound("That person on this Stage"))?;
+    if let Some(t) = target_of(&state, &vs).await {
+        state.gateway.dispatch(t, "VOICE_STATE_UPDATE", &vs);
+    }
+    Ok(Json(vs))
+}
+
+/// Change what someone may publish in a live LiveKit room, through LiveKit's RoomService API.
+/// Taking away publishing also stops the tracks they were sending.
+async fn set_can_publish(
+    state: &AppState,
+    channel_id: u64,
+    user_id: u64,
+    can: bool,
+) -> ApiResult<()> {
+    let v = &state.cfg.voice;
+    let room = room_name(channel_id);
+    let now = chrono::Utc::now().timestamp();
+    let admin = sign_jwt(
+        &v.api_secret,
+        json!({ "iss": v.api_key, "nbf": now - 10, "exp": now + 60, "video": { "room": room, "roomAdmin": true } }),
+    );
+    let body = json!({
+        "room": room,
+        "identity": user_id.to_string(),
+        "permission": {
+            "canSubscribe": true,
+            "canPublish": can,
+            "canPublishData": true,
+            "canPublishSources": ["MICROPHONE", "CAMERA", "SCREEN_SHARE", "SCREEN_SHARE_AUDIO"],
+        },
+    });
+    let url = format!(
+        "{}/twirp/livekit.RoomService/UpdateParticipant",
+        v.api_url.trim_end_matches('/')
+    );
+    let res = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .map_err(|e| ApiError::Internal(e.into()))?
+        .post(url)
+        .bearer_auth(admin)
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("couldn't reach the voice server: {e}")))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let text = res.text().await.unwrap_or_default();
+        tracing::warn!(%status, %text, "LiveKit UpdateParticipant failed");
+        return Err(ApiError::bad(
+            "The voice server didn't accept that change. Try again in a moment.",
+        ));
     }
     Ok(())
 }
@@ -235,5 +421,19 @@ mod tests {
         assert_eq!(claims["sub"], "42");
         assert_eq!(claims["video"]["room"], "phx-1");
         assert_eq!(claims["video"]["roomJoin"], true);
+    }
+}
+
+#[cfg(test)]
+mod stage_tests {
+    use crate::perms::*;
+
+    #[test]
+    fn stage_moderators() {
+        assert!(!is_stage_moderator(DEFAULT_EVERYONE));
+        assert!(is_stage_moderator(MUTE_MEMBERS));
+        assert!(is_stage_moderator(MOVE_MEMBERS));
+        assert!(is_stage_moderator(MANAGE_CHANNELS));
+        assert!(is_stage_moderator(ADMINISTRATOR));
     }
 }

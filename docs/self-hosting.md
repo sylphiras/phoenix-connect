@@ -69,6 +69,7 @@ enabled = true
 url = "/livekit"            # where browsers reach LiveKit (proxied by Caddy below)
 api_key = "phx-some-key"
 api_secret = "a-long-random-secret"
+api_url = "http://127.0.0.1:7880"  # where the API reaches LiveKit (default shown)
 ```
 
 Voice and video use [LiveKit](https://github.com/livekit/livekit) (Apache 2.0). `install.sh` builds

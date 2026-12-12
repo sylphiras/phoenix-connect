@@ -26,6 +26,7 @@ services:
       PHOENIX_DATABASE_URL: mysql://phoenix:${PHOENIX_DB_PASSWORD:-change-me}@db:3306/phoenix
       PHOENIX_BIND: 0.0.0.0:8080
       LIVEKIT_API_KEY: phoenix
+      LIVEKIT_API_URL: http://voice:7880
       LIVEKIT_API_SECRET: ${PHOENIX_VOICE_SECRET:-change-me-to-a-long-random-string-0123456789}
     depends_on:
       db:

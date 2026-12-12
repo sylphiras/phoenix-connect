@@ -74,6 +74,13 @@ interface Voice {
   toggleScreen: () => Promise<void>;
   updateSettings: (patch: Partial<VoiceSettings>) => void;
   setUserVolume: (userId: string, volume: number) => void;
+  /** False for Stage audience members and people without the Speak permission. */
+  canSpeak: boolean;
+  stage: boolean;
+  moderator: boolean;
+  raiseHand: (raise: boolean) => Promise<void>;
+  /** Stage: bring someone up to speak (false) or move them to the audience (true). "@me" for yourself. */
+  setSuppress: (userId: string, suppress: boolean) => Promise<void>;
 }
 
 const Ctx = createContext<Voice | null>(null);
@@ -98,6 +105,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [speaking, setSpeaking] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
   const [settings, setSettings] = useState<VoiceSettings>(defaults);
+  const [canSpeak, setCanSpeak] = useState(true);
+  const [stage, setStage] = useState(false);
+  const [moderator, setModerator] = useState(false);
   const audioBox = useRef<HTMLDivElement>(null);
   const pttDown = useRef(false);
 
@@ -143,7 +153,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setConnecting(true);
       try {
         if (room) await leave();
-        const grant = await api<{ url: string; token: string; can_speak: boolean }>("POST", `/channels/${cid}/voice`);
+        const grant = await api<{ url: string; token: string; can_speak: boolean; stage?: boolean; moderator?: boolean }>(
+          "POST",
+          `/channels/${cid}/voice`,
+        );
         const s = loadSettings();
         const r = new Room({
           adaptiveStream: true,
@@ -186,6 +199,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             if (pub.source === Track.Source.Camera) setCamera(false);
             bump();
           })
+          .on(RoomEvent.ParticipantPermissionsChanged, (_prev, participant) => {
+            // On a Stage, moderators bring people up or move them back to the audience.
+            if (participant === r.localParticipant) {
+              const can = !!participant.permissions?.canPublish;
+              setCanSpeak(can);
+              if (!can) {
+                setMuted(true);
+                setCamera(false);
+                setScreen(false);
+              }
+            }
+            bump();
+          })
           .on(RoomEvent.ActiveSpeakersChanged, (speakers) => setSpeaking(new Set(speakers.map((p) => p.identity))))
           .on(RoomEvent.Disconnected, () => {
             setRoom((cur) => (cur === r ? null : cur));
@@ -197,6 +223,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         if (grant.can_speak) await r.localParticipant.setMicrophoneEnabled(!startMuted).catch((e) => setError(String(e.message ?? e)));
         setMuted(startMuted);
         setDeafened(false);
+        setCanSpeak(grant.can_speak);
+        setStage(!!grant.stage);
+        setModerator(!!grant.moderator);
         setRoom(r);
         setChannelId(cid);
         bump();
@@ -210,7 +239,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleMute = useCallback(() => {
-    if (!room) return;
+    if (!room || (!canSpeak && muted)) return;
     const next = !muted;
     room.localParticipant.setMicrophoneEnabled(!next).catch(() => {});
     setMuted(next);
@@ -218,7 +247,31 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setDeafened(false);
       applyVolumes(room, false, settings);
     }
-  }, [room, muted, deafened, settings, applyVolumes]);
+  }, [room, muted, deafened, settings, applyVolumes, canSpeak]);
+
+  const raiseHand = useCallback(
+    async (raise: boolean) => {
+      if (!channelId) return;
+      try {
+        await api("PATCH", `/channels/${channelId}/voice-states/@me`, { request_to_speak: raise });
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : String(e));
+      }
+    },
+    [channelId],
+  );
+
+  const setSuppress = useCallback(
+    async (userId: string, suppress: boolean) => {
+      if (!channelId) return;
+      try {
+        await api("PATCH", `/channels/${channelId}/voice-states/${userId}`, { suppress });
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : String(e));
+      }
+    },
+    [channelId],
+  );
 
   const toggleDeafen = useCallback(() => {
     if (!room) return;
@@ -300,7 +353,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!room || !settings.pushToTalk || !settings.pushToTalkKey) return;
     const down = (e: KeyboardEvent) => {
-      if (e.code !== settings.pushToTalkKey || pttDown.current || deafened) return;
+      if (e.code !== settings.pushToTalkKey || pttDown.current || deafened || !canSpeak) return;
       const t = e.target as HTMLElement;
       if (t.tagName === "TEXTAREA" || t.tagName === "INPUT") return;
       pttDown.current = true;
@@ -319,7 +372,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [room, settings.pushToTalk, settings.pushToTalkKey, deafened]);
+  }, [room, settings.pushToTalk, settings.pushToTalkKey, deafened, canSpeak]);
 
   // Leave cleanly when the tab closes.
   useEffect(() => {
@@ -355,6 +408,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         toggleScreen,
         updateSettings,
         setUserVolume,
+        canSpeak,
+        stage,
+        moderator,
+        raiseHand,
+        setSuppress,
       }}
     >
       {children}

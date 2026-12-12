@@ -158,9 +158,10 @@ pub mod channel_type {
     pub const GROUP_DM: u8 = 3;
     pub const CATEGORY: u8 = 4;
     pub const ANNOUNCEMENT: u8 = 5;
+    pub const STAGE: u8 = 13;
 
     pub fn is_server_type(t: u8) -> bool {
-        matches!(t, TEXT | VOICE | CATEGORY | ANNOUNCEMENT)
+        matches!(t, TEXT | VOICE | CATEGORY | ANNOUNCEMENT | STAGE)
     }
 }
 

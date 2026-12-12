@@ -25,7 +25,7 @@ export interface Me extends User {
   mfa_enabled: boolean;
 }
 
-export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5 } as const;
+export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, STAGE: 13 } as const;
 
 export interface Channel {
   id: Id;
@@ -133,6 +133,8 @@ export interface VoiceState {
   self_deaf: boolean;
   self_video: boolean;
   self_stream: boolean;
+  suppress?: boolean;
+  request_to_speak_timestamp?: string | null;
 }
 
 export interface Ready {
@@ -149,6 +151,8 @@ export interface Ready {
 export const Perm = {
   CONNECT: 1n << 20n,
   SPEAK: 1n << 21n,
+  MUTE_MEMBERS: 1n << 22n,
+  MOVE_MEMBERS: 1n << 24n,
   CREATE_INVITE: 1n << 0n,
   KICK_MEMBERS: 1n << 1n,
   ADMINISTRATOR: 1n << 3n,

@@ -89,16 +89,28 @@ impl Gateway {
         self.voice.lock().unwrap().get(&user_id).cloned()
     }
 
-    pub fn set_voice_state(&self, user_id: u64, vs: Option<crate::voice::VoiceState>) {
+    /// Read and replace a user's voice state in one step, so concurrent updates can't undo each
+    /// other. Returns (previous, next).
+    pub fn modify_voice_state(
+        &self,
+        user_id: u64,
+        f: impl FnOnce(Option<&crate::voice::VoiceState>) -> Option<crate::voice::VoiceState>,
+    ) -> (
+        Option<crate::voice::VoiceState>,
+        Option<crate::voice::VoiceState>,
+    ) {
         let mut map = self.voice.lock().unwrap();
-        match vs {
+        let previous = map.get(&user_id).cloned();
+        let next = f(previous.as_ref());
+        match &next {
             Some(v) => {
-                map.insert(user_id, v);
+                map.insert(user_id, v.clone());
             }
             None => {
                 map.remove(&user_id);
             }
         }
+        (previous, next)
     }
 
     pub fn all_voice_states(&self) -> Vec<crate::voice::VoiceState> {

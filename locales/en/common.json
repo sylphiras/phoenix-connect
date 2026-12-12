@@ -50,7 +50,8 @@
     "channel_name": "Channel name",
     "channel_type_text": "Text",
     "channel_type_voice": "Voice",
-    "voice_soon": "Voice and video arrive in phase 2."
+    "voice_soon": "Voice and video arrive in phase 2.",
+    "channel_type_stage": "Stage"
   },
   "chat": {
     "placeholder": "Message {channel}",
@@ -181,5 +182,17 @@
     "streaming": "LIVE",
     "no_speak": "You can listen here but not talk.",
     "stream_quality": "Screen share quality"
+  },
+  "stage": {
+    "speakers": "Speakers — {count}",
+    "audience": "Audience — {count}",
+    "no_speakers": "Nobody is speaking yet.",
+    "request_to_speak": "Request to speak",
+    "lower_hand": "Lower hand",
+    "hand_raised": "Hand raised",
+    "invite_to_speak": "Invite to speak",
+    "move_to_audience": "Move to audience",
+    "move_to_audience_self": "Move to audience",
+    "become_speaker": "Speak"
   }
 }

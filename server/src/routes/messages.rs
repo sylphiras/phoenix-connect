@@ -90,7 +90,10 @@ pub async fn create(
     let cid = id(&channel_id)?;
     let (ch, p) = visible_channel(&state, cid, user.id).await?;
     perms::require(p, perms::SEND_MESSAGES, "send messages here")?;
-    if ch.kind == channel_type::CATEGORY || ch.kind == channel_type::VOICE {
+    if matches!(
+        ch.kind,
+        channel_type::CATEGORY | channel_type::VOICE | channel_type::STAGE
+    ) {
         return Err(ApiError::bad(
             "You can't send messages in this kind of channel yet.",
         ));
