@@ -119,9 +119,41 @@ What the script does:
 5. Creates the MariaDB database and user, and runs migrations
 6. Generates a config file (`/etc/phoenix/phoenix.toml`) with random secrets
 7. Sets up systemd services and HTTPS through Caddy
-8. Creates the **Owner** account (you) on first launch
+8. Installs the short **`phoenix`** command (see below)
+9. Creates the **Owner** account (you) on first launch
 
-### Script options
+### The `phoenix` command
+
+The install script also installs a short **`phoenix`** command, so you never have to type long commands. After the first install, everything is `phoenix <command>`.
+
+```bash
+phoenix status          # is everything running?
+phoenix update v1.3.0   # rebuild at a new version (backs up first)
+phoenix logs gateway    # follow the gateway's logs
+```
+
+| Command | What it does |
+|---|---|
+| `phoenix install` | Install and build Phoenix (the same thing `install.sh` runs) |
+| `phoenix start` / `stop` / `restart` | Start, stop, or restart every service (or one: `phoenix restart api`) |
+| `phoenix status` | Show which services are running, versions, and health |
+| `phoenix logs [service]` | Follow logs for everything or one service (`api`, `gateway`, `web`, `voice`, `db`) |
+| `phoenix update [version]` | Download and build a version from source (latest if none given), with an automatic backup first |
+| `phoenix rollback` | Go back to the previous build |
+| `phoenix version` | Show the installed version and the source commit it was built from |
+| `phoenix backup` | Back up the database, config, and uploads |
+| `phoenix restore <file>` | Restore from a backup |
+| `phoenix config` | Open the config file in your editor and check it for mistakes |
+| `phoenix doctor` | Find and explain common problems (ports, HTTPS, disk space, database) |
+| `phoenix user <name>` | Look up a user, or `phoenix user <name> ban` / `unban` / `reset-2fa` |
+| `phoenix staff add <user> <rank>` | Give someone a staff rank (Owner only) |
+| `phoenix badge give <user> <badge>` | Give a badge |
+| `phoenix i18n check` | Find missing or broken translations |
+| `phoenix i18n add <lang>` | Create a new language folder from English |
+| `phoenix uninstall` | Remove Phoenix (keeps your data unless `--purge` is added) |
+| `phoenix help [command]` | Show help for any command |
+
+**Install options** (for `install.sh` and `phoenix install`):
 
 | Option | What it does |
 |---|---|
@@ -133,10 +165,6 @@ What the script does:
 | `--no-voice` | Skip voice and video (LiveKit) for small servers |
 | `--no-search` | Skip Meilisearch and use basic database search |
 | `--storage <disk or s3>` | Where uploads are stored |
-| `--update` | Rebuild at a new version, with an automatic backup first |
-| `--rollback` | Go back to the previous build |
-| `--backup` / `--restore <file>` | Back up or restore the database, config, and uploads |
-| `--uninstall` | Remove Phoenix (keeps your data unless `--purge` is added) |
 | `--dry-run` | Show what would happen without changing anything |
 
 ### Other ways to run it
@@ -658,7 +686,7 @@ locales/
 ### Adding a language
 1. Copy the `locales/en` folder and rename it (for example `locales/fr`)
 2. Translate the text in the JSON files
-3. Run `phoenix i18n check` to find missing or broken strings
+3. Run `phoenix i18n check` to find missing or broken strings (or start with `phoenix i18n add fr`)
 4. Restart (or hot-reload in dev) and pick the language in settings
 
 ### Editing translations
@@ -770,7 +798,7 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 ### Phase 0: Foundation
 - Finalize architecture, data model (MariaDB schema), and WebSocket gateway protocol
 - Set up the monorepo: Next.js + React (TypeScript) web app, Rust API and gateway, CI, linting, and testing
-- `install.sh` build-from-source script with version picking, updates, backups, and rollback
+- `install.sh` build-from-source script and the `phoenix` command (install, start, stop, update, logs, backup, rollback)
 - Translation system (`locales/` JSON files) and accessibility checks in CI
 - Draft Terms of Service, Privacy Policy, and Community Guidelines
 - Auth: sign up, login, sessions, 2FA
