@@ -28,8 +28,20 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
 | `PRESENCE_UPDATE` | A friend or server-mate's status changed |
 | `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |
+| `VOICE_STATE_UPDATE` on a Stage | Also carries `suppress` (true while in the audience) and `request_to_speak_timestamp` (a raised hand) |
 | `USER_UPDATE` | A profile you can see changed |
 | `RELATIONSHIP_ADD` / `RELATIONSHIP_REMOVE` | Friend requests, friends, blocks |
 
 Ids are strings (64-bit snowflakes). Permission bit values match Discord's public layout, which keeps the
 planned Discord-compatible bot API a direct mapping.
+
+## Stage channels
+
+Stage channels (type `13`) work like voice channels, except everyone joins in the audience and can only
+listen. `POST /channels/{id}/voice` returns `stage: true` and `moderator` for these.
+
+`PATCH /channels/{id}/voice-states/@me` with `{ "request_to_speak": true }` raises your hand (`false` lowers it),
+and `{ "suppress": true }` moves you back to the audience. Moderators (Manage Channels, Mute Members, Move
+Members, or Administrator) can send `{ "suppress": false }` for themselves or anyone else to bring them up to speak,
+and `{ "suppress": true }` to move a speaker back. The server changes the person's LiveKit publish permission
+live, so nobody has to reconnect.

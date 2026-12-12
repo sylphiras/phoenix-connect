@@ -255,3 +255,17 @@ fieldset input { width: auto; }
 .toggles label { flex-direction: row; align-items: center; text-transform: none; font-size: 15px; color: var(--text); font-weight: 400; }
 .toggles input { width: auto; }
 .voice-tile figcaption .muted { color: #c8cad0; }
+
+/* Stage channels */
+.voice-stage.stage { overflow-y: auto; }
+.voice-stage.stage .voice-grid { flex: none; align-content: start; }
+.stage-topic { margin: 12px 16px 0; font-size: 18px; font-weight: 600; }
+.stage-heading { margin: 12px 16px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.stage-empty { grid-column: 1 / -1; text-align: center; padding: 24px; }
+.stage-audience { list-style: none; margin: 0; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; }
+.stage-audience li { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; font-size: 13px; text-align: center; position: relative; }
+.stage-audience li.raised { color: var(--accent-2); }
+.stage-mini { font-size: 12px; padding: 3px 8px; border-radius: 12px; background: var(--bg-3); }
+.voice-tile figcaption .stage-mini { margin-left: auto; background: #000a; color: #fff; }
+.voice-controls .stage-button { font-size: 14px; min-width: 0; }
+.voice-controls .stage-button.on { background: var(--accent); color: var(--accent-text); }

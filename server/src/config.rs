@@ -24,6 +24,8 @@ pub struct VoiceConfig {
     pub url: String,
     pub api_key: String,
     pub api_secret: String,
+    /// Where this server reaches LiveKit's API (to change speaker permissions on Stages).
+    pub api_url: String,
 }
 
 impl Default for VoiceConfig {
@@ -33,6 +35,7 @@ impl Default for VoiceConfig {
             url: "/livekit".into(),
             api_key: String::new(),
             api_secret: String::new(),
+            api_url: "http://127.0.0.1:7880".into(),
         }
     }
 }
@@ -182,7 +185,15 @@ impl Config {
             cfg.voice.api_key = k;
             cfg.voice.api_secret = s;
             if let Ok(u) = std::env::var("LIVEKIT_URL") {
+                if let Some(rest) = u.strip_prefix("ws://") {
+                    cfg.voice.api_url = format!("http://{rest}");
+                } else if let Some(rest) = u.strip_prefix("wss://") {
+                    cfg.voice.api_url = format!("https://{rest}");
+                }
                 cfg.voice.url = u;
+            }
+            if let Ok(u) = std::env::var("LIVEKIT_API_URL") {
+                cfg.voice.api_url = u;
             }
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {

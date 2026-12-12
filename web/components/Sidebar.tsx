@@ -142,7 +142,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
             <ul>
               {items.map((c) => {
                 const active = view.kind === "server" && view.channelId === c.id;
-                const voice = c.type === ChannelType.VOICE;
+                const voice = c.type === ChannelType.VOICE || c.type === ChannelType.STAGE;
                 return (
                   <li key={c.id}>
                     <button
@@ -155,7 +155,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                       title={voice ? (state.voiceEnabled ? t("common.voice.join") : t("common.voice.disabled")) : c.topic ?? undefined}
                     >
                       <span className="channel-icon" aria-hidden="true">
-                        {voice ? "🔊" : c.type === ChannelType.ANNOUNCEMENT ? "📣" : "#"}
+                        {c.type === ChannelType.STAGE ? "📡" : voice ? "🔊" : c.type === ChannelType.ANNOUNCEMENT ? "📣" : "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
                     </button>
@@ -220,7 +220,7 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
   const [type, setType] = useState<number>(ChannelType.TEXT);
   const [error, setError] = useState("");
   const parent = server.channels.find(
-    (c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && x.type === type),
+    (c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && (x.type === type || (type === ChannelType.STAGE && x.type === ChannelType.VOICE))),
   );
 
   const submit = async (e: React.FormEvent) => {
@@ -245,6 +245,10 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
           <label>
             <input type="radio" name="type" checked={type === ChannelType.VOICE} onChange={() => setType(ChannelType.VOICE)} />{" "}
             🔊 {t("common.server.channel_type_voice")}
+          </label>
+          <label>
+            <input type="radio" name="type" checked={type === ChannelType.STAGE} onChange={() => setType(ChannelType.STAGE)} />{" "}
+            📡 {t("common.server.channel_type_stage")}
           </label>
         </fieldset>
         <label>

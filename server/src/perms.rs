@@ -22,11 +22,18 @@ pub const READ_MESSAGE_HISTORY: u64 = 1 << 16;
 pub const MENTION_EVERYONE: u64 = 1 << 17;
 pub const CONNECT: u64 = 1 << 20;
 pub const SPEAK: u64 = 1 << 21;
+pub const MUTE_MEMBERS: u64 = 1 << 22;
+pub const MOVE_MEMBERS: u64 = 1 << 24;
 pub const CHANGE_NICKNAME: u64 = 1 << 26;
 pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
 
 pub const ALL: u64 = (1 << 41) - 1;
+
+/// Stage moderators can bring people up to speak and move them back to the audience.
+pub fn is_stage_moderator(p: u64) -> bool {
+    p & (ADMINISTRATOR | MANAGE_CHANNELS | MUTE_MEMBERS | MOVE_MEMBERS) != 0
+}
 
 /// What @everyone can do in a brand-new server.
 pub const DEFAULT_EVERYONE: u64 = CREATE_INVITE

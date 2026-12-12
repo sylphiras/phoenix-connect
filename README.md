@@ -8,7 +8,7 @@ Phoenix Connect is **fully self-hosted**: you build it from source and run every
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
-> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is in: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels and everything after are still to come. See the [roadmap](#roadmap).
+> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is done: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels are in too, with speakers, an audience, raised hands, and moderators. Everything after Phase 2 is still to come. See the [roadmap](#roadmap).
 
 ---
 

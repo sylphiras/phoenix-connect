@@ -86,6 +86,10 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         )
         .route("/channels/{channel_id}/typing", post(channels::typing))
         .route("/channels/{channel_id}/voice", post(crate::voice::join))
+        .route(
+            "/channels/{channel_id}/voice-states/{user_id}",
+            patch(crate::voice::update_stage_state),
+        )
         .route("/channels/{channel_id}/invites", post(invites::create))
         .route(
             "/channels/{channel_id}/messages",

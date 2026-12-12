@@ -47,11 +47,11 @@ function Layout() {
         server.channels.find((c) => c.type === ChannelType.TEXT || c.type === ChannelType.ANNOUNCEMENT);
       main = !channel ? (
         <section className="chat" />
-      ) : channel.type === ChannelType.VOICE ? (
+      ) : channel.type === ChannelType.VOICE || channel.type === ChannelType.STAGE ? (
         <section className="chat" aria-label={channel.name ?? ""}>
           <header className="chat-header">
             <h1>
-              <span aria-hidden="true" className="muted">🔊</span> {channel.name}
+              <span aria-hidden="true" className="muted">{channel.type === ChannelType.STAGE ? "📡" : "🔊"}</span> {channel.name}
             </h1>
           </header>
           <VoiceView channel={channel} title={channel.name ?? ""} />
