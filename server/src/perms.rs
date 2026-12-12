@@ -29,6 +29,10 @@ pub const CHANGE_NICKNAME: u64 = 1 << 26;
 pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
+pub const MANAGE_THREADS: u64 = 1 << 34;
+pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
+pub const CREATE_PRIVATE_THREADS: u64 = 1 << 36;
+pub const SEND_MESSAGES_IN_THREADS: u64 = 1 << 38;
 
 pub const ALL: u64 = (1 << 41) - 1;
 
@@ -40,7 +44,8 @@ pub const ELEVATED: u64 = KICK_MEMBERS
     | MANAGE_SERVER
     | MANAGE_MESSAGES
     | MANAGE_ROLES
-    | MODERATE_MEMBERS;
+    | MODERATE_MEMBERS
+    | MANAGE_THREADS;
 
 /// What a timed-out member keeps: they can read, but not talk, react, or join calls.
 pub const TIMEOUT_ALLOWED: u64 = VIEW_CHANNEL | READ_MESSAGE_HISTORY;
@@ -80,6 +85,27 @@ async fn member_flags(
     Ok(row.map(|(t, m)| (t != 0, m != 0)))
 }
 
+pub const THREAD_PUBLIC: u8 = 11;
+pub const THREAD_PRIVATE: u8 = 12;
+
+/// Permissions inside a thread, from the parent channel's. In threads, "send messages" comes from
+/// Send Messages in Threads. Private threads are only for their members and thread managers.
+/// Locked threads only take messages from thread managers.
+pub fn thread_perms(parent: u64, private: bool, is_member: bool, locked: bool) -> u64 {
+    if parent & VIEW_CHANNEL == 0 {
+        return 0;
+    }
+    let manager = parent & (MANAGE_THREADS | ADMINISTRATOR) != 0;
+    if private && !is_member && !manager {
+        return 0;
+    }
+    let mut p = parent & !SEND_MESSAGES;
+    if parent & SEND_MESSAGES_IN_THREADS != 0 && (!locked || manager) {
+        p |= SEND_MESSAGES;
+    }
+    p
+}
+
 /// Stage moderators can bring people up to speak and move them back to the audience.
 pub fn is_stage_moderator(p: u64) -> bool {
     p & (ADMINISTRATOR | MANAGE_CHANNELS | MUTE_MEMBERS | MOVE_MEMBERS) != 0
@@ -95,7 +121,10 @@ pub const DEFAULT_EVERYONE: u64 = CREATE_INVITE
     | READ_MESSAGE_HISTORY
     | CONNECT
     | SPEAK
-    | CHANGE_NICKNAME;
+    | CHANGE_NICKNAME
+    | CREATE_PUBLIC_THREADS
+    | CREATE_PRIVATE_THREADS
+    | SEND_MESSAGES_IN_THREADS;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Overwrite {
@@ -210,13 +239,40 @@ async fn load_roles(
 /// Channel permissions for a user. DMs: recipients get a fixed set.
 /// Returns 0 when the user can't see the channel at all.
 pub async fn channel_perms(db: &MySqlPool, channel_id: u64, user_id: u64) -> ApiResult<u64> {
-    let ch: Option<(Option<u64>,)> = sqlx::query_as("SELECT server_id FROM channels WHERE id = ?")
-        .bind(channel_id)
-        .fetch_optional(db)
-        .await?;
-    let Some((server_id,)) = ch else {
+    let ch: Option<(Option<u64>, u8, Option<u64>)> =
+        sqlx::query_as("SELECT server_id, type, parent_id FROM channels WHERE id = ?")
+            .bind(channel_id)
+            .fetch_optional(db)
+            .await?;
+    let Some((server_id, kind, parent_id)) = ch else {
         return Err(ApiError::NotFound("Channel"));
     };
+    if kind == THREAD_PUBLIC || kind == THREAD_PRIVATE {
+        let Some(parent) = parent_id else {
+            return Ok(0);
+        };
+        // A thread takes its permissions from the channel it lives in.
+        let p = Box::pin(channel_perms(db, parent, user_id)).await?;
+        let member: Option<(u64,)> = sqlx::query_as(
+            "SELECT user_id FROM thread_members WHERE channel_id = ? AND user_id = ?",
+        )
+        .bind(channel_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
+        let state: Option<(bool, bool)> =
+            sqlx::query_as("SELECT archived, locked FROM threads WHERE channel_id = ?")
+                .bind(channel_id)
+                .fetch_optional(db)
+                .await?;
+        let (_, locked) = state.unwrap_or((false, false));
+        return Ok(thread_perms(
+            p,
+            kind == THREAD_PRIVATE,
+            member.is_some(),
+            locked,
+        ));
+    }
     let Some(server_id) = server_id else {
         let r: Option<(u64,)> = sqlx::query_as(
             "SELECT user_id FROM channel_recipients WHERE channel_id = ? AND user_id = ?",
@@ -336,6 +392,33 @@ mod tests {
         // Admins aren't timed out, but do lose admin without 2FA.
         assert_eq!(restrict(ALL, false, true, false), ALL);
         assert_eq!(restrict(ALL, false, false, true) & ADMINISTRATOR, 0);
+    }
+
+    #[test]
+    fn threads() {
+        let everyone =
+            VIEW_CHANNEL | SEND_MESSAGES | SEND_MESSAGES_IN_THREADS | READ_MESSAGE_HISTORY;
+        assert!(thread_perms(everyone, false, false, false) & SEND_MESSAGES != 0);
+        assert_eq!(
+            thread_perms(everyone & !SEND_MESSAGES_IN_THREADS, false, false, false) & SEND_MESSAGES,
+            0
+        );
+        // Announcement-style: no Send Messages in the channel, but threads allowed.
+        assert!(thread_perms(everyone & !SEND_MESSAGES, false, false, false) & SEND_MESSAGES != 0);
+        assert_eq!(
+            thread_perms(everyone, true, false, false),
+            0,
+            "private threads hide from non-members"
+        );
+        assert!(thread_perms(everyone, true, true, false) & VIEW_CHANNEL != 0);
+        assert!(thread_perms(everyone | MANAGE_THREADS, true, false, false) & VIEW_CHANNEL != 0);
+        assert_eq!(
+            thread_perms(everyone, false, true, true) & SEND_MESSAGES,
+            0,
+            "locked"
+        );
+        assert!(thread_perms(everyone | MANAGE_THREADS, false, true, true) & SEND_MESSAGES != 0);
+        assert_eq!(thread_perms(0, false, true, false), 0);
     }
 
     #[test]

@@ -98,6 +98,9 @@ pub async fn create(
             "You can't send messages in this kind of channel yet.",
         ));
     }
+    if models::has_posts(ch.kind) {
+        return Err(ApiError::bad("Start a new post, or reply inside one."));
+    }
     let content = body.content.trim_end().to_owned();
     if body.attachment_ids.len() > 10 {
         return Err(ApiError::bad("Up to 10 files per message."));
@@ -200,6 +203,9 @@ pub async fn create(
         .bind(cid)
         .execute(&state.db)
         .await?;
+    if models::is_thread(ch.kind) {
+        super::threads::on_message(&state, &ch, user.id).await?;
+    }
     let mut msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;

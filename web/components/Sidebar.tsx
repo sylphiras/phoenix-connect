@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
 import { ServerSettings } from "./Moderation";
+import { SidebarThreads } from "./Threads";
 import { useVoice } from "@/lib/voice";
 
 export function Sidebar() {
@@ -163,11 +164,12 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                       title={voice ? (state.voiceEnabled ? t("common.voice.join") : t("common.voice.disabled")) : c.topic ?? undefined}
                     >
                       <span className="channel-icon" aria-hidden="true">
-                        {c.type === ChannelType.STAGE ? "📡" : voice ? "🔊" : c.type === ChannelType.ANNOUNCEMENT ? "📣" : "#"}
+                        {CHANNEL_ICONS[c.type] ?? "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
                     </button>
                     {voice && <VoiceChannelMembers channelId={c.id} />}
+                    <SidebarThreads server={server} channel={c} />
                   </li>
                 );
               })}
@@ -222,21 +224,36 @@ function InviteModal({ server, onClose }: { server: Server; onClose: () => void 
   );
 }
 
+const CHANNEL_ICONS: Record<number, string> = {
+  [ChannelType.VOICE]: "🔊",
+  [ChannelType.STAGE]: "📡",
+  [ChannelType.ANNOUNCEMENT]: "📣",
+  [ChannelType.FORUM]: "💬",
+  [ChannelType.MEDIA]: "🖼️",
+};
+
 function CreateChannelModal({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
-  const { setView } = useApp();
+  const { setView, dispatch } = useApp();
   const [name, setName] = useState("");
   const [type, setType] = useState<number>(ChannelType.TEXT);
   const [error, setError] = useState("");
-  const parent = server.channels.find(
-    (c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && (x.type === type || (type === ChannelType.STAGE && x.type === ChannelType.VOICE))),
-  );
+  // Put it in a category that already holds the same kind of channel (forums and media sit with text).
+  const kin = (x: number) =>
+    x === type ||
+    (type === ChannelType.STAGE && x === ChannelType.VOICE) ||
+    ((type === ChannelType.FORUM || type === ChannelType.MEDIA) && x === ChannelType.TEXT);
+  const parent =
+    server.channels.find((c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && x.type === type)) ??
+    server.channels.find((c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && kin(x.type)));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       const c = await api<Channel>("POST", `/servers/${server.id}/channels`, { name, type, parent_id: parent?.id });
-      if (c.type === ChannelType.TEXT) setView({ kind: "server", serverId: server.id, channelId: c.id });
+      // Add it now so opening it doesn't race the gateway's CHANNEL_CREATE.
+      dispatch({ type: "dispatch", t: "CHANNEL_CREATE", d: c });
+      if (c.type === ChannelType.TEXT || c.type === ChannelType.FORUM || c.type === ChannelType.MEDIA) setView({ kind: "server", serverId: server.id, channelId: c.id });
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -258,6 +275,14 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
           <label>
             <input type="radio" name="type" checked={type === ChannelType.STAGE} onChange={() => setType(ChannelType.STAGE)} />{" "}
             📡 {t("common.server.channel_type_stage")}
+          </label>
+          <label>
+            <input type="radio" name="type" checked={type === ChannelType.FORUM} onChange={() => setType(ChannelType.FORUM)} />{" "}
+            💬 {t("common.server.channel_type_forum")}
+          </label>
+          <label>
+            <input type="radio" name="type" checked={type === ChannelType.MEDIA} onChange={() => setType(ChannelType.MEDIA)} />{" "}
+            🖼️ {t("common.server.channel_type_media")}
           </label>
         </fieldset>
         <label>

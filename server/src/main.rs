@@ -202,6 +202,7 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
         blocked_hashes: Arc::new(blocked),
     };
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
+    tokio::spawn(routes::threads::archive_loop(state.clone()));
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))

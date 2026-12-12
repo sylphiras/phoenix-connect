@@ -9,6 +9,7 @@ import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
 import { ServerRail } from "./ServerRail";
 import { Sidebar } from "./Sidebar";
+import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
 
 export function Shell() {
@@ -22,7 +23,7 @@ export function Shell() {
 }
 
 function Layout() {
-  const { state, view, connection } = useApp();
+  const { state, view, setView, connection } = useApp();
   const { t } = useT();
 
   if (!state.me) {
@@ -56,10 +57,21 @@ function Layout() {
           </header>
           <VoiceView channel={channel} title={channel.name ?? ""} />
         </section>
+      ) : channel.type === ChannelType.FORUM || channel.type === ChannelType.MEDIA ? (
+        <ForumView key={channel.id} server={server} channel={channel} />
       ) : (
         <ChatView channel={channel} />
       );
-      members = <MemberList server={server} />;
+      members = view.threadId ? (
+        <ThreadPanel
+          key={view.threadId}
+          server={server}
+          threadId={view.threadId}
+          onClose={() => setView({ kind: "server", serverId: server.id, channelId: channel?.id })}
+        />
+      ) : (
+        <MemberList server={server} />
+      );
     }
   }
 

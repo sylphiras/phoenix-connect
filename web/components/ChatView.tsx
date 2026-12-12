@@ -10,6 +10,7 @@ import { Markdown } from "./Markdown";
 import { Attachments, Embeds, formatSize } from "./MessageExtras";
 import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
+import { CreateThreadModal, ThreadsButton } from "./Threads";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
 import { useVoice } from "@/lib/voice";
@@ -17,8 +18,9 @@ import { useVoice } from "@/lib/voice";
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
 
-export function ChatView({ channel }: { channel: Channel }) {
-  const { state, dispatch } = useApp();
+/** `embedded` renders just the messages and composer, for the thread side panel. */
+export function ChatView({ channel, embedded = false }: { channel: Channel; embedded?: boolean }) {
+  const { state, dispatch, setView } = useApp();
   const { t } = useT();
   const messages = state.messages[channel.id];
   const listRef = useRef<HTMLOListElement>(null);
@@ -47,6 +49,10 @@ export function ChatView({ channel }: { channel: Channel }) {
   const server = channel.server_id ? state.servers[channel.server_id] : null;
   const canManage = server ? has(server.permissions, Perm.MANAGE_MESSAGES) : false;
   const title = channel.server_id ? `#${channel.name}` : dmName(channel, state.me?.id);
+  const threadable = !!server && (channel.type === ChannelType.TEXT || channel.type === ChannelType.ANNOUNCEMENT);
+  const canThread = threadable && has(server?.permissions, Perm.CREATE_PUBLIC_THREADS);
+  const [threadFrom, setThreadFrom] = useState<Message | null>(null);
+  const openThread = (id: string) => server && setView({ kind: "server", serverId: server.id, channelId: channel.id, threadId: id });
   const voice = useVoice();
   const inCall = Object.values(state.voice).filter((v) => v.channel_id === channel.id);
 
@@ -87,7 +93,7 @@ export function ChatView({ channel }: { channel: Channel }) {
 
   return (
     <section
-      className="chat"
+      className={`chat ${embedded ? "embedded" : ""}`}
       aria-label={title}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
@@ -108,29 +114,32 @@ export function ChatView({ channel }: { channel: Channel }) {
           {t("common.chat.drop_here", { channel: title })}
         </div>
       )}
-      <header className="chat-header">
-        <h1>
-          {channel.server_id && <span aria-hidden="true" className="muted">#</span>}
-          {channel.server_id ? channel.name : title}
-        </h1>
-        {channel.topic && <p className="muted truncate">{channel.topic}</p>}
-        {channel.server_id && canManage && (
-          <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>
-            ☑️
-          </button>
-        )}
-        {!channel.server_id && state.voiceEnabled && voice.channelId !== channel.id && (
-          <button
-            className="icon-button call-button"
-            onClick={() => voice.join(channel.id)}
-            disabled={voice.connecting}
-            title={t("common.voice.call")}
-            aria-label={t("common.voice.call")}
-          >
-            📞
-          </button>
-        )}
-      </header>
+      {!embedded && (
+        <header className="chat-header">
+          <h1>
+            {channel.server_id && <span aria-hidden="true" className="muted">#</span>}
+            {channel.server_id ? channel.name : title}
+          </h1>
+          {channel.topic && <p className="muted truncate">{channel.topic}</p>}
+          {server && threadable && <ThreadsButton server={server} channel={channel} />}
+          {channel.server_id && canManage && (
+            <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>
+              ☑️
+            </button>
+          )}
+          {!channel.server_id && state.voiceEnabled && voice.channelId !== channel.id && (
+            <button
+              className="icon-button call-button"
+              onClick={() => voice.join(channel.id)}
+              disabled={voice.connecting}
+              title={t("common.voice.call")}
+              aria-label={t("common.voice.call")}
+            >
+              📞
+            </button>
+          )}
+        </header>
+      )}
       {!channel.server_id && voice.channelId === channel.id && (
         <div className="call-stage">
           <VoiceView channel={channel} title={title} />
@@ -157,7 +166,7 @@ export function ChatView({ channel }: { channel: Channel }) {
           stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        {messages && !state.hasMore[channel.id] && (
+        {messages && !state.hasMore[channel.id] && !embedded && (
           <li className="channel-start">
             <h2>{channel.server_id ? t("common.chat.welcome", { channel: title }) : title}</h2>
             <p className="muted">
@@ -183,6 +192,8 @@ export function ChatView({ channel }: { channel: Channel }) {
             mine={m.author?.id === state.me?.id}
             canManage={canManage}
             onReply={() => setReplyTo(m)}
+            onThread={canThread && !m.thread ? () => setThreadFrom(m) : undefined}
+            onOpenThread={openThread}
             selecting={selecting}
             selected={selected.has(m.id)}
             onToggleSelect={() => toggleSelected(m.id)}
@@ -207,6 +218,17 @@ export function ChatView({ channel }: { channel: Channel }) {
         dropped={dropped}
         clearDropped={() => setDropped([])}
       />
+      {threadFrom && (
+        <CreateThreadModal
+          channel={channel}
+          message={threadFrom}
+          onClose={() => setThreadFrom(null)}
+          onCreated={(th) => {
+            setThreadFrom(null);
+            openThread(th.id);
+          }}
+        />
+      )}
       <div className="typing" aria-live="polite">
         {typingNames.length > 0 && t("common.chat.typing", { count: typingNames.length, names: typingNames.slice(0, 3).join(", ") })}
       </div>
@@ -234,6 +256,8 @@ function MessageRow({
   mine,
   canManage,
   onReply,
+  onThread,
+  onOpenThread,
   selecting = false,
   selected = false,
   onToggleSelect,
@@ -244,6 +268,8 @@ function MessageRow({
   mine: boolean;
   canManage: boolean;
   onReply: () => void;
+  onThread?: () => void;
+  onOpenThread?: (id: string) => void;
   selecting?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
@@ -331,6 +357,12 @@ function MessageRow({
         )}
         <Attachments items={m.attachments ?? []} />
         <Embeds items={m.embeds ?? []} />
+        {m.thread && (
+          <button className="thread-chip" onClick={() => onOpenThread?.(m.thread!.id)} title={t("common.threads.open")}>
+            <span aria-hidden="true">🧵</span> <strong className="truncate">{m.thread.name}</strong>{" "}
+            <span className="muted small">{t("common.threads.count", { count: m.thread.message_count })}</span>
+          </button>
+        )}
         {m.reactions.length > 0 && (
           <div className="reactions">
             {m.reactions.map((r) => (
@@ -354,6 +386,11 @@ function MessageRow({
           <button onClick={onReply} aria-label={t("common.chat.reply")} title={t("common.chat.reply")}>
             ↩
           </button>
+          {onThread && (
+            <button onClick={onThread} aria-label={t("common.threads.start")} title={t("common.threads.start")}>
+              🧵
+            </button>
+          )}
           {mine && (
             <button onClick={() => setEditing(true)} aria-label={t("common.chat.edit")} title={t("common.chat.edit")}>
               ✎

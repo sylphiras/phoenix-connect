@@ -397,8 +397,17 @@ fn track_membership(
             }
         }
         // Anything that can change who sees what: drop cached visibility.
-        "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "CHANNEL_DELETE" | "ROLE_CREATE" | "ROLE_UPDATE"
-        | "ROLE_DELETE" | "MEMBER_UPDATE" => cache.clear(),
+        "CHANNEL_CREATE"
+        | "CHANNEL_UPDATE"
+        | "CHANNEL_DELETE"
+        | "ROLE_CREATE"
+        | "ROLE_UPDATE"
+        | "ROLE_DELETE"
+        | "MEMBER_UPDATE"
+        | "THREAD_CREATE"
+        | "THREAD_UPDATE"
+        | "THREAD_DELETE"
+        | "THREAD_MEMBERS_UPDATE" => cache.clear(),
         "MEMBER_REMOVE" => {
             let uid = ev
                 .data
@@ -479,6 +488,19 @@ pub async fn server_payload(
             channels.push(ch);
         }
     }
+    let mut threads = Vec::new();
+    for t in models::load_active_threads(db, server_id).await? {
+        if perms::channel_perms(db, t.id, user_id).await? & perms::VIEW_CHANNEL != 0 {
+            threads.push(t);
+        }
+    }
+    let joined: Vec<(u64,)> = sqlx::query_as(
+        "SELECT tm.channel_id FROM thread_members tm JOIN channels c ON c.id = tm.channel_id WHERE c.server_id = ? AND tm.user_id = ?",
+    )
+    .bind(server_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
     let roles = models::load_roles(db, server_id).await?;
     let member = models::load_member(db, server_id, user_id).await?;
     let my_perms = perms::server_perms(db, server_id, user_id)
@@ -487,6 +509,11 @@ pub async fn server_payload(
     let mut v = serde_json::to_value(server).unwrap();
     v["channels"] = serde_json::to_value(channels).unwrap();
     v["roles"] = serde_json::to_value(roles).unwrap();
+    v["threads"] = serde_json::to_value(threads).unwrap();
+    v["joined_threads"] = json!(joined
+        .into_iter()
+        .map(|j| j.0.to_string())
+        .collect::<Vec<_>>());
     v["member"] = serde_json::to_value(member).unwrap();
     v["permissions"] = json!(my_perms.to_string());
     Ok(Some(v))

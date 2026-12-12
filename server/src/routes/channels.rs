@@ -81,7 +81,7 @@ pub async fn create(
     )?;
     if !channel_type::is_server_type(body.kind) {
         return Err(ApiError::bad(
-            "type must be 0 (text), 2 (voice), 4 (category) or 5 (announcement).",
+            "type must be 0 (text), 2 (voice), 4 (category), 5 (announcement), 13 (stage), 15 (forum) or 16 (media).",
         ));
     }
     let parent = body.parent_id.as_deref().map(id).transpose()?;
@@ -174,6 +174,14 @@ pub struct UpdateChannel {
     position: Option<i32>,
     parent_id: Option<Option<String>>,
     slowmode_seconds: Option<u32>,
+    // Forum and media channels
+    available_tags: Option<Vec<models::ForumTag>>,
+    default_sort: Option<u8>,
+    // Threads
+    archived: Option<bool>,
+    locked: Option<bool>,
+    auto_archive_minutes: Option<u32>,
+    applied_tags: Option<Vec<String>>,
 }
 
 pub async fn update(
@@ -184,6 +192,23 @@ pub async fn update(
 ) -> ApiResult<Json<models::Channel>> {
     let cid = id(&channel_id)?;
     let (ch, p) = visible_channel(&state, cid, user.id).await?;
+    if models::is_thread(ch.kind) {
+        let t = super::threads::update(
+            &state,
+            &user,
+            ch,
+            p,
+            super::threads::UpdateThread {
+                name: body.name,
+                archived: body.archived,
+                locked: body.locked,
+                auto_archive_minutes: body.auto_archive_minutes,
+                applied_tags: body.applied_tags,
+            },
+        )
+        .await?;
+        return Ok(Json(t));
+    }
     if ch.kind == channel_type::GROUP_DM {
         // Any member of a group DM can rename it.
         if let Some(n) = body.name {
@@ -209,6 +234,24 @@ pub async fn update(
             let t: String = t.chars().take(1024).collect();
             sqlx::query("UPDATE channels SET topic = ? WHERE id = ?")
                 .bind((!t.is_empty()).then_some(t))
+                .bind(cid)
+                .execute(&state.db)
+                .await?;
+        }
+        if let Some(tags) = body.available_tags {
+            if !models::has_posts(ch.kind) {
+                return Err(ApiError::bad("Only forum and media channels have tags."));
+            }
+            let tags = super::threads::clean_forum_tags(&state, tags)?;
+            sqlx::query("UPDATE channels SET available_tags = ? WHERE id = ?")
+                .bind(serde_json::to_string(&tags).unwrap())
+                .bind(cid)
+                .execute(&state.db)
+                .await?;
+        }
+        if let Some(s) = body.default_sort {
+            sqlx::query("UPDATE channels SET default_sort = ? WHERE id = ?")
+                .bind(s.min(1))
                 .bind(cid)
                 .execute(&state.db)
                 .await?;
@@ -278,6 +321,41 @@ pub async fn remove(
     let (ch, p) = visible_channel(&state, cid, user.id).await?;
     let payload =
         json!({ "id": cid.to_string(), "server_id": ch.server_id.map(|s| s.to_string()) });
+    if models::is_thread(ch.kind) {
+        let sid = ch.server_id.ok_or(ApiError::NotFound("Thread"))?;
+        if p & (perms::MANAGE_THREADS | perms::ADMINISTRATOR) == 0 {
+            return Err(ApiError::forbidden("Only moderators can delete threads."));
+        }
+        let mut payload = payload.clone();
+        payload["parent_id"] = json!(ch.parent_id.map(|p| p.to_string()));
+        state
+            .gateway
+            .dispatch(Target::Server(sid), "THREAD_DELETE", &payload);
+        let files: Vec<(u64,)> = sqlx::query_as("SELECT id FROM attachments WHERE channel_id = ?")
+            .bind(cid)
+            .fetch_all(&state.db)
+            .await?;
+        sqlx::query("DELETE FROM channels WHERE id = ?")
+            .bind(cid)
+            .execute(&state.db)
+            .await?;
+        super::attachments::delete_files(
+            &state,
+            &files.into_iter().map(|f| f.0).collect::<Vec<_>>(),
+        )
+        .await;
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "thread_delete",
+            Some(cid),
+            None,
+            json!({ "name": ch.name }),
+        )
+        .await;
+        return Ok(Json(json!({ "ok": true })));
+    }
     match ch.server_id {
         Some(sid) => {
             perms::require(p, perms::MANAGE_CHANNELS, "manage channels")?;
