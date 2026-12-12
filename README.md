@@ -4,6 +4,8 @@
 
 Phoenix Connect is a real-time platform for communities, friends, and creators: servers, text, voice, video, streaming, and everything in between. It aims to match the full feature set of today's leading community chat apps, with one big difference: **far more is free.** Custom emoji everywhere, animated avatars, profile effects, per-server profiles, and the soundboard are included for everyone. A cheap optional subscription, **Phoenix Plus**, adds a short list of extras, and servers can be powered up with **Flares** (Phoenix's version of server boosting).
 
+Phoenix Connect is **fully self-hosted**: you build it from source and run every part on your own hardware.
+
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
 > **Status:** Planning. This repository currently holds only the project vision and roadmap. No code yet.
@@ -14,6 +16,7 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
 
 - [Principles](#principles)
 - [Tech stack](#tech-stack)
+- [Self-hosting and install from source](#self-hosting-and-install-from-source)
 - [Feature list](#feature-list)
   - [Accounts and profiles](#accounts-and-profiles)
   - [Friends and social](#friends-and-social)
@@ -36,6 +39,12 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
 - [Flares (server boosting)](#flares-server-boosting)
 - [Badges](#badges)
 - [Phoenix signature features](#phoenix-signature-features)
+- [Discord migration and compatibility](#discord-migration-and-compatibility)
+- [Developer portal](#developer-portal)
+- [Channel webhooks](#channel-webhooks)
+- [Safety and legal](#safety-and-legal)
+- [Accessibility](#accessibility)
+- [Languages (easy to add and edit)](#languages-easy-to-add-and-edit)
 - [Platform staff and admin](#platform-staff-and-admin)
 - [How Phoenix makes money](#how-phoenix-makes-money)
 - [Roadmap](#roadmap)
@@ -56,20 +65,92 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
 
 ## Tech stack
 
-| Layer | Technology | Purpose |
+Phoenix Connect is built to be **self-hosted**. Each part uses the language and tool best suited to its job, while keeping the number of moving parts small enough for one person to run.
+
+### Core (required)
+
+| Part | Technology | Language | Why |
+|---|---|---|---|
+| Web app (UI) | **React** + **Next.js** | TypeScript | Fast, component-based UI with server rendering and great tooling |
+| REST API | **Axum** | Rust | Very fast, memory-safe, low resource use on a self-hosted box |
+| Real-time gateway | **WebSockets** on **Tokio** | Rust | Handles hundreds of thousands of open connections with little RAM |
+| Database | **MariaDB** | SQL | Reliable, open source, easy to back up; Galera clustering when you grow |
+| Cache, presence, pub/sub | **Valkey** (open-source Redis fork) | — | Presence, typing, rate limits, and fan-out between gateway nodes |
+| Voice, video, screen share | **LiveKit** (self-hosted WebRTC SFU) | Go | Open source, battle-tested media server for calls, Stage, and Go Live |
+| File storage | Local disk, or any S3-compatible store (**SeaweedFS** or **Garage**) | — | Start on disk, move to object storage without code changes |
+| Search | **Meilisearch** | Rust | Fast full-text message search that is simple to self-host |
+| Media processing | **FFmpeg** + **libvips** | C | Thumbnails, video transcoding, image resizing, and avatar cropping |
+| E2E encryption | **OpenMLS** (Messaging Layer Security) | Rust | Modern, standardized group encryption for DMs and calls |
+| Reverse proxy and HTTPS | **Caddy** | Go | Automatic HTTPS certificates with almost no config |
+
+### Clients
+
+| Client | Technology | Language |
 |---|---|---|
-| UI | **React** | Component-based interface for web and desktop |
-| Web framework | **Next.js** | Routing, server rendering, API routes, auth flows |
-| Database | **MariaDB** | Users, servers, channels, messages, roles, permissions |
-| Real-time | **WebSockets** | Gateway for messages, presence, typing, voice signaling |
+| Web | React + Next.js | TypeScript |
+| Desktop (Windows, macOS, Linux) | **Tauri** (shares the web UI, much lighter than Electron) | Rust + TypeScript |
+| Mobile (iOS, Android) | **React Native** | TypeScript |
 
-Supporting pieces likely to be added as the build starts (not final):
+### Why not one language for everything?
+TypeScript is the best fit for the UI, and Rust is the best fit for the parts that must stay fast and stable under heavy load (API, gateway, encryption). LiveKit, Caddy, MariaDB, and the rest are mature open-source servers that Phoenix uses rather than rebuilds.
 
-- **WebRTC** media servers (SFU) for voice, video, screen share, and Go Live
-- **Redis** for presence, rate limiting, and pub/sub between gateway nodes
-- **Object storage** (S3-compatible) and a CDN for uploads, avatars, emoji, and stickers
-- **Search index** (for example Meilisearch or OpenSearch) for message search
-- **Electron or Tauri** desktop app and **React Native** mobile apps
+---
+
+## Self-hosting and install from source
+
+Phoenix Connect is designed so **you run everything on your own hardware**. Nothing depends on a Phoenix-owned cloud, and you are never forced onto a prebuilt binary or the latest release.
+
+### Install script (build from source)
+
+The `install.sh` script downloads the **source code** for the version you choose and builds it on your machine.
+
+```bash
+# Download and read the script first, then run it
+curl -fsSLO https://github.com/sylphiras/phoenix-connect/releases/latest/download/install.sh
+less install.sh
+bash install.sh --version v1.0.0 --domain chat.example.com
+```
+
+What the script does:
+1. Checks your OS, CPU, RAM, and disk space
+2. Installs build tools and dependencies (Rust, Node.js, MariaDB, Valkey, LiveKit, Meilisearch, FFmpeg, Caddy) through your system's package manager, or tells you what is missing
+3. Downloads the source for the **exact version you pick** (tag, branch, or commit) and verifies its checksum and signature
+4. Builds the web app, API, and gateway from source
+5. Creates the MariaDB database and user, and runs migrations
+6. Generates a config file (`/etc/phoenix/phoenix.toml`) with random secrets
+7. Sets up systemd services and HTTPS through Caddy
+8. Creates the **Owner** account (you) on first launch
+
+### Script options
+
+| Option | What it does |
+|---|---|
+| `--version <tag>` | Build a specific release (for example `v1.2.0`) |
+| `--ref <branch or commit>` | Build any branch or commit, including your own fork |
+| `--repo <url>` | Build from a different Git repo (your fork) |
+| `--domain <name>` | Your server's domain for HTTPS |
+| `--prefix <path>` | Install location (default `/opt/phoenix`) |
+| `--no-voice` | Skip voice and video (LiveKit) for small servers |
+| `--no-search` | Skip Meilisearch and use basic database search |
+| `--storage <disk or s3>` | Where uploads are stored |
+| `--update` | Rebuild at a new version, with an automatic backup first |
+| `--rollback` | Go back to the previous build |
+| `--backup` / `--restore <file>` | Back up or restore the database, config, and uploads |
+| `--uninstall` | Remove Phoenix (keeps your data unless `--purge` is added) |
+| `--dry-run` | Show what would happen without changing anything |
+
+### Other ways to run it
+- **Manual build:** every step the script runs is documented, so you can do it by hand
+- **Docker Compose (optional):** for people who prefer containers. It's never required.
+
+### Supported systems
+- Linux (Debian, Ubuntu, Fedora, Arch) is the main target
+- macOS for development
+- Windows through WSL2
+
+### Minimum hardware (small community, up to ~500 users)
+- 2 CPU cores, 4 GB RAM, 40 GB SSD
+- Voice and video need more bandwidth and CPU as calls grow
 
 ---
 
@@ -243,8 +324,9 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Bot accounts with OAuth2 authorization
 - Slash commands, user commands, and message commands
 - Interactive components: buttons, select menus, modals, and rich message layouts
-- Webhooks for posting from external services
-- Developer portal with app management, tokens, and analytics
+- Channel webhooks, incoming and outgoing (see [Channel webhooks](#channel-webhooks))
+- Discord bot and template compatibility (see [Discord migration](#discord-migration-and-compatibility))
+- Developer portal (see [Developer portal](#developer-portal))
 - Rate limits and intents documented publicly
 - Sharding support for large bots
 - Server subscriptions and app monetization tools for creators (15% platform cut on sales)
@@ -274,7 +356,8 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Text-to-speech and speech captions
 - Keybinds and overlay for games
 - Streamer mode (hide personal info while streaming)
-- Language and region settings
+- Language and region settings (see [Languages](#languages-easy-to-add-and-edit))
+- Full accessibility plan in [Accessibility](#accessibility)
 - Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android)
 - Cross-device sync of settings and read state
 
@@ -401,6 +484,191 @@ Built for streamers, artists, and community leaders.
 
 ---
 
+## Discord migration and compatibility
+
+Phoenix Connect lets communities and developers move over from Discord without starting from scratch.
+
+### Run Discord bots on Phoenix
+- Phoenix provides a **Discord-compatible API layer**: REST endpoints, gateway events, intents, and data shapes that match Discord's public API
+- Existing bots built with popular libraries (discord.js, discord.py, JDA, Discord.Net, Serenity, and others) can run by **changing the API and gateway URL** to your Phoenix server and using a Phoenix bot token
+- Slash commands, buttons, select menus, modals, embeds, and webhooks are supported
+- A **compatibility report** in the developer portal shows which endpoints a bot uses and anything that isn't supported yet
+- Phoenix-only features (Embers, Nests, Flight Paths) are available through the native Phoenix API
+
+### Import Discord server templates
+- Paste a **Discord server template link** and Phoenix creates a matching server: categories, channels, roles, colors, and permissions
+- Discord permissions are mapped to Phoenix permissions automatically, with a review screen before creating
+- Phoenix also has its own templates that can be shared and imported
+
+### Server migration tool
+- An optional **migration bot** can be added to a Discord server by its owner to copy the server's structure (channels, roles, permissions, emoji, stickers, and settings) into Phoenix
+- Members get an invite link to the new Phoenix server
+- Message history import is limited to what Discord's rules allow and what the server owner has the right to copy
+
+### Import your own data
+- Users can upload their **Discord data package** to bring over their profile info and friends list (friends must also be on Phoenix to connect)
+
+> Compatibility is best effort. Discord changes its API over time, and Phoenix is not affiliated with Discord Inc.
+
+---
+
+## Developer portal
+
+A web portal (`/developers`) where anyone can build bots and apps for Phoenix Connect.
+
+- **Create applications** and bot accounts in a few clicks
+- **Bot tokens:** create, view once, and regenerate
+- **OAuth2:** scopes, redirect URLs, and an invite link generator with a permission calculator
+- **Gateway intents:** toggle which events your bot receives (privileged intents need approval on large bots)
+- **Slash command manager:** create, edit, and test commands without writing code
+- **Interactions endpoint:** receive commands over HTTP instead of the gateway
+- **Test servers:** one-click private sandbox server for testing bots
+- **API explorer:** try every REST endpoint from the browser
+- **Docs:** full REST and gateway reference, guides, and examples in TypeScript, Python, Rust, Java, and C#
+- **Official SDKs:** `phoenix.js` (TypeScript), `phoenix.py` (Python), and `phoenix-rs` (Rust)
+- **Discord compatibility checker** (see above)
+- **Analytics:** server count, command usage, errors, and rate-limit hits
+- **Bot verification** for bots in many servers, and App Directory listing
+- **Team accounts** so several developers can manage one app
+- **Monetization:** sell premium bot features (15% platform cut)
+
+---
+
+## Channel webhooks
+
+### Incoming webhooks (post into a channel)
+- Create webhooks in **Channel settings → Integrations → Webhooks**
+- Each webhook has its own **name, avatar, and secret URL**
+- Send messages with a simple HTTP `POST` of JSON: text, embeds, files, polls, and buttons (for app-owned webhooks)
+- **Discord-compatible format:** services that already send Discord webhooks (GitHub, GitLab, CI tools, monitoring, game servers) work by swapping the URL
+- Post into **threads and forum posts**, or create new forum posts
+- Override username and avatar per message
+- Edit and delete messages sent by the webhook
+- Regenerate the URL if it leaks, and see who created each webhook
+- Per-webhook rate limits and a delivery log
+
+```bash
+curl -X POST "https://chat.example.com/api/webhooks/<id>/<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Build passed ✅", "username": "CI Bot"}'
+```
+
+### Outgoing webhooks (events sent to your service)
+- Subscribe a URL to channel or server events (new message, member join, reaction, and more)
+- Requests are **signed with HMAC-SHA256** so your service can check they're real
+- Automatic retries with backoff and a delivery log
+
+### Announcement channel following
+- Follow an announcement channel from another server; new posts are copied into your channel through a webhook
+
+### Permissions and safety
+- Only members with the **Manage Webhooks** permission can create or edit them
+- Webhook creation and changes show in the server's audit log
+- AutoMod applies to webhook messages too
+
+---
+
+## Safety and legal
+
+> This section is a plan, not legal advice. Have a lawyer review the final Terms, Privacy Policy, and processes before launch, especially for the countries your users live in.
+
+### Required documents
+- **Terms of Service:** the rules for using Phoenix Connect
+- **Privacy Policy:** what data is collected, why, how long it's kept, and who can see it
+- **Community Guidelines:** plain-language rules for behavior and content
+- **Copyright (DMCA) Policy:** how copyright owners can report content and how users can counter-notify
+- **Law Enforcement Guidelines:** how legal requests for data are handled (valid legal process required)
+- **Cookie Policy:** only essential cookies by default
+- All documents are versioned, and users are told when they change
+
+### Age rules
+- Minimum age **13** (or higher where local law requires, for example 16 in some EU countries)
+- Birthday asked at signup; underage accounts are blocked
+- **18+ age-restricted** channels and servers require age confirmation
+- Teen accounts get safer defaults: DMs from strangers filtered, explicit media blurred
+- Optional Family Center for parents (opt-in, no message reading)
+
+### Illegal and harmful content
+- Zero tolerance for child sexual abuse material (CSAM): automatic hash matching on uploads, immediate removal, account ban, and reporting to **NCMEC** as required by US law (and the matching authority in other countries)
+- Fast removal of terrorist content, non-consensual intimate images, and credible threats
+- Reporting on every message, user, server, and profile
+- Clear appeals process for bans and removals
+- Yearly **transparency report**: number of reports, removals, bans, and legal requests
+
+### Privacy laws
+- **GDPR** (EU/UK) and **CCPA/CPRA** (California) rights: access, export, correct, and delete your data
+- Data export and real account deletion in settings
+- Minimal data collection and documented retention periods
+- **EU Digital Services Act** requirements: easy reporting, statement of reasons for removals, and appeals
+
+### Payments and money
+- Payments handled by a licensed payment processor; Phoenix never stores card numbers
+- Clear refund policy for Plus, Flares, and Shop items
+- Sales tax and VAT handled by the payment processor
+- Creator payouts follow the processor's identity checks (KYC)
+
+### If you self-host
+- **The person running the server is the operator** and is responsible for following the law where they and their users are
+- The install creates template legal documents that operators must review and edit
+- Operators get the same moderation, reporting, and takedown tools as the official Phoenix team
+
+### Trademark note
+Phoenix Connect is an independent project and is **not affiliated with or endorsed by Discord Inc.** "Discord" is a trademark of Discord Inc. and is used only to describe compatibility.
+
+---
+
+## Accessibility
+
+Goal: meet **WCAG 2.2 level AA** on every client.
+
+- Full **keyboard navigation**, visible focus, and documented shortcuts
+- **Screen reader** support (NVDA, JAWS, VoiceOver, TalkBack) with proper labels and live regions for new messages
+- **Reduced motion** mode that stops animated emoji, avatars, and effects
+- **High contrast** themes and color-blind safe colors
+- **Font scaling**, zoom, line spacing, and a dyslexia-friendly font option
+- **Alt text** for images, with reminders when it's missing
+- **Live captions** in voice and video calls, and **text-to-speech** for messages
+- Role and status colors never carry meaning on their own (icons too)
+- Accessibility checks run automatically in CI, plus a manual audit before each major release
+
+---
+
+## Languages (easy to add and edit)
+
+Phoenix Connect is built for translation from day one, and adding a language should take minutes, not code changes.
+
+### How translations are stored
+```
+locales/
+  en/
+    common.json
+    settings.json
+    errors.json
+  es/
+    common.json
+    ...
+  ar/          # right-to-left languages work automatically
+```
+
+- Every piece of UI text lives in simple **JSON files**, one folder per language
+- Text uses **ICU MessageFormat**, so plurals, genders, and numbers work correctly in every language
+- Missing text falls back to English, so a half-finished translation still works
+- **Right-to-left** languages (Arabic, Hebrew, Persian) are supported automatically
+
+### Adding a language
+1. Copy the `locales/en` folder and rename it (for example `locales/fr`)
+2. Translate the text in the JSON files
+3. Run `phoenix i18n check` to find missing or broken strings
+4. Restart (or hot-reload in dev) and pick the language in settings
+
+### Editing translations
+- Edit any JSON file directly; changes show up instantly in development
+- Optional self-hosted **Weblate** setup lets non-coders translate in a web page
+- Operators can **override** any text for their own server without editing the main files (`locales/overrides/`)
+- Dates, times, and numbers follow the user's region automatically
+
+---
+
 ## Platform staff and admin
 
 How the Phoenix Connect team runs the platform. These are **platform** roles for Phoenix employees, separate from the roles server owners create inside their own servers.
@@ -501,7 +769,10 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 
 ### Phase 0: Foundation
 - Finalize architecture, data model (MariaDB schema), and WebSocket gateway protocol
-- Set up Next.js + React monorepo, CI, linting, and testing
+- Set up the monorepo: Next.js + React (TypeScript) web app, Rust API and gateway, CI, linting, and testing
+- `install.sh` build-from-source script with version picking, updates, backups, and rollback
+- Translation system (`locales/` JSON files) and accessibility checks in CI
+- Draft Terms of Service, Privacy Policy, and Community Guidelines
 - Auth: sign up, login, sessions, 2FA
 - Owner account and staff rank system
 
@@ -512,7 +783,8 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Friends, DMs, and group DMs
 - Badges, including **Early Phoenix** for the first 200 accounts and staff-only badges
 - File uploads and link embeds
-- Web client
+- Web client with keyboard and screen reader support
+- Reporting tools and CSAM hash matching on uploads
 
 ### Phase 2: Voice and video
 - Voice channels, DM calls, and group calls (WebRTC SFU)
@@ -537,7 +809,11 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 
 ### Phase 5: Platform and developers
 - Public REST API and gateway docs
-- Bots, slash commands, interactive components, and webhooks
+- Bots, slash commands, and interactive components
+- Developer portal and official SDKs
+- Incoming and outgoing channel webhooks (Discord-compatible format)
+- Discord-compatible bot API layer and compatibility checker
+- Discord server template import and migration bot
 - App Directory and user-installable apps
 - Activities and the embedded app SDK
 
