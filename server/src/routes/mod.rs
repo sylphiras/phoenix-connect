@@ -6,6 +6,7 @@ pub mod messages;
 pub mod misc;
 pub mod moderation;
 pub mod servers;
+pub mod threads;
 pub mod users;
 
 use crate::state::AppState;
@@ -86,6 +87,18 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(channels::put_overwrite).delete(channels::delete_overwrite),
         )
         .route("/channels/{channel_id}/typing", post(channels::typing))
+        .route(
+            "/channels/{channel_id}/threads",
+            get(threads::list).post(threads::create),
+        )
+        .route(
+            "/channels/{channel_id}/thread-members",
+            get(threads::members),
+        )
+        .route(
+            "/channels/{channel_id}/thread-members/{user_id}",
+            put(threads::add).delete(threads::remove),
+        )
         .route(
             "/channels/{channel_id}/messages/bulk-delete",
             post(moderation::bulk_delete),

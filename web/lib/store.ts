@@ -159,6 +159,31 @@ function applyDispatch(state: State, t: string, d: any): State {
       }
       return patchServer(state, d.server_id, (s) => ({ ...s, channels: s.channels.filter((c) => c.id !== d.id) }));
     }
+    case "THREAD_CREATE":
+    case "THREAD_UPDATE": {
+      const c = d as Channel;
+      return patchServer(state, c.server_id, (s) => ({
+        ...s,
+        threads: [c, ...(s.threads ?? []).filter((x) => x.id !== c.id)],
+        joined_threads:
+          t === "THREAD_CREATE" && c.owner_id === state.me?.id && !(s.joined_threads ?? []).includes(c.id)
+            ? [...(s.joined_threads ?? []), c.id]
+            : s.joined_threads,
+      }));
+    }
+    case "THREAD_MEMBERS_UPDATE": {
+      const { id, server_id, joined } = d as { id: string; server_id: string; joined: boolean };
+      return patchServer(state, server_id, (s) => {
+        const cur = (s.joined_threads ?? []).filter((x) => x !== id);
+        return { ...s, joined_threads: joined ? [...cur, id] : cur };
+      });
+    }
+    case "THREAD_DELETE":
+      return patchServer(state, d.server_id, (s) => ({
+        ...s,
+        threads: (s.threads ?? []).filter((x) => x.id !== d.id),
+        joined_threads: (s.joined_threads ?? []).filter((x) => x !== d.id),
+      }));
     case "ROLE_CREATE":
     case "ROLE_UPDATE": {
       const r = d as Role;
@@ -202,6 +227,27 @@ function applyDispatch(state: State, t: string, d: any): State {
       // Bump the channel's last message (used for DM ordering).
       if (!m.server_id && state.dms[m.channel_id]) {
         next.dms = { ...state.dms, [m.channel_id]: { ...state.dms[m.channel_id], last_message_id: m.id } };
+      }
+      // A message in a thread: count it, and show it on the message the thread started from.
+      const thread = m.server_id ? state.servers[m.server_id]?.threads?.find((x) => x.id === m.channel_id) : undefined;
+      if (thread?.thread_metadata && m.server_id) {
+        const meta = { ...thread.thread_metadata, message_count: thread.thread_metadata.message_count + 1, archived: false, last_activity_at: m.created_at };
+        const mine = m.author?.id === state.me?.id;
+        const patched = patchServer(next, m.server_id, (s) => ({
+          ...s,
+          threads: (s.threads ?? []).map((x) => (x.id === thread.id ? { ...x, thread_metadata: meta } : x)),
+          joined_threads: mine && !(s.joined_threads ?? []).includes(thread.id) ? [...(s.joined_threads ?? []), thread.id] : s.joined_threads,
+        }));
+        const parentList = thread.parent_id ? patched.messages[thread.parent_id] : undefined;
+        if (parentList && thread.parent_id) {
+          patched.messages = {
+            ...patched.messages,
+            [thread.parent_id]: parentList.map((x) =>
+              x.id === thread.id && x.thread ? { ...x, thread: { ...x.thread, message_count: x.thread.message_count + 1 } } : x,
+            ),
+          };
+        }
+        return patched;
       }
       return next;
     }

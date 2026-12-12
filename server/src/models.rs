@@ -148,6 +148,95 @@ pub struct Channel {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub permission_overwrites: Vec<OverwriteJson>,
+    #[serde(skip)]
+    #[sqlx(rename = "available_tags")]
+    pub available_tags_json: Option<String>,
+    /// Forum and media channels: tags posts can use.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_tags: Option<Vec<ForumTag>>,
+    /// Forum and media channels: 0 latest activity, 1 newest posts.
+    pub default_sort: u8,
+    /// Threads only.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_metadata: Option<ThreadMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct ForumTag {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    /// Only people with Manage Threads can apply it.
+    #[serde(default)]
+    pub moderated: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ThreadMeta {
+    pub archived: bool,
+    pub locked: bool,
+    pub auto_archive_minutes: u32,
+    pub message_count: u32,
+    pub applied_tags: Vec<String>,
+    pub last_activity_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub fn is_thread(kind: u8) -> bool {
+    kind == channel_type::THREAD_PUBLIC || kind == channel_type::THREAD_PRIVATE
+}
+
+pub fn has_posts(kind: u8) -> bool {
+    kind == channel_type::FORUM || kind == channel_type::MEDIA
+}
+
+pub async fn load_thread_meta(db: &MySqlPool, channel_id: u64) -> ApiResult<Option<ThreadMeta>> {
+    type Row = (
+        bool,
+        bool,
+        u32,
+        u32,
+        Option<String>,
+        DateTime<Utc>,
+        DateTime<Utc>,
+    );
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT archived, locked, auto_archive_minutes, message_count, applied_tags, last_activity_at, created_at FROM threads WHERE channel_id = ?",
+    )
+    .bind(channel_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|r| ThreadMeta {
+        archived: r.0,
+        locked: r.1,
+        auto_archive_minutes: r.2,
+        message_count: r.3,
+        applied_tags: r
+            .4
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default(),
+        last_activity_at: r.5,
+        created_at: r.6,
+    }))
+}
+
+/// Fill in the parts of a channel that live outside its row.
+async fn finish_channel(db: &MySqlPool, ch: &mut Channel) -> ApiResult<()> {
+    if has_posts(ch.kind) {
+        ch.available_tags = Some(
+            ch.available_tags_json
+                .as_deref()
+                .and_then(|t| serde_json::from_str(t).ok())
+                .unwrap_or_default(),
+        );
+    }
+    if is_thread(ch.kind) {
+        ch.thread_metadata = load_thread_meta(db, ch.id).await?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -160,7 +249,7 @@ pub struct OverwriteJson {
 }
 
 pub const CHANNEL_COLS: &str =
-    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id";
+    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id, available_tags, default_sort";
 
 pub mod channel_type {
     pub const TEXT: u8 = 0;
@@ -169,10 +258,18 @@ pub mod channel_type {
     pub const GROUP_DM: u8 = 3;
     pub const CATEGORY: u8 = 4;
     pub const ANNOUNCEMENT: u8 = 5;
+    pub const THREAD_PUBLIC: u8 = 11;
+    pub const THREAD_PRIVATE: u8 = 12;
     pub const STAGE: u8 = 13;
+    pub const FORUM: u8 = 15;
+    pub const MEDIA: u8 = 16;
 
+    /// Types that can be created as server channels (threads are made through /threads).
     pub fn is_server_type(t: u8) -> bool {
-        matches!(t, TEXT | VOICE | CATEGORY | ANNOUNCEMENT | STAGE)
+        matches!(
+            t,
+            TEXT | VOICE | CATEGORY | ANNOUNCEMENT | STAGE | FORUM | MEDIA
+        )
     }
 }
 
@@ -207,18 +304,40 @@ pub async fn load_channel(db: &MySqlPool, id: u64) -> ApiResult<Option<Channel>>
     } else {
         attach_overwrites(db, &mut ch).await?;
     }
+    finish_channel(db, &mut ch).await?;
     Ok(Some(ch))
 }
 
 pub async fn load_server_channels(db: &MySqlPool, server_id: u64) -> ApiResult<Vec<Channel>> {
     let mut chans: Vec<Channel> = sqlx::query_as(&format!(
-        "SELECT {CHANNEL_COLS} FROM channels WHERE server_id = ? ORDER BY position, id"
+        "SELECT {CHANNEL_COLS} FROM channels WHERE server_id = ? AND type NOT IN (11, 12) ORDER BY position, id"
     ))
     .bind(server_id)
     .fetch_all(db)
     .await?;
     for ch in chans.iter_mut() {
         attach_overwrites(db, ch).await?;
+        finish_channel(db, ch).await?;
+    }
+    Ok(chans)
+}
+
+/// Active (not archived) threads in a server, newest activity first.
+pub async fn load_active_threads(db: &MySqlPool, server_id: u64) -> ApiResult<Vec<Channel>> {
+    let mut chans: Vec<Channel> = sqlx::query_as(&format!(
+        "SELECT {} FROM channels c JOIN threads t ON t.channel_id = c.id \
+         WHERE c.server_id = ? AND t.archived = FALSE ORDER BY t.last_activity_at DESC LIMIT 500",
+        CHANNEL_COLS
+            .split(", ")
+            .map(|c| format!("c.{c}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+    .bind(server_id)
+    .fetch_all(db)
+    .await?;
+    for ch in chans.iter_mut() {
+        finish_channel(db, ch).await?;
     }
     Ok(chans)
 }
@@ -364,6 +483,10 @@ pub struct Message {
     pub embeds: Vec<crate::embeds::Embed>,
     #[sqlx(skip)]
     pub attachments: Vec<Attachment>,
+    /// The thread started from this message, if any.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread: Option<serde_json::Value>,
 }
 
 pub const MESSAGE_COLS: &str =
@@ -454,6 +577,16 @@ pub async fn hydrate_messages(
         }
         m.attachments = atts;
         m.embeds = crate::embeds::for_client(state, &m.embeds_json);
+        let thread: Option<(String, u32, bool)> = sqlx::query_as(
+            "SELECT c.name, t.message_count, t.archived FROM channels c JOIN threads t ON t.channel_id = c.id \
+             WHERE c.id = ? AND c.type = 11",
+        )
+        .bind(m.id)
+        .fetch_optional(db)
+        .await?;
+        m.thread = thread.map(|(name, count, archived)| {
+            serde_json::json!({ "id": m.id.to_string(), "name": name, "message_count": count, "archived": archived })
+        });
     }
     Ok(())
 }

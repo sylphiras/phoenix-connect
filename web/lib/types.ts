@@ -25,7 +25,7 @@ export interface Me extends User {
   mfa_enabled: boolean;
 }
 
-export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, STAGE: 13 } as const;
+export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;
 
 export interface Channel {
   id: Id;
@@ -39,6 +39,35 @@ export interface Channel {
   owner_id: Id | null;
   last_message_id: Id | null;
   recipients?: User[];
+  available_tags?: ForumTag[];
+  default_sort?: number;
+  thread_metadata?: ThreadMeta;
+}
+
+export interface ForumTag {
+  id: Id;
+  name: string;
+  emoji?: string | null;
+  moderated: boolean;
+}
+
+export interface ThreadMeta {
+  archived: boolean;
+  locked: boolean;
+  auto_archive_minutes: number;
+  message_count: number;
+  applied_tags: Id[];
+  last_activity_at: string;
+  created_at: string;
+}
+
+export const isThread = (c: { type: number } | null | undefined) => c?.type === 11 || c?.type === 12;
+export const hasPosts = (c: { type: number } | null | undefined) => c?.type === 15 || c?.type === 16;
+
+/** A thread or post as listed by GET /channels/{id}/threads. */
+export interface ThreadListing extends Channel {
+  first_message: Message | null;
+  owner: User | null;
 }
 
 export interface Role {
@@ -73,6 +102,8 @@ export interface Server {
   roles: Role[];
   member: Member | null;
   permissions: string;
+  threads?: Channel[];
+  joined_threads?: Id[];
   verification_level?: number;
   mfa_level?: number;
   raid_protection?: boolean;
@@ -122,6 +153,7 @@ export interface Message {
   reactions: Reaction[];
   attachments: Attachment[];
   embeds: Embed[];
+  thread?: { id: Id; name: string; message_count: number; archived: boolean };
   nonce?: string | null;
   pending?: boolean;
 }
@@ -167,6 +199,10 @@ export const Perm = {
   BAN_MEMBERS: 1n << 2n,
   VIEW_AUDIT_LOG: 1n << 7n,
   MODERATE_MEMBERS: 1n << 40n,
+  MANAGE_THREADS: 1n << 34n,
+  CREATE_PUBLIC_THREADS: 1n << 35n,
+  CREATE_PRIVATE_THREADS: 1n << 36n,
+  SEND_MESSAGES_IN_THREADS: 1n << 38n,
   ADMINISTRATOR: 1n << 3n,
   MANAGE_CHANNELS: 1n << 4n,
   MANAGE_SERVER: 1n << 5n,

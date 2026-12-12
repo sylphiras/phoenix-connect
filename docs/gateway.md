@@ -18,12 +18,14 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 
 | Event | When |
 |---|---|
-| `READY` | After identify: `user`, `servers` (with visible channels, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance` |
+| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance` |
 | `SERVER_CREATE` / `SERVER_UPDATE` / `SERVER_DELETE` | You created or joined a server, it changed, or you left / were removed / it was deleted |
 | `CHANNEL_CREATE` / `CHANNEL_UPDATE` / `CHANNEL_DELETE` | Server channels you can see, and your DMs |
 | `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_DELETE` | Roles in your servers |
 | `MEMBER_ADD` / `MEMBER_UPDATE` / `MEMBER_REMOVE` | Membership changes in your servers |
 | `MESSAGE_CREATE` / `MESSAGE_UPDATE` / `MESSAGE_DELETE` | Messages in channels you can see. `MESSAGE_CREATE` echoes the sender's `nonce` |
+| `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
+| `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |
 | `MESSAGE_DELETE_BULK` | A moderator deleted several messages at once: `ids`, `channel_id`, `server_id` |
 | `REACTION_ADD` / `REACTION_REMOVE` | Reactions on messages you can see |
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
@@ -65,3 +67,25 @@ Send `X-Audit-Log-Reason` (percent-encoded) with any moderation request to recor
 Members get `communication_disabled_until` while timed out. AutoMod and raid alerts arrive as messages with
 `type: 24` in the server's alert channel. `PATCH /servers/{id}` also takes `verification_level` (0 to 3),
 `mfa_level` (owner only), `raid_protection`, `alert_channel_id`, and `pause_joins_minutes`.
+
+## Threads, forums, and media channels
+
+Threads are channels of type `11` (public) and `12` (private) whose `parent_id` is a text or announcement
+channel. Forum (`15`) and media (`16`) channels hold only posts: every post is a public thread with a starter
+message. Media posts need at least one attachment.
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| `POST /channels/{id}/threads` | Create Public/Private Threads, or Send Messages in a forum | Body: `name`, `type`, `auto_archive_minutes` (60, 1440, 4320, 10080), and either `message_id` (start from a message; the thread gets that message's id) or, for forum and media posts, `message: { content, attachment_ids }` and `applied_tags` (up to 5) |
+| `GET /channels/{id}/threads` | View Channel | `archived`, `before`, `limit`, `tag`, `sort` (`activity` or `created`). Returns `{ threads, has_more }`; each has `first_message` and `owner` |
+| `PATCH /channels/{thread_id}` | owner or Manage Threads | `name`, `archived`, `locked` (Manage Threads only), `auto_archive_minutes`, `applied_tags` |
+| `DELETE /channels/{thread_id}` | Manage Threads | Delete the thread and its messages |
+| `GET /channels/{thread_id}/thread-members` | View Channel | Who joined |
+| `PUT/DELETE /channels/{thread_id}/thread-members/{user_id\|@me}` | anyone for `@me`; owner or Manage Threads for others | Join, leave, add, or remove |
+
+Sending a message in a thread joins you to it, unarchives it, and bumps its `message_count`. A locked thread
+only takes messages from people with Manage Threads. Private threads are visible only to their members and to
+people with Manage Threads. Threads archive themselves after `auto_archive_minutes` without activity.
+Forum and media channels take `available_tags` (`[{ id?, name, emoji?, moderated }]`, up to 20; `moderated`
+tags can only be applied by people with Manage Threads) and `default_sort` (`0` activity, `1` newest) in
+`PATCH /channels/{id}`. The `topic` is shown as post guidelines.
