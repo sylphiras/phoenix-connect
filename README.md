@@ -36,6 +36,7 @@ On top of that baseline, Phoenix Connect adds its own signature features: **Embe
 - [Flares (server boosting)](#flares-server-boosting)
 - [Badges](#badges)
 - [Phoenix signature features](#phoenix-signature-features)
+- [Platform staff and admin](#platform-staff-and-admin)
 - [How Phoenix makes money](#how-phoenix-makes-money)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -400,6 +401,59 @@ Built for streamers, artists, and community leaders.
 
 ---
 
+## Platform staff and admin
+
+How the Phoenix Connect team runs the platform. These are **platform** roles for Phoenix employees, separate from the roles server owners create inside their own servers.
+
+### Staff hierarchy
+
+| Rank | Who | What they can do |
+|---|---|---|
+| **Owner** | The founder of Phoenix Connect (one account) | **Full, unrestricted access to everything.** Every Admin power, plus owner-only actions: grant or remove Admin, change platform-wide settings and pricing, manage payouts and finances, delete or restore any account or server, override any other staff action, and access the emergency "kill switch" for features. |
+| **Admin** | Senior staff appointed by the Owner | Manage all staff below Admin, grant and remove staff badges, change feature flags, manage Plus and Flare subscriptions, issue refunds, permanently ban accounts and shut down servers, view platform analytics. |
+| **Moderator** (Trust & Safety) | Safety team | Work the report queue, warn, suspend, or ban users, remove messages and content, lock or quarantine servers, review appeals, and handle AutoMod escalations. |
+| **Support** | Support team | Look up accounts and servers, help with login and 2FA recovery, fix billing problems, apply small credits, and escalate to Moderators or Admins. Read-only for most moderation tools. |
+| **Developer** | Engineering team | View system health, logs, and error reports; manage feature flags in test environments; manage the bot and app review queue for the App Directory. No access to user messages. |
+| **Community Team** | Community managers | Manage server discovery and featured servers, partner and verified server programs, official events, Phoenix Shop collections, and announcements. |
+
+Each rank gets its matching staff-only badge (see [Badges](#badges)). The Owner account shows the **Phoenix Staff** badge with an Owner crown.
+
+### Staff admin dashboard
+
+A private web dashboard, reachable only by staff accounts:
+
+- **User lookup:** search by username, ID, or email; view profile, badges, servers, Plus/Flare status, past reports, and moderation history
+- **Server lookup:** owner, members, Flare level, reports, and moderation history
+- **Bans and suspensions:** warn, temporary suspend, permanent ban, IP and device bans, with a required reason
+- **Report queue:** user reports and AutoMod flags, sorted by severity, with assign, claim, and resolve actions
+- **Appeals queue:** review and reverse bans and suspensions
+- **Content takedown:** remove messages, files, emoji, stickers, and servers that break the rules
+- **Badge management:** grant or remove Early Phoenix, Supporter, and staff badges
+- **Plus, Flares, and billing:** view subscriptions, grant free Plus or Flares, issue refunds, cancel subscriptions
+- **Phoenix Shop management:** add, schedule, and retire cosmetics
+- **Feature flags:** turn features on or off for everyone, for a percentage of users, or for specific servers
+- **Platform announcements:** in-app banners and system messages
+- **Analytics:** daily and monthly active users, new signups, messages sent, voice minutes, revenue, and Plus/Flare numbers
+- **Staff management:** add staff, change ranks, and remove access (Admin and Owner only)
+
+### Audit log for staff
+
+- **Every** staff action is recorded: who did it, what they did, to whom, when, from which IP/device, and the reason given
+- Staff cannot edit or delete audit log entries; only the Owner can view the full log, and Admins can view entries for ranks below them
+- Sensitive actions (viewing private data, refunds, bans over a set size, badge grants) trigger an alert to Admins and the Owner
+
+### Safeguards
+
+- **2FA required** for every staff account (security key or authenticator app), and staff sessions expire quickly
+- **Owner-only actions:** granting or removing Admin, changing prices and payouts, deleting the staff audit log's retention settings, and the feature kill switch
+- **Least privilege:** each rank only sees the tools it needs; Developers and Support cannot read private messages
+- **E2E DMs stay private:** encrypted DMs cannot be read by any staff member, including the Owner; staff only see messages that are reported by a participant
+- **Two-person approval** for the most serious actions (for example deleting a large server or mass-banning), except the Owner, who can act alone
+- **Staff can't moderate themselves** or anyone above their rank
+- Staff accounts are separate from personal accounts, and access is removed immediately when someone leaves the team
+
+---
+
 ## How Phoenix makes money
 
 Phoenix earns money in five ways.
@@ -449,6 +503,7 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Finalize architecture, data model (MariaDB schema), and WebSocket gateway protocol
 - Set up Next.js + React monorepo, CI, linting, and testing
 - Auth: sign up, login, sessions, 2FA
+- Owner account and staff rank system
 
 ### Phase 1: Core chat (MVP)
 - Servers, categories, text channels, and invites
@@ -469,6 +524,7 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Threads, forum channels, media channels, and announcement channels
 - AutoMod, audit log, timeouts, bans, raid protection
 - Community servers, rules screening, welcome screen, and discovery
+- Staff admin dashboard: report queue, bans, takedowns, badge management, and staff audit log
 - Scheduled events
 - **Flight Paths** onboarding
 - **Ember** reputation (v1)
