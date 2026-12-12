@@ -1,0 +1,295 @@
+//! Permission bits. Values match Discord's public bit layout so that the
+//! planned Discord-compatible API layer and template import can map 1:1.
+
+use crate::error::{ApiError, ApiResult};
+use sqlx::MySqlPool;
+
+pub const CREATE_INVITE: u64 = 1 << 0;
+pub const KICK_MEMBERS: u64 = 1 << 1;
+#[allow(dead_code)] // used once bans land (phase 3)
+pub const BAN_MEMBERS: u64 = 1 << 2;
+pub const ADMINISTRATOR: u64 = 1 << 3;
+pub const MANAGE_CHANNELS: u64 = 1 << 4;
+pub const MANAGE_SERVER: u64 = 1 << 5;
+pub const ADD_REACTIONS: u64 = 1 << 6;
+pub const VIEW_CHANNEL: u64 = 1 << 10;
+pub const SEND_MESSAGES: u64 = 1 << 11;
+pub const MANAGE_MESSAGES: u64 = 1 << 13;
+pub const EMBED_LINKS: u64 = 1 << 14;
+pub const ATTACH_FILES: u64 = 1 << 15;
+pub const READ_MESSAGE_HISTORY: u64 = 1 << 16;
+#[allow(dead_code)] // used once mentions land
+pub const MENTION_EVERYONE: u64 = 1 << 17;
+pub const CONNECT: u64 = 1 << 20;
+pub const SPEAK: u64 = 1 << 21;
+pub const CHANGE_NICKNAME: u64 = 1 << 26;
+pub const MANAGE_NICKNAMES: u64 = 1 << 27;
+pub const MANAGE_ROLES: u64 = 1 << 28;
+
+pub const ALL: u64 = (1 << 41) - 1;
+
+/// What @everyone can do in a brand-new server.
+pub const DEFAULT_EVERYONE: u64 = CREATE_INVITE
+    | ADD_REACTIONS
+    | VIEW_CHANNEL
+    | SEND_MESSAGES
+    | EMBED_LINKS
+    | ATTACH_FILES
+    | READ_MESSAGE_HISTORY
+    | CONNECT
+    | SPEAK
+    | CHANGE_NICKNAME;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Overwrite {
+    pub target_id: u64,
+    pub target_type: u8,
+    pub allow: u64,
+    pub deny: u64,
+}
+
+/// Pure permission math, kept separate from the database so it can be tested.
+pub fn compute(
+    server_id: u64,
+    owner_id: u64,
+    user_id: u64,
+    role_perms: &[(u64, u64)], // (role_id, permissions), including @everyone
+    member_roles: &[u64],
+    overwrites: &[Overwrite],
+) -> u64 {
+    if user_id == owner_id {
+        return ALL;
+    }
+    let mut base = role_perms
+        .iter()
+        .find(|(id, _)| *id == server_id)
+        .map(|r| r.1)
+        .unwrap_or(0);
+    for (rid, p) in role_perms {
+        if member_roles.contains(rid) {
+            base |= p;
+        }
+    }
+    if base & ADMINISTRATOR != 0 {
+        return ALL;
+    }
+    let mut perms = base;
+    if let Some(ow) = overwrites
+        .iter()
+        .find(|o| o.target_id == server_id && o.target_type == 0)
+    {
+        perms = (perms & !ow.deny) | ow.allow;
+    }
+    let (mut allow, mut deny) = (0u64, 0u64);
+    for ow in overwrites
+        .iter()
+        .filter(|o| o.target_type == 0 && member_roles.contains(&o.target_id))
+    {
+        allow |= ow.allow;
+        deny |= ow.deny;
+    }
+    perms = (perms & !deny) | allow;
+    if let Some(ow) = overwrites
+        .iter()
+        .find(|o| o.target_type == 1 && o.target_id == user_id)
+    {
+        perms = (perms & !ow.deny) | ow.allow;
+    }
+    // You can't do anything in a channel you can't see.
+    if perms & VIEW_CHANNEL == 0 {
+        return 0;
+    }
+    perms
+}
+
+/// Server-level permissions of a member (no channel overwrites). None if not a member.
+pub async fn server_perms(db: &MySqlPool, server_id: u64, user_id: u64) -> ApiResult<Option<u64>> {
+    let owner: Option<(u64,)> = sqlx::query_as("SELECT owner_id FROM servers WHERE id = ?")
+        .bind(server_id)
+        .fetch_optional(db)
+        .await?;
+    let Some((owner_id,)) = owner else {
+        return Err(ApiError::NotFound("Server"));
+    };
+    let is_member: Option<(u64,)> =
+        sqlx::query_as("SELECT user_id FROM members WHERE server_id = ? AND user_id = ?")
+            .bind(server_id)
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
+    if is_member.is_none() {
+        return Ok(None);
+    }
+    let (roles, mine) = load_roles(db, server_id, user_id).await?;
+    let mut p = compute(server_id, owner_id, user_id, &roles, &mine, &[]);
+    if p == 0 && user_id != owner_id {
+        // compute() zeroes everything without VIEW_CHANNEL; at server level keep the raw bits.
+        p = roles
+            .iter()
+            .filter(|(id, _)| *id == server_id || mine.contains(id))
+            .fold(0, |a, r| a | r.1);
+    }
+    Ok(Some(p))
+}
+
+async fn load_roles(
+    db: &MySqlPool,
+    server_id: u64,
+    user_id: u64,
+) -> ApiResult<(Vec<(u64, u64)>, Vec<u64>)> {
+    let roles: Vec<(u64, u64)> =
+        sqlx::query_as("SELECT id, permissions FROM roles WHERE server_id = ?")
+            .bind(server_id)
+            .fetch_all(db)
+            .await?;
+    let mine: Vec<(u64,)> =
+        sqlx::query_as("SELECT role_id FROM member_roles WHERE server_id = ? AND user_id = ?")
+            .bind(server_id)
+            .bind(user_id)
+            .fetch_all(db)
+            .await?;
+    Ok((roles, mine.into_iter().map(|r| r.0).collect()))
+}
+
+/// Channel permissions for a user. DMs: recipients get a fixed set.
+/// Returns 0 when the user can't see the channel at all.
+pub async fn channel_perms(db: &MySqlPool, channel_id: u64, user_id: u64) -> ApiResult<u64> {
+    let ch: Option<(Option<u64>,)> = sqlx::query_as("SELECT server_id FROM channels WHERE id = ?")
+        .bind(channel_id)
+        .fetch_optional(db)
+        .await?;
+    let Some((server_id,)) = ch else {
+        return Err(ApiError::NotFound("Channel"));
+    };
+    let Some(server_id) = server_id else {
+        let r: Option<(u64,)> = sqlx::query_as(
+            "SELECT user_id FROM channel_recipients WHERE channel_id = ? AND user_id = ?",
+        )
+        .bind(channel_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
+        return Ok(if r.is_some() {
+            VIEW_CHANNEL
+                | SEND_MESSAGES
+                | READ_MESSAGE_HISTORY
+                | ADD_REACTIONS
+                | EMBED_LINKS
+                | ATTACH_FILES
+        } else {
+            0
+        });
+    };
+    let owner: (u64,) = sqlx::query_as("SELECT owner_id FROM servers WHERE id = ?")
+        .bind(server_id)
+        .fetch_one(db)
+        .await?;
+    let is_member: Option<(u64,)> =
+        sqlx::query_as("SELECT user_id FROM members WHERE server_id = ? AND user_id = ?")
+            .bind(server_id)
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
+    if is_member.is_none() {
+        return Ok(0);
+    }
+    let (roles, mine) = load_roles(db, server_id, user_id).await?;
+    // Overwrites set on the channel itself (category sync comes later).
+    let rows: Vec<(u64, u8, u64, u64)> = sqlx::query_as(
+        "SELECT target_id, target_type, allow_bits, deny_bits FROM channel_overwrites WHERE channel_id = ?",
+    )
+    .bind(channel_id)
+    .fetch_all(db)
+    .await?;
+    let overwrites: Vec<Overwrite> = rows
+        .into_iter()
+        .map(|(target_id, target_type, allow, deny)| Overwrite {
+            target_id,
+            target_type,
+            allow,
+            deny,
+        })
+        .collect();
+    Ok(compute(
+        server_id,
+        owner.0,
+        user_id,
+        &roles,
+        &mine,
+        &overwrites,
+    ))
+}
+
+pub fn require(perms: u64, needed: u64, what: &str) -> ApiResult<()> {
+    if perms & needed == needed {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(format!(
+            "You don't have permission to {what}."
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SERVER: u64 = 100;
+    const OWNER: u64 = 1;
+    const USER: u64 = 2;
+    const MOD_ROLE: u64 = 200;
+
+    #[test]
+    fn owner_has_everything() {
+        assert_eq!(compute(SERVER, OWNER, OWNER, &[(SERVER, 0)], &[], &[]), ALL);
+    }
+
+    #[test]
+    fn everyone_role_applies() {
+        let p = compute(SERVER, OWNER, USER, &[(SERVER, DEFAULT_EVERYONE)], &[], &[]);
+        assert!(p & SEND_MESSAGES != 0);
+        assert!(p & MANAGE_MESSAGES == 0);
+    }
+
+    #[test]
+    fn admin_role_grants_all() {
+        let roles = [(SERVER, DEFAULT_EVERYONE), (MOD_ROLE, ADMINISTRATOR)];
+        assert_eq!(compute(SERVER, OWNER, USER, &roles, &[MOD_ROLE], &[]), ALL);
+    }
+
+    #[test]
+    fn overwrites_hide_and_reveal() {
+        let roles = [(SERVER, DEFAULT_EVERYONE), (MOD_ROLE, 0)];
+        let hide = Overwrite {
+            target_id: SERVER,
+            target_type: 0,
+            allow: 0,
+            deny: VIEW_CHANNEL,
+        };
+        let reveal = Overwrite {
+            target_id: MOD_ROLE,
+            target_type: 0,
+            allow: VIEW_CHANNEL,
+            deny: 0,
+        };
+        assert_eq!(compute(SERVER, OWNER, USER, &roles, &[], &[hide]), 0);
+        assert!(
+            compute(SERVER, OWNER, USER, &roles, &[MOD_ROLE], &[hide, reveal]) & VIEW_CHANNEL != 0
+        );
+    }
+
+    #[test]
+    fn member_overwrite_wins() {
+        let roles = [(SERVER, DEFAULT_EVERYONE)];
+        let mute = Overwrite {
+            target_id: USER,
+            target_type: 1,
+            allow: 0,
+            deny: SEND_MESSAGES,
+        };
+        assert_eq!(
+            compute(SERVER, OWNER, USER, &roles, &[], &[mute]) & SEND_MESSAGES,
+            0
+        );
+    }
+}

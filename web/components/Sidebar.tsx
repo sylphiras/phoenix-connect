@@ -1,0 +1,290 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { api, ApiError } from "@/lib/api";
+import { useT } from "@/lib/i18n";
+import { ChannelType, displayName, has, Perm, type Channel, type Server } from "@/lib/types";
+import { useApp } from "./AppContext";
+import { Avatar } from "./Avatar";
+import { Modal } from "./Modal";
+
+export function Sidebar() {
+  const { view } = useApp();
+  return (
+    <aside className="sidebar">
+      {view.kind === "home" ? <HomeSidebar /> : <ServerSidebar serverId={view.serverId} />}
+      <UserBar />
+    </aside>
+  );
+}
+
+export function dmName(c: Channel, meId: string | undefined): string {
+  if (c.name) return c.name;
+  const others = (c.recipients ?? []).filter((u) => u.id !== meId);
+  return others.map(displayName).join(", ") || "Just you";
+}
+
+function HomeSidebar() {
+  const { state, view, setView } = useApp();
+  const { t } = useT();
+  const dms = useMemo(
+    () =>
+      Object.values(state.dms).sort((a, b) =>
+        BigInt(b.last_message_id ?? b.id) > BigInt(a.last_message_id ?? a.id) ? 1 : -1,
+      ),
+    [state.dms],
+  );
+  const meId = state.me?.id;
+  return (
+    <>
+      <header className="sidebar-header">
+        <h2>{state.instanceName}</h2>
+      </header>
+      <nav className="channel-list" aria-label={t("common.nav.direct_messages")}>
+        <button
+          className={`channel ${view.kind === "home" && !view.dmId ? "active" : ""}`}
+          onClick={() => setView({ kind: "home" })}
+        >
+          <span aria-hidden="true">👥</span> {t("common.nav.friends")}
+        </button>
+        <h3 className="category">{t("common.nav.direct_messages")}</h3>
+        <ul>
+          {dms.map((c) => {
+            const other = c.recipients?.find((u) => u.id !== meId);
+            const active = view.kind === "home" && view.dmId === c.id;
+            return (
+              <li key={c.id}>
+                <button
+                  className={`channel dm ${active ? "active" : ""}`}
+                  onClick={() => setView({ kind: "home", dmId: c.id })}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <Avatar user={other} size={28} status={other ? state.presences[other.id] ?? "offline" : undefined} />
+                  <span className="truncate">{dmName(c, meId)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
+  );
+}
+
+function ServerSidebar({ serverId }: { serverId: string }) {
+  const { state, view, setView } = useApp();
+  const { t } = useT();
+  const server = state.servers[serverId];
+  const [menu, setMenu] = useState(false);
+  const [modal, setModal] = useState<"invite" | "channel" | null>(null);
+
+  const groups = useMemo(() => {
+    if (!server) return [];
+    const cats = server.channels.filter((c) => c.type === ChannelType.CATEGORY);
+    const loose = server.channels.filter((c) => c.type !== ChannelType.CATEGORY && !c.parent_id);
+    return [
+      { cat: null as Channel | null, items: loose },
+      ...cats.map((cat) => ({ cat, items: server.channels.filter((c) => c.parent_id === cat.id) })),
+    ];
+  }, [server]);
+
+  if (!server) return null;
+  const perms = server.permissions;
+  const isOwner = server.owner_id === state.me?.id;
+
+  const leave = async () => {
+    if (!confirm(`${t("common.server.leave")}: ${server.name}?`)) return;
+    await api("DELETE", `/servers/${server.id}/members/@me`).catch(() => {});
+    setView({ kind: "home" });
+  };
+
+  return (
+    <>
+      <header className="sidebar-header">
+        <button className="server-menu-button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu">
+          <h2 className="truncate">{server.name}</h2>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {menu && (
+          <ul className="menu" role="menu" onClick={() => setMenu(false)}>
+            {has(perms, Perm.CREATE_INVITE) && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("invite")}>
+                  {t("common.server.invite_people")}
+                </button>
+              </li>
+            )}
+            {has(perms, Perm.MANAGE_CHANNELS) && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("channel")}>
+                  {t("common.server.create_channel")}
+                </button>
+              </li>
+            )}
+            {!isOwner && (
+              <li role="none">
+                <button role="menuitem" className="danger" onClick={leave}>
+                  {t("common.server.leave")}
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </header>
+      <nav className="channel-list" aria-label={server.name}>
+        {groups.map(({ cat, items }) => (
+          <div key={cat?.id ?? "loose"}>
+            {cat && <h3 className="category">{cat.name}</h3>}
+            <ul>
+              {items.map((c) => {
+                const active = view.kind === "server" && view.channelId === c.id;
+                const voice = c.type === ChannelType.VOICE;
+                return (
+                  <li key={c.id}>
+                    <button
+                      className={`channel ${active ? "active" : ""}`}
+                      onClick={() => setView({ kind: "server", serverId, channelId: c.id })}
+                      aria-current={active ? "page" : undefined}
+                      title={voice ? t("common.server.voice_soon") : c.topic ?? undefined}
+                    >
+                      <span className="channel-icon" aria-hidden="true">
+                        {voice ? "🔊" : c.type === ChannelType.ANNOUNCEMENT ? "📣" : "#"}
+                      </span>
+                      <span className="truncate">{c.name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
+      {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
+    </>
+  );
+}
+
+function InviteModal({ server, onClose }: { server: Server; onClose: () => void }) {
+  const { t } = useT();
+  const { view } = useApp();
+  const [link, setLink] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const channel =
+    (view.kind === "server" && server.channels.find((c) => c.id === view.channelId)) ||
+    server.channels.find((c) => c.type === ChannelType.TEXT);
+
+  const channelId = channel?.id;
+  useEffect(() => {
+    if (!channelId) return;
+    let cancelled = false;
+    api<{ code: string }>("POST", `/channels/${channelId}/invites`, {})
+      .then((inv) => !cancelled && setLink(`${location.origin}/invite/${inv.code}`))
+      .catch((e) => !cancelled && setError(e instanceof ApiError ? e.message : String(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [channelId]);
+
+  return (
+    <Modal title={t("common.server.invite_people")} onClose={onClose}>
+      <p>{t("common.server.invite_copy")}</p>
+      <div className="row">
+        <input readOnly value={link ?? "…"} aria-label={t("common.server.invite_people")} onFocus={(e) => e.target.select()} />
+        <button
+          className="primary"
+          disabled={!link}
+          onClick={() => link && navigator.clipboard.writeText(link).then(() => setCopied(true))}
+        >
+          {copied ? t("common.server.copied") : t("common.server.copy")}
+        </button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function CreateChannelModal({ server, onClose }: { server: Server; onClose: () => void }) {
+  const { t } = useT();
+  const { setView } = useApp();
+  const [name, setName] = useState("");
+  const [type, setType] = useState<number>(ChannelType.TEXT);
+  const [error, setError] = useState("");
+  const parent = server.channels.find(
+    (c) => c.type === ChannelType.CATEGORY && server.channels.some((x) => x.parent_id === c.id && x.type === type),
+  );
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const c = await api<Channel>("POST", `/servers/${server.id}/channels`, { name, type, parent_id: parent?.id });
+      if (c.type === ChannelType.TEXT) setView({ kind: "server", serverId: server.id, channelId: c.id });
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : String(err));
+    }
+  };
+
+  return (
+    <Modal title={t("common.server.create_channel")} onClose={onClose}>
+      <form onSubmit={submit} className="stack">
+        <fieldset className="row">
+          <label>
+            <input type="radio" name="type" checked={type === ChannelType.TEXT} onChange={() => setType(ChannelType.TEXT)} />{" "}
+            # {t("common.server.channel_type_text")}
+          </label>
+          <label>
+            <input type="radio" name="type" checked={type === ChannelType.VOICE} onChange={() => setType(ChannelType.VOICE)} />{" "}
+            🔊 {t("common.server.channel_type_voice")}
+          </label>
+        </fieldset>
+        <label>
+          {t("common.server.channel_name")}
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoFocus />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" type="submit">
+          {t("common.server.create")}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
+function UserBar() {
+  const { state, status, setStatus, logout, connection } = useApp();
+  const { t, locale, locales, setLocale } = useT();
+  const me = state.me;
+  if (!me) return null;
+  return (
+    <footer className="user-bar">
+      <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
+      <div className="user-bar-name">
+        <strong className="truncate">{displayName(me)}</strong>
+        <span className="muted truncate">
+          {connection === "ready" ? me.username : t(`common.connection.${connection === "connecting" ? "connecting" : "reconnecting"}`)}
+        </span>
+      </div>
+      <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+        {["online", "idle", "dnd", "invisible"].map((s) => (
+          <option key={s} value={s}>
+            {t(`common.status.${s}`)}
+          </option>
+        ))}
+      </select>
+      {locales.length > 1 && (
+        <select value={locale} onChange={(e) => setLocale(e.target.value)} aria-label="Language">
+          {locales.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.code}
+            </option>
+          ))}
+        </select>
+      )}
+      <button className="icon-button" onClick={logout} title={t("common.nav.log_out")} aria-label={t("common.nav.log_out")}>
+        ⎋
+      </button>
+    </footer>
+  );
+}

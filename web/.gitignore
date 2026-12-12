@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+lib/en.generated.json
+public/locales/
+*.tsbuildinfo
+.env*.local

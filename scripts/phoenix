@@ -1,0 +1,444 @@
+#!/usr/bin/env bash
+# phoenix: the short command for running a self-hosted Phoenix Connect server.
+# Installed to /usr/local/bin/phoenix by install.sh. Run `phoenix help` for the list of commands.
+
+set -Eeuo pipefail
+
+CONFIG_DIR="${PHOENIX_CONFIG_DIR:-/etc/phoenix}"
+CONFIG="$CONFIG_DIR/phoenix.toml"
+INSTALL_ENV="$CONFIG_DIR/install.env"
+PREFIX="/opt/phoenix"
+LOG_DIR="/var/log/phoenix"
+SERVICE_USER="phoenix"
+API_PORT=8080
+WEB_PORT=3000
+NODE_BIN=""
+# shellcheck disable=SC1090
+[ -f "$INSTALL_ENV" ] && . "$INSTALL_ENV"
+CURRENT="$PREFIX/current"
+SERVER="$CURRENT/bin/phoenix-server"
+RUN_DIR="$PREFIX/run"
+export PHOENIX_CONFIG="$CONFIG"
+
+if [ -t 1 ]; then
+  BOLD=$'\e[1m'; RED=$'\e[31m'; GREEN=$'\e[32m'; YELLOW=$'\e[33m'; RESET=$'\e[0m'
+else
+  BOLD=""; RED=""; GREEN=""; YELLOW=""; RESET=""
+fi
+die() { printf '%sError:%s %s\n' "$RED$BOLD" "$RESET" "$*" >&2; exit 1; }
+ok() { printf '%s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { printf '%s!%s %s\n' "$YELLOW" "$RESET" "$*"; }
+
+need_root() { [ "$(id -u)" -eq 0 ] || die "This command needs root. Try: sudo phoenix $*"; }
+need_install() { [ -x "$SERVER" ] || die "Phoenix isn't installed in $PREFIX. Run the installer first (phoenix install)."; }
+has_systemd() { [ -d /run/systemd/system ]; }
+
+# Service names people type -> internal service names.
+ALL_SERVICES=(api web proxy)
+canonical() {
+  case "$1" in
+    api|gateway) echo api ;;
+    web) echo web ;;
+    proxy|caddy|https) echo proxy ;;
+    db|database|mariadb) echo db ;;
+    voice) die "Voice (LiveKit) arrives in phase 2; there is no voice service yet." ;;
+    *) die "Unknown service '$1'. Services: api (also gateway), web, proxy, db" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
+# Starting and stopping, with systemd or (in containers / WSL) without it
+# ---------------------------------------------------------------------------
+svc_cmd() {
+  case "$1" in
+    api) echo "$SERVER serve" ;;
+    web) echo "env NODE_ENV=production PORT=$WEB_PORT HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 PHOENIX_API_ORIGIN=http://127.0.0.1:$API_PORT ${NODE_BIN:-node} $CURRENT/web/server.js" ;;
+    proxy) echo "env XDG_DATA_HOME=$PREFIX/data/caddy XDG_CONFIG_HOME=$PREFIX/data/caddy caddy run --config $CONFIG_DIR/Caddyfile --adapter caddyfile" ;;
+  esac
+}
+
+pid_of() {
+  local f="$RUN_DIR/$1.pid"
+  [ -f "$f" ] && kill -0 "$(cat "$f")" 2>/dev/null && cat "$f"
+}
+
+db_ctl() {
+  local action=$1
+  if has_systemd; then
+    systemctl "$action" mariadb 2>/dev/null || systemctl "$action" mysql
+  else
+    service mariadb "$action" >/dev/null 2>&1 || service mysql "$action" >/dev/null
+  fi
+}
+
+start_one() {
+  local s=$1
+  if [ "$s" = db ]; then db_ctl start; ok "db started"; return; fi
+  if has_systemd; then
+    systemctl start "phoenix-$s"
+  else
+    if pid_of "$s" >/dev/null; then ok "$s already running"; return; fi
+    mkdir -p "$RUN_DIR" "$LOG_DIR"
+    local cmd; cmd=$(svc_cmd "$s")
+    local as_user=()
+    if [ "$s" != proxy ] && id "$SERVICE_USER" >/dev/null 2>&1 && command -v setpriv >/dev/null; then
+      # setpriv execs in place, so the pid we record is the service itself.
+      as_user=(setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --init-groups --)
+      chown "$SERVICE_USER" "$LOG_DIR" 2>/dev/null || true
+    fi
+    local dir="$PREFIX"; [ "$s" = web ] && dir="$CURRENT/web"
+    (
+      cd "$dir" || exit 1
+      # A single backgrounded command, so $! is the service itself (nohup, setpriv and env all exec).
+      # shellcheck disable=SC2086
+      PHOENIX_CONFIG="$CONFIG" nohup "${as_user[@]}" $cmd >>"$LOG_DIR/$s.log" 2>&1 </dev/null &
+      echo $! > "$RUN_DIR/$s.pid"
+    )
+    sleep 0.5
+    pid_of "$s" >/dev/null || die "$s failed to start. See: phoenix logs $s"
+  fi
+  ok "$s started"
+}
+
+stop_one() {
+  local s=$1
+  if [ "$s" = db ]; then db_ctl stop; ok "db stopped"; return; fi
+  if has_systemd; then
+    systemctl stop "phoenix-$s"
+  else
+    local pid; pid=$(pid_of "$s" || true)
+    if [ -n "$pid" ]; then
+      kill "$pid" 2>/dev/null || true
+      for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+    rm -f "$RUN_DIR/$s.pid"
+  fi
+  ok "$s stopped"
+}
+
+is_running() {
+  local s=$1
+  if [ "$s" = db ]; then mariadb-admin ping >/dev/null 2>&1 || mysqladmin ping >/dev/null 2>&1; return; fi
+  if has_systemd; then systemctl is-active --quiet "phoenix-$s"; else pid_of "$s" >/dev/null; fi
+}
+
+targets() { if [ $# -eq 0 ]; then echo "${ALL_SERVICES[@]}"; else for s in "$@"; do canonical "$s"; done; fi; }
+
+cmd_start() {
+  need_root start; need_install
+  is_running db || db_ctl start || true
+  for s in $(targets "$@"); do start_one "$s"; done
+}
+cmd_stop() {
+  need_root stop
+  local list; list=$(targets "$@")
+  # Stop in reverse order so the proxy goes first.
+  for s in $(echo "$list" | tr ' ' '\n' | tac); do stop_one "$s"; done
+}
+cmd_restart() {
+  need_root restart; need_install
+  if has_systemd; then
+    for s in $(targets "$@"); do
+      if [ "$s" = db ]; then db_ctl restart; else systemctl restart "phoenix-$s"; fi
+      ok "$s restarted"
+    done
+  else
+    for s in $(targets "$@"); do stop_one "$s" >/dev/null; done
+    is_running db || db_ctl start || true
+    for s in $(targets "$@"); do start_one "$s"; done
+  fi
+}
+
+cmd_status() {
+  printf '%sPhoenix Connect%s %s\n' "$BOLD" "$RESET" "$(cat "$CURRENT/VERSION" 2>/dev/null || echo '(not installed)')"
+  for s in db api web proxy; do
+    if is_running "$s"; then printf '  %s●%s %-6s running\n' "$GREEN" "$RESET" "$s"; else printf '  %s●%s %-6s stopped\n' "$RED" "$RESET" "$s"; fi
+  done
+  local health
+  if health=$(curl -fsS --max-time 3 "http://127.0.0.1:$API_PORT/api/v1/health" 2>/dev/null); then
+    printf '  API health: %s\n' "$health"
+  else
+    printf '  API health: %sunreachable%s\n' "$RED" "$RESET"
+  fi
+  [ -f "$INSTALL_ENV" ] && [ -n "${DOMAIN:-}" ] && printf '  URL: https://%s\n' "$DOMAIN"
+  return 0
+}
+
+cmd_logs() {
+  local s=""; [ $# -gt 0 ] && s=$(canonical "$1")
+  if has_systemd; then
+    if [ -z "$s" ]; then exec journalctl -f -n 100 -u phoenix-api -u phoenix-web -u phoenix-proxy
+    elif [ "$s" = db ]; then exec journalctl -f -n 100 -u mariadb
+    else exec journalctl -f -n 100 -u "phoenix-$s"; fi
+  else
+    if [ -z "$s" ]; then exec tail -n 100 -F "$LOG_DIR"/api.log "$LOG_DIR"/web.log "$LOG_DIR"/proxy.log
+    elif [ "$s" = db ]; then exec tail -n 100 -F /var/log/mysql/error.log
+    else exec tail -n 100 -F "$LOG_DIR/$s.log"; fi
+  fi
+}
+
+cmd_version() {
+  need_install
+  printf 'Phoenix Connect %s\n' "$(cat "$CURRENT/VERSION")"
+  printf '  commit:   %s\n' "$(cat "$CURRENT/COMMIT")"
+  printf '  built:    %s\n' "$(cat "$CURRENT/BUILT_AT" 2>/dev/null || echo unknown)"
+  printf '  server:   %s\n' "$("$SERVER" --version)"
+  printf '  location: %s\n' "$(readlink -f "$CURRENT")"
+}
+
+installer() {
+  # Prefer the installer that shipped with the current build, then the source checkout.
+  for f in "$CURRENT/install.sh" "$PREFIX/src/install.sh"; do [ -f "$f" ] && { echo "$f"; return; }; done
+  return 1
+}
+
+cmd_install() {
+  need_root install
+  local script
+  if script=$(installer); then exec bash "$script" "$@"; fi
+  local tmp; tmp=$(mktemp)
+  curl -fsSL "https://raw.githubusercontent.com/sylphiras/phoenix-connect/main/install.sh" -o "$tmp" || die "Couldn't download install.sh"
+  exec bash "$tmp" "$@"
+}
+
+cmd_update() {
+  need_root update; need_install
+  local args=(--update)
+  case "${1:-}" in
+    "") ;;
+    --ref) args+=(--ref "${2:?--ref needs a value}") ;;
+    -*) args+=("$@") ;;
+    *) args+=(--version "$1") ;;
+  esac
+  # Run a copy, since the update replaces the file we'd be running.
+  local tmp; tmp=$(mktemp); cp "$(installer)" "$tmp"
+  bash "$tmp" "${args[@]}"
+  rm -f "$tmp"
+}
+
+cmd_rollback() {
+  need_root rollback
+  [ -L "$PREFIX/previous" ] || die "There's no previous build to go back to."
+  local prev cur; prev=$(readlink -f "$PREFIX/previous"); cur=$(readlink -f "$CURRENT")
+  warn "Database changes from the newer version are not undone. If it added migrations, restore the backup taken before the update (phoenix restore)."
+  ln -sfn "$prev" "$PREFIX/current.new" && mv -Tf "$PREFIX/current.new" "$CURRENT"
+  ln -sfn "$cur" "$PREFIX/previous"
+  install -m 755 "$CURRENT/bin/phoenix" /usr/local/bin/phoenix
+  cmd_restart
+  ok "Rolled back to $(cat "$CURRENT/VERSION") ($(cut -c1-12 "$CURRENT/COMMIT"))"
+}
+
+# mysql://user:pass@host:port/db -> variables for mariadb-dump
+db_args() {
+  local url; url=$(sed -n 's/^url *= *"\(mysql:\/\/[^"]*\)".*/\1/p' "$CONFIG" | head -n1)
+  [ -n "$url" ] || die "No [database] url in $CONFIG"
+  local rest=${url#mysql://}
+  DB_USER=${rest%%:*}; rest=${rest#*:}
+  DB_PASS=${rest%%@*}; rest=${rest#*@}
+  local hostport=${rest%%/*}
+  DB_NAME=${rest#*/}; DB_NAME=${DB_NAME%%\?*}
+  DB_HOST=${hostport%%:*}; DB_PORT=${hostport#*:}
+  if [ "$DB_PORT" = "$hostport" ]; then DB_PORT=3306; fi
+}
+
+cmd_backup() {
+  need_root backup
+  db_args
+  local stamp; stamp=$(date -u +%Y%m%d-%H%M%S)
+  local work; work=$(mktemp -d)
+  mkdir -p "$PREFIX/backups"
+  local out="$PREFIX/backups/phoenix-$stamp.tar.gz"
+  MYSQL_PWD="$DB_PASS" mariadb-dump --single-transaction --routines --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" > "$work/database.sql"
+  mkdir -p "$work/config" && cp -a "$CONFIG_DIR/." "$work/config/"
+  [ -d "$PREFIX/data/uploads" ] && cp -a "$PREFIX/data/uploads" "$work/uploads"
+  cat "$CURRENT/VERSION" "$CURRENT/COMMIT" > "$work/VERSION" 2>/dev/null || true
+  tar -czf "$out" -C "$work" .
+  chmod 600 "$out"
+  rm -rf "$work"
+  ok "Backup saved: $out ($(du -h "$out" | cut -f1))"
+  # Keep the 10 newest backups.
+  ls -1t "$PREFIX"/backups/phoenix-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+}
+
+cmd_restore() {
+  need_root restore
+  local file=${1:-}
+  [ -f "$file" ] || die "Usage: phoenix restore <backup file>. Backups are in $PREFIX/backups"
+  read -r -p "This replaces the current database and uploads with $file. Type 'restore' to continue: " answer </dev/tty
+  [ "$answer" = restore ] || die "Cancelled."
+  local work; work=$(mktemp -d)
+  tar -xzf "$file" -C "$work"
+  [ -f "$work/database.sql" ] || die "$file doesn't look like a Phoenix backup."
+  cmd_stop api web
+  db_args
+  MYSQL_PWD="$DB_PASS" mariadb --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" < "$work/database.sql"
+  if [ -d "$work/uploads" ]; then rm -rf "$PREFIX/data/uploads" && cp -a "$work/uploads" "$PREFIX/data/uploads"; fi
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$PREFIX/data" 2>/dev/null || true
+  rm -rf "$work"
+  cmd_start api web
+  ok "Restored from $file (config files in the backup were not changed; compare them by hand if needed)."
+}
+
+cmd_config() {
+  need_root config
+  "${EDITOR:-${VISUAL:-nano}}" "$CONFIG"
+  if "$SERVER" check-config; then
+    ok "Config looks good. Run 'phoenix restart' to apply it."
+  else
+    die "The config has a problem (see above). Fix it with 'phoenix config'."
+  fi
+}
+
+cmd_doctor() {
+  local problems=0
+  check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else warn "$1: $3"; problems=$((problems + 1)); fi; }
+  printf '%sChecking Phoenix Connect%s\n' "$BOLD" "$RESET"
+  check "Installed" "[ -x '$SERVER' ]" "run the installer"
+  check "Config file" "[ -r '$CONFIG' ]" "missing $CONFIG"
+  check "Config is valid and the database answers" "'$SERVER' check-config" "run: $SERVER check-config"
+  check "MariaDB running" "is_running db" "start it: phoenix start db"
+  check "API running" "is_running api" "see: phoenix logs api"
+  check "API healthy" "curl -fsS --max-time 3 http://127.0.0.1:$API_PORT/api/v1/health" "the API isn't answering on port $API_PORT"
+  check "Web app running" "is_running web" "see: phoenix logs web"
+  check "Web app answering" "curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:$WEB_PORT/login" "nothing on port $WEB_PORT"
+  check "HTTPS proxy running" "is_running proxy" "see: phoenix logs proxy"
+  if command -v ss >/dev/null; then
+    check "Port 80 is served by Caddy" "ss -ltnp 'sport = :80' | grep -q caddy" "another program has port 80, or the proxy is down"
+    if [ -n "${DOMAIN:-}" ]; then
+      check "Port 443 is served by Caddy" "ss -ltnp 'sport = :443' | grep -q caddy" "another program has port 443, or the proxy is down"
+    fi
+  fi
+  if [ -n "${DOMAIN:-}" ]; then
+    check "HTTPS works for $DOMAIN" "curl -fsS --max-time 10 -o /dev/null https://$DOMAIN/api/v1/health" "check DNS points here and ports 80/443 are open"
+  fi
+  local free; free=$(df -Pk "$PREFIX" 2>/dev/null | awk 'NR==2 {print int($4/1024/1024)}')
+  check "Free disk space (${free:-?} GB)" "[ '${free:-0}' -ge 5 ]" "less than 5 GB free"
+  echo
+  if [ "$problems" -eq 0 ]; then ok "Everything looks fine."; else warn "$problems problem(s) found."; return 1; fi
+}
+
+cmd_user() { need_root user; need_install; "$SERVER" user "$@"; }
+
+cmd_staff() {
+  need_root staff; need_install
+  case "${1:-}" in
+    add) shift; [ $# -eq 2 ] || die "Usage: phoenix staff add <user> <rank>"; "$SERVER" staff add "$@" ;;
+    remove) shift; "$SERVER" staff remove "$@" ;;
+    list|"") "$SERVER" staff list ;;
+    *) die "Usage: phoenix staff add <user> <rank> | remove <user> | list" ;;
+  esac
+}
+
+cmd_badge() {
+  need_root badge; need_install
+  case "${1:-}" in
+    give) shift; "$SERVER" badge give "$@" ;;
+    remove) shift; "$SERVER" badge remove "$@" ;;
+    *) die "Usage: phoenix badge give <user> <badge> [--tier gold] | remove <user> <badge>" ;;
+  esac
+}
+
+cmd_i18n() {
+  local dir="${PHOENIX_LOCALES:-$PREFIX/src/locales}"
+  [ -d "$dir" ] || dir="$CURRENT/locales"
+  case "${1:-}" in
+    check) "$SERVER" i18n check --dir "$dir" ;;
+    add) [ -n "${2:-}" ] || die "Usage: phoenix i18n add <lang>"; need_root i18n; "$SERVER" i18n add "$2" --dir "$dir"
+         echo "Run 'phoenix update --ref $(git -C "$PREFIX/src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)' after translating to rebuild the web app, or send the folder upstream as a pull request." ;;
+    *) die "Usage: phoenix i18n check | add <lang>" ;;
+  esac
+}
+
+cmd_uninstall() {
+  need_root uninstall
+  local purge=0; [ "${1:-}" = --purge ] && purge=1
+  if [ "$purge" = 1 ]; then
+    read -r -p "This deletes Phoenix, its database, uploads and backups. Type 'delete everything' to continue: " a </dev/tty
+    [ "$a" = "delete everything" ] || die "Cancelled."
+  else
+    read -r -p "Remove Phoenix (your database, uploads, config and backups are kept)? [y/N] " a </dev/tty
+    [[ "$a" =~ ^[Yy]$ ]] || die "Cancelled."
+  fi
+  for s in proxy web api; do stop_one "$s" >/dev/null 2>&1 || true; done
+  if has_systemd; then
+    systemctl disable phoenix-api phoenix-web phoenix-proxy >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/phoenix-{api,web,proxy}.service
+    systemctl daemon-reload
+  fi
+  rm -rf "$PREFIX/releases" "$PREFIX/current" "$PREFIX/previous" "$PREFIX/src" "$PREFIX/tools" "$PREFIX/run"
+  if [ "$purge" = 1 ]; then
+    mariadb -e "DROP DATABASE IF EXISTS phoenix; DROP USER IF EXISTS 'phoenix'@'localhost';" || true
+    rm -rf "$PREFIX" "$CONFIG_DIR" "$LOG_DIR"
+    userdel "$SERVICE_USER" 2>/dev/null || true
+    ok "Phoenix and all its data were removed."
+  else
+    ok "Phoenix was removed. Kept: the database, $PREFIX/data, $PREFIX/backups and $CONFIG_DIR."
+  fi
+  rm -f /usr/local/bin/phoenix
+}
+
+cmd_help() {
+  case "${1:-}" in
+    update) echo "phoenix update [version]   Download and build a version from source (latest release if none), after an automatic backup.
+                           phoenix update v1.3.0 | phoenix update --ref main | phoenix update --ref <commit>" ;;
+    logs) echo "phoenix logs [service]     Follow logs for everything or one service: api (or gateway), web, proxy, db" ;;
+    staff) echo "phoenix staff add <user> <rank>   Ranks: owner, admin, developer, moderator, support, community
+phoenix staff remove <user>
+phoenix staff list" ;;
+    badge) echo "phoenix badge give <user> <badge> [--tier bronze|silver|gold]
+  Badges you can give: bug_hunter, translator, partner, supporter, and (staff only) staff, moderator, developer, support, community_team
+phoenix badge remove <user> <badge>" ;;
+    *) cat <<EOF
+${BOLD}phoenix${RESET}: run your Phoenix Connect server
+
+  phoenix install [options]         Install and build Phoenix (same as install.sh)
+  phoenix start|stop|restart [svc]  Start, stop or restart everything, or one of: api, web, proxy, db
+  phoenix status                    What's running, version and health
+  phoenix logs [service]            Follow logs (api, gateway, web, proxy, db)
+  phoenix update [version]          Build a version from source, with a backup first
+  phoenix rollback                  Go back to the previous build
+  phoenix version                   Installed version and source commit
+  phoenix backup                    Back up the database, config and uploads
+  phoenix restore <file>            Restore from a backup
+  phoenix config                    Edit the config and check it for mistakes
+  phoenix doctor                    Find and explain common problems
+  phoenix user <name> [action]      Look up a user, or: ban, unban, reset-2fa
+  phoenix staff add <user> <rank>   Give someone a staff rank
+  phoenix badge give <user> <badge> Give a badge
+  phoenix i18n check                Find missing or broken translations
+  phoenix i18n add <lang>           Create a new language folder from English
+  phoenix uninstall [--purge]       Remove Phoenix (keeps your data unless --purge)
+  phoenix help [command]            Show help for a command
+EOF
+    ;;
+  esac
+}
+
+main() {
+  local cmd=${1:-help}; [ $# -gt 0 ] && shift
+  case "$cmd" in
+    install) cmd_install "$@" ;;
+    start) cmd_start "$@" ;;
+    stop) cmd_stop "$@" ;;
+    restart) cmd_restart "$@" ;;
+    status) cmd_status ;;
+    logs) cmd_logs "$@" ;;
+    update|upgrade) cmd_update "$@" ;;
+    rollback) cmd_rollback ;;
+    version|--version|-v) cmd_version ;;
+    backup) cmd_backup ;;
+    restore) cmd_restore "$@" ;;
+    config) cmd_config ;;
+    doctor) cmd_doctor ;;
+    user) cmd_user "$@" ;;
+    staff) cmd_staff "$@" ;;
+    badge) cmd_badge "$@" ;;
+    i18n) cmd_i18n "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
+    help|--help|-h) cmd_help "$@" ;;
+    *) die "Unknown command '$cmd'. Run 'phoenix help'." ;;
+  esac
+}
+
+main "$@"

@@ -1,0 +1,400 @@
+//! JSON shapes sent to clients, and the queries that load them.
+
+use crate::error::ApiResult;
+use crate::ids::{as_string, opt_string};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, MySqlPool};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Badge {
+    pub id: String,
+    pub tier: Option<String>,
+    pub granted_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct User {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
+    pub bio: Option<String>,
+    pub pronouns: Option<String>,
+    pub status_text: Option<String>,
+    pub staff_rank: Option<String>,
+    pub created_at: DateTime<Utc>,
+    #[sqlx(skip)]
+    pub badges: Vec<Badge>,
+}
+
+pub const USER_COLS: &str =
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at";
+
+pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
+    let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT badge, tier, granted_at FROM badges WHERE user_id = ? ORDER BY granted_at",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, tier, granted_at)| Badge {
+            id,
+            tier,
+            granted_at,
+        })
+        .collect())
+}
+
+pub async fn load_user(db: &MySqlPool, id: u64) -> ApiResult<Option<User>> {
+    let user: Option<User> = sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    match user {
+        Some(mut u) => {
+            u.badges = load_badges(db, id).await?;
+            Ok(Some(u))
+        }
+        None => Ok(None),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Me {
+    #[serde(flatten)]
+    pub user: User,
+    pub email: String,
+    pub mfa_enabled: bool,
+}
+
+pub async fn load_me(db: &MySqlPool, id: u64) -> ApiResult<Me> {
+    let user = load_user(db, id)
+        .await?
+        .ok_or(crate::error::ApiError::NotFound("User"))?;
+    let (email, mfa_enabled): (String, bool) =
+        sqlx::query_as("SELECT email, totp_enabled FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_one(db)
+            .await?;
+    Ok(Me {
+        user,
+        email,
+        mfa_enabled,
+    })
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Server {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub description: Option<String>,
+    #[serde(with = "as_string")]
+    pub owner_id: u64,
+    pub created_at: DateTime<Utc>,
+}
+
+pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, created_at";
+
+pub async fn load_server(db: &MySqlPool, id: u64) -> ApiResult<Option<Server>> {
+    Ok(
+        sqlx::query_as(&format!("SELECT {SERVER_COLS} FROM servers WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+    )
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Channel {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    #[serde(with = "opt_string")]
+    pub server_id: Option<u64>,
+    #[sqlx(rename = "type")]
+    #[serde(rename = "type")]
+    pub kind: u8,
+    pub name: Option<String>,
+    pub topic: Option<String>,
+    #[serde(with = "opt_string")]
+    pub parent_id: Option<u64>,
+    pub position: i32,
+    pub slowmode_seconds: u32,
+    #[serde(with = "opt_string")]
+    pub owner_id: Option<u64>,
+    #[serde(with = "opt_string")]
+    pub last_message_id: Option<u64>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipients: Option<Vec<User>>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub permission_overwrites: Vec<OverwriteJson>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OverwriteJson {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: u8,
+    pub allow: String,
+    pub deny: String,
+}
+
+pub const CHANNEL_COLS: &str =
+    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id";
+
+pub mod channel_type {
+    pub const TEXT: u8 = 0;
+    pub const DM: u8 = 1;
+    pub const VOICE: u8 = 2;
+    pub const GROUP_DM: u8 = 3;
+    pub const CATEGORY: u8 = 4;
+    pub const ANNOUNCEMENT: u8 = 5;
+
+    pub fn is_server_type(t: u8) -> bool {
+        matches!(t, TEXT | VOICE | CATEGORY | ANNOUNCEMENT)
+    }
+}
+
+async fn attach_overwrites(db: &MySqlPool, ch: &mut Channel) -> ApiResult<()> {
+    let rows: Vec<(u64, u8, u64, u64)> = sqlx::query_as(
+        "SELECT target_id, target_type, allow_bits, deny_bits FROM channel_overwrites WHERE channel_id = ?",
+    )
+    .bind(ch.id)
+    .fetch_all(db)
+    .await?;
+    ch.permission_overwrites = rows
+        .into_iter()
+        .map(|(id, kind, a, d)| OverwriteJson {
+            id: id.to_string(),
+            kind,
+            allow: a.to_string(),
+            deny: d.to_string(),
+        })
+        .collect();
+    Ok(())
+}
+
+pub async fn load_channel(db: &MySqlPool, id: u64) -> ApiResult<Option<Channel>> {
+    let ch: Option<Channel> =
+        sqlx::query_as(&format!("SELECT {CHANNEL_COLS} FROM channels WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
+    let Some(mut ch) = ch else { return Ok(None) };
+    if ch.server_id.is_none() {
+        ch.recipients = Some(load_recipients(db, ch.id).await?);
+    } else {
+        attach_overwrites(db, &mut ch).await?;
+    }
+    Ok(Some(ch))
+}
+
+pub async fn load_server_channels(db: &MySqlPool, server_id: u64) -> ApiResult<Vec<Channel>> {
+    let mut chans: Vec<Channel> = sqlx::query_as(&format!(
+        "SELECT {CHANNEL_COLS} FROM channels WHERE server_id = ? ORDER BY position, id"
+    ))
+    .bind(server_id)
+    .fetch_all(db)
+    .await?;
+    for ch in chans.iter_mut() {
+        attach_overwrites(db, ch).await?;
+    }
+    Ok(chans)
+}
+
+pub async fn load_recipients(db: &MySqlPool, channel_id: u64) -> ApiResult<Vec<User>> {
+    let ids: Vec<(u64,)> =
+        sqlx::query_as("SELECT user_id FROM channel_recipients WHERE channel_id = ?")
+            .bind(channel_id)
+            .fetch_all(db)
+            .await?;
+    let mut out = Vec::new();
+    for (id,) in ids {
+        if let Some(u) = load_user(db, id).await? {
+            out.push(u);
+        }
+    }
+    Ok(out)
+}
+
+pub async fn recipient_ids(db: &MySqlPool, channel_id: u64) -> ApiResult<Vec<u64>> {
+    let ids: Vec<(u64,)> =
+        sqlx::query_as("SELECT user_id FROM channel_recipients WHERE channel_id = ?")
+            .bind(channel_id)
+            .fetch_all(db)
+            .await?;
+    Ok(ids.into_iter().map(|r| r.0).collect())
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Role {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    #[serde(with = "as_string")]
+    pub server_id: u64,
+    pub name: String,
+    pub color: u32,
+    pub position: i32,
+    #[serde(serialize_with = "u64_str")]
+    pub permissions: u64,
+    pub hoist: bool,
+    pub mentionable: bool,
+}
+
+fn u64_str<S: serde::Serializer>(v: &u64, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&v.to_string())
+}
+
+pub const ROLE_COLS: &str = "id, server_id, name, color, position, permissions, hoist, mentionable";
+
+pub async fn load_roles(db: &MySqlPool, server_id: u64) -> ApiResult<Vec<Role>> {
+    Ok(sqlx::query_as(&format!(
+        "SELECT {ROLE_COLS} FROM roles WHERE server_id = ? ORDER BY position, id"
+    ))
+    .bind(server_id)
+    .fetch_all(db)
+    .await?)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Member {
+    pub user: User,
+    #[serde(with = "as_string")]
+    pub server_id: u64,
+    pub nickname: Option<String>,
+    pub roles: Vec<String>,
+    pub joined_at: DateTime<Utc>,
+}
+
+pub async fn load_member(
+    db: &MySqlPool,
+    server_id: u64,
+    user_id: u64,
+) -> ApiResult<Option<Member>> {
+    let row: Option<(Option<String>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT nickname, joined_at FROM members WHERE server_id = ? AND user_id = ?",
+    )
+    .bind(server_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    let Some((nickname, joined_at)) = row else {
+        return Ok(None);
+    };
+    let Some(user) = load_user(db, user_id).await? else {
+        return Ok(None);
+    };
+    let roles: Vec<(u64,)> =
+        sqlx::query_as("SELECT role_id FROM member_roles WHERE server_id = ? AND user_id = ?")
+            .bind(server_id)
+            .bind(user_id)
+            .fetch_all(db)
+            .await?;
+    Ok(Some(Member {
+        user,
+        server_id,
+        nickname,
+        roles: roles.into_iter().map(|r| r.0.to_string()).collect(),
+        joined_at,
+    }))
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Reaction {
+    pub emoji: String,
+    pub count: i64,
+    pub me: bool,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Message {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    #[serde(with = "as_string")]
+    pub channel_id: u64,
+    #[serde(skip)]
+    pub author_id: u64,
+    pub content: String,
+    #[serde(with = "opt_string")]
+    pub reply_to_id: Option<u64>,
+    pub edited_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    #[sqlx(skip)]
+    pub author: Option<User>,
+    #[sqlx(skip)]
+    pub reactions: Vec<Reaction>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+}
+
+pub const MESSAGE_COLS: &str =
+    "id, channel_id, author_id, content, reply_to_id, edited_at, created_at";
+
+/// Fill in authors and reactions for a batch of messages.
+pub async fn hydrate_messages(db: &MySqlPool, msgs: &mut [Message], viewer: u64) -> ApiResult<()> {
+    let mut cache: std::collections::HashMap<u64, Option<User>> = Default::default();
+    for m in msgs.iter_mut() {
+        if !cache.contains_key(&m.author_id) {
+            cache.insert(m.author_id, load_user(db, m.author_id).await?);
+        }
+        m.author = cache.get(&m.author_id).cloned().flatten();
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT CONVERT(emoji USING utf8mb4), COUNT(*), CAST(SUM(user_id = ?) AS SIGNED) FROM reactions WHERE message_id = ? GROUP BY emoji ORDER BY MIN(created_at)",
+        )
+        .bind(viewer)
+        .bind(m.id)
+        .fetch_all(db)
+        .await?;
+        m.reactions = rows
+            .into_iter()
+            .map(|(emoji, count, me)| Reaction {
+                emoji,
+                count,
+                me: me > 0,
+            })
+            .collect();
+    }
+    Ok(())
+}
+
+pub async fn load_message(
+    db: &MySqlPool,
+    channel_id: u64,
+    id: u64,
+    viewer: u64,
+) -> ApiResult<Option<Message>> {
+    let m: Option<Message> = sqlx::query_as(&format!(
+        "SELECT {MESSAGE_COLS} FROM messages WHERE id = ? AND channel_id = ?"
+    ))
+    .bind(id)
+    .bind(channel_id)
+    .fetch_optional(db)
+    .await?;
+    let Some(m) = m else { return Ok(None) };
+    let mut v = [m];
+    hydrate_messages(db, &mut v, viewer).await?;
+    let [m] = v;
+    Ok(Some(m))
+}
+
+/// User ids that should see presence changes of `user_id`: friends and people in shared servers.
+pub async fn presence_audience(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<u64>> {
+    let rows: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT m2.user_id FROM members m1 JOIN members m2 ON m1.server_id = m2.server_id WHERE m1.user_id = ? \
+         UNION SELECT other_id FROM relationships WHERE user_id = ? AND type = 1",
+    )
+    .bind(user_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.0).collect())
+}

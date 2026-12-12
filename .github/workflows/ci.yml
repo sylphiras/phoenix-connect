@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: phoenix
+          MARIADB_USER: phoenix
+          MARIADB_PASSWORD: phoenix
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        working-directory: server
+        run: cargo test --locked
+      - name: Translations
+        working-directory: server
+        run: cargo run --locked -q -- i18n check --dir ../locales
+      - name: End-to-end smoke test
+        working-directory: server
+        env:
+          PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+        run: |
+          cargo build --locked -q
+          ./target/debug/phoenix-server serve &
+          for i in $(seq 1 30); do curl -fs localhost:8080/api/v1/health && break; sleep 1; done
+          node ../scripts/smoke-test.mjs http://localhost:8080
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: |
+          npm ci
+          npm run locales
+          npm run typecheck
+          npm run build
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning -e SC1091 install.sh scripts/phoenix

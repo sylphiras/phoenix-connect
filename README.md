@@ -8,7 +8,7 @@ Phoenix Connect is **fully self-hosted**: you build it from source and run every
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
-> **Status:** Planning. This repository currently holds only the project vision and roadmap. No code yet.
+> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, and DMs. Voice, uploads, and everything after Phase 1 are still to come. See the [roadmap](#roadmap).
 
 ---
 
@@ -104,21 +104,40 @@ Phoenix Connect is designed so **you run everything on your own hardware**. Noth
 
 The `install.sh` script downloads the **source code** for the version you choose and builds it on your machine.
 
+**One-line install** (Linux, as root):
+
 ```bash
-# Download and read the script first, then run it
-curl -fsSLO https://github.com/sylphiras/phoenix-connect/releases/latest/download/install.sh
-less install.sh
-bash install.sh --version v1.0.0 --domain chat.example.com
+curl -fsSL https://raw.githubusercontent.com/sylphiras/phoenix-connect/main/install.sh | sudo bash -s -- --domain chat.example.com
 ```
+
+Leave out `--domain` to try it on a local machine over plain HTTP. Then open the server in your browser; the first account you create becomes the Owner.
+
+**Prefer to read it first?**
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/sylphiras/phoenix-connect/main/install.sh
+less install.sh
+sudo bash install.sh --version v1.0.0 --domain chat.example.com
+```
+
+**While the repository is private**, give the script a GitHub token that can read it (it is only used for downloading and is never saved):
+
+```bash
+export GITHUB_TOKEN=ghp_yourtoken
+curl -fsSL -H "Authorization: token $GITHUB_TOKEN" https://raw.githubusercontent.com/sylphiras/phoenix-connect/main/install.sh \
+  | sudo GITHUB_TOKEN=$GITHUB_TOKEN bash -s -- --domain chat.example.com
+```
+
+Every step the script runs is written out in [docs/self-hosting.md](docs/self-hosting.md) if you'd rather do it by hand.
 
 What the script does:
 1. Checks your OS, CPU, RAM, and disk space
-2. Installs build tools and dependencies (Rust, Node.js, MariaDB, Valkey, LiveKit, Meilisearch, FFmpeg, Caddy) through your system's package manager, or tells you what is missing
-3. Downloads the source for the **exact version you pick** (tag, branch, or commit) and verifies its checksum and signature
+2. Installs build tools and dependencies (Rust, Node.js, MariaDB, Caddy today; Valkey, LiveKit, Meilisearch, and FFmpeg as the features that need them land) through your system's package manager, or tells you what is missing
+3. Downloads the source for the **exact version you pick** (tag, branch, or commit); Git checks every file against the commit hash, and signed release tags are verified
 4. Builds the web app, API, and gateway from source
 5. Creates the MariaDB database and user, and runs migrations
 6. Generates a config file (`/etc/phoenix/phoenix.toml`) with random secrets
-7. Sets up systemd services and HTTPS through Caddy
+7. Sets up systemd services and HTTPS through Caddy (without systemd, as in containers or WSL, `phoenix start` runs the services directly)
 8. Installs the short **`phoenix`** command (see below)
 9. Creates the **Owner** account (you) on first launch
 
@@ -874,9 +893,22 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 
 ---
 
+## Repository layout
+
+| Path | What's there |
+|---|---|
+| `server/` | Rust API (`/api/v1`) and WebSocket gateway (`/gateway`) in one binary, plus the admin commands behind `phoenix` |
+| `server/migrations/` | MariaDB schema |
+| `web/` | Next.js + React web client |
+| `locales/` | Translations (`locales/<lang>/*.json`) |
+| `install.sh` | Build-from-source installer |
+| `scripts/phoenix` | The `phoenix` command |
+| `scripts/smoke-test.mjs` | End-to-end check against a running server |
+| `docs/` | Self-hosting, development, and gateway protocol docs |
+
 ## Contributing
 
-The project is in the planning stage. Ideas, feedback, and feature suggestions are welcome through GitHub issues.
+Ideas, feedback, and feature suggestions are welcome through GitHub issues. To work on the code, see [docs/development.md](docs/development.md).
 
 ## License
 

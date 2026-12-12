@@ -1,0 +1,220 @@
+//! Phoenix Connect server: REST API (`/api/v1`) and WebSocket gateway (`/gateway`)
+//! in one binary, plus the admin commands the `phoenix` CLI calls.
+
+mod admin;
+mod auth;
+mod config;
+mod error;
+mod gateway;
+mod i18n;
+mod ids;
+mod models;
+mod perms;
+mod routes;
+mod state;
+
+use anyhow::Context;
+use axum::routing::get;
+use axum::Router;
+use clap::{Parser, Subcommand};
+use sqlx::mysql::MySqlPoolOptions;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tower_http::cors::CorsLayer;
+use tower_http::trace::TraceLayer;
+
+#[derive(Parser)]
+#[command(
+    name = "phoenix-server",
+    version,
+    about = "Phoenix Connect API and gateway"
+)]
+struct Cli {
+    /// Path to phoenix.toml (default: $PHOENIX_CONFIG or /etc/phoenix/phoenix.toml)
+    #[arg(long, global = true)]
+    config: Option<String>,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the API and gateway (default)
+    Serve,
+    /// Apply database migrations and exit
+    Migrate,
+    /// Check the config file and database connection
+    CheckConfig,
+    /// Look up a user, or: ban, unban, reset-2fa
+    User {
+        name: String,
+        action: Option<String>,
+    },
+    /// Manage platform staff ranks
+    Staff {
+        #[command(subcommand)]
+        cmd: StaffCmd,
+    },
+    /// Give or remove badges
+    Badge {
+        #[command(subcommand)]
+        cmd: BadgeCmd,
+    },
+    /// Translation tools
+    I18n {
+        #[command(subcommand)]
+        cmd: I18nCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum StaffCmd {
+    /// Give someone a staff rank (owner, admin, developer, moderator, support, community)
+    Add { user: String, rank: String },
+    /// Remove someone's staff rank
+    Remove { user: String },
+    /// List staff
+    List,
+}
+
+#[derive(Subcommand)]
+enum BadgeCmd {
+    Give {
+        user: String,
+        badge: String,
+        #[arg(long)]
+        tier: Option<String>,
+    },
+    Remove {
+        user: String,
+        badge: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum I18nCmd {
+    /// Find missing or broken translations
+    Check {
+        #[arg(long, default_value = "locales")]
+        dir: PathBuf,
+    },
+    /// Create a new language folder from English
+    Add {
+        lang: String,
+        #[arg(long, default_value = "locales")]
+        dir: PathBuf,
+    },
+}
+
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+async fn connect(cfg: &config::Config) -> anyhow::Result<sqlx::MySqlPool> {
+    MySqlPoolOptions::new()
+        .max_connections(cfg.database.max_connections)
+        .connect(&cfg.database.url)
+        .await
+        .context("Can't connect to MariaDB. Check [database] url in phoenix.toml")
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "phoenix_server=info,tower_http=warn".into()),
+        )
+        .init();
+
+    let cli = Cli::parse();
+
+    // Commands that don't need the database.
+    if let Some(Command::I18n { cmd }) = &cli.command {
+        return match cmd {
+            I18nCmd::Check { dir } => {
+                if i18n::check(dir)? {
+                    Ok(())
+                } else {
+                    std::process::exit(1)
+                }
+            }
+            I18nCmd::Add { lang, dir } => i18n::add(dir, lang),
+        };
+    }
+
+    let cfg = config::Config::load(cli.config.as_deref())?;
+    let db = connect(&cfg).await?;
+    let ids = ids::IdGen::new(std::process::id() as u64);
+
+    match cli.command.unwrap_or(Command::Serve) {
+        Command::Serve => serve(cfg, db, ids).await,
+        Command::Migrate => {
+            MIGRATOR.run(&db).await?;
+            println!("Database is up to date.");
+            Ok(())
+        }
+        Command::CheckConfig => {
+            sqlx::query("SELECT 1").execute(&db).await?;
+            println!(
+                "Config OK. Database reachable. Listening address: {}",
+                cfg.server.bind
+            );
+            Ok(())
+        }
+        Command::User { name, action } => admin::user(&db, &ids, &name, action.as_deref()).await,
+        Command::Staff { cmd } => match cmd {
+            StaffCmd::Add { user, rank } => admin::staff_add(&db, &ids, &user, &rank).await,
+            StaffCmd::Remove { user } => admin::staff_remove(&db, &ids, &user).await,
+            StaffCmd::List => admin::staff_list(&db).await,
+        },
+        Command::Badge { cmd } => match cmd {
+            BadgeCmd::Give { user, badge, tier } => {
+                admin::badge_give(&db, &ids, &user, &badge, tier.as_deref()).await
+            }
+            BadgeCmd::Remove { user, badge } => admin::badge_remove(&db, &ids, &user, &badge).await,
+        },
+        Command::I18n { .. } => unreachable!(),
+    }
+}
+
+async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> anyhow::Result<()> {
+    MIGRATOR.run(&db).await.context("running migrations")?;
+    let bind = cfg.server.bind.clone();
+    let state = state::AppState {
+        db,
+        cfg: Arc::new(cfg),
+        ids: Arc::new(ids),
+        gateway: Arc::new(gateway::Gateway::new()),
+    };
+    let app = Router::new()
+        .nest("/api/v1", routes::api())
+        .route("/gateway", get(gateway::handler))
+        .layer(TraceLayer::new_for_http())
+        // The web app is served from the same origin behind Caddy; this only matters in development.
+        .layer(CorsLayer::permissive())
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind(&bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    tracing::info!(
+        "Phoenix Connect {} listening on {bind}",
+        env!("CARGO_PKG_VERSION")
+    );
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+async fn shutdown() {
+    let ctrl_c = async { tokio::signal::ctrl_c().await.ok() };
+    #[cfg(unix)]
+    let term = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+}

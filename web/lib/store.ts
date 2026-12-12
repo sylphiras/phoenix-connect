@@ -1,0 +1,267 @@
+import type { Channel, Me, Member, Message, Ready, Relationship, Role, Server, User } from "./types";
+
+export interface State {
+  me: Me | null;
+  servers: Record<string, Server>;
+  serverOrder: string[];
+  dms: Record<string, Channel>;
+  relationships: Record<string, Relationship>;
+  presences: Record<string, string>;
+  messages: Record<string, Message[]>;
+  hasMore: Record<string, boolean>;
+  members: Record<string, Member[]>;
+  typing: Record<string, Record<string, { username: string; until: number }>>;
+  instanceName: string;
+}
+
+export const initialState: State = {
+  me: null,
+  servers: {},
+  serverOrder: [],
+  dms: {},
+  relationships: {},
+  presences: {},
+  messages: {},
+  hasMore: {},
+  members: {},
+  typing: {},
+  instanceName: "Phoenix Connect",
+};
+
+export type Action =
+  | { type: "dispatch"; t: string; d: any }
+  | { type: "history"; channelId: string; messages: Message[]; older: boolean; hasMore: boolean }
+  | { type: "members"; serverId: string; members: Member[] }
+  | { type: "optimistic"; message: Message }
+  | { type: "failed"; channelId: string; nonce: string }
+  | { type: "typing_expire" };
+
+function upsertMessage(list: Message[] = [], m: Message): Message[] {
+  const i = list.findIndex((x) => x.id === m.id || (m.nonce && x.nonce === m.nonce));
+  if (i === -1) return [...list, m];
+  const copy = [...list];
+  copy[i] = { ...m, pending: false };
+  return copy;
+}
+
+function patchServer(state: State, serverId: string | null | undefined, fn: (s: Server) => Server): State {
+  if (!serverId || !state.servers[serverId]) return state;
+  return { ...state, servers: { ...state.servers, [serverId]: fn(state.servers[serverId]) } };
+}
+
+function updateUserEverywhere(state: State, u: User): State {
+  const fix = (m: Message) => (m.author?.id === u.id ? { ...m, author: { ...m.author, ...u } } : m);
+  const messages: State["messages"] = {};
+  for (const [k, v] of Object.entries(state.messages)) messages[k] = v.map(fix);
+  const me = state.me?.id === u.id ? { ...state.me, ...u } : state.me;
+  return { ...state, messages, me };
+}
+
+export function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case "history": {
+      const existing = state.messages[action.channelId] ?? [];
+      const merged = action.older ? [...action.messages, ...existing] : action.messages;
+      return {
+        ...state,
+        messages: { ...state.messages, [action.channelId]: merged },
+        hasMore: { ...state.hasMore, [action.channelId]: action.hasMore },
+      };
+    }
+    case "members":
+      return { ...state, members: { ...state.members, [action.serverId]: action.members } };
+    case "optimistic":
+      return {
+        ...state,
+        messages: {
+          ...state.messages,
+          [action.message.channel_id]: [...(state.messages[action.message.channel_id] ?? []), action.message],
+        },
+      };
+    case "failed":
+      return {
+        ...state,
+        messages: {
+          ...state.messages,
+          [action.channelId]: (state.messages[action.channelId] ?? []).filter((m) => m.nonce !== action.nonce),
+        },
+      };
+    case "typing_expire": {
+      const now = Date.now();
+      let changed = false;
+      const typing: State["typing"] = {};
+      for (const [cid, users] of Object.entries(state.typing)) {
+        const kept = Object.fromEntries(Object.entries(users).filter(([, v]) => v.until > now));
+        if (Object.keys(kept).length !== Object.keys(users).length) changed = true;
+        typing[cid] = kept;
+      }
+      return changed ? { ...state, typing } : state;
+    }
+    case "dispatch":
+      return applyDispatch(state, action.t, action.d);
+  }
+}
+
+function applyDispatch(state: State, t: string, d: any): State {
+  switch (t) {
+    case "READY": {
+      const r = d as Ready;
+      return {
+        ...initialState,
+        // Keep loaded history so a reconnect doesn't blank the screen.
+        messages: state.messages,
+        hasMore: state.hasMore,
+        me: r.user,
+        servers: Object.fromEntries(r.servers.map((s) => [s.id, s])),
+        serverOrder: r.servers.map((s) => s.id),
+        dms: Object.fromEntries(r.dms.map((c) => [c.id, c])),
+        relationships: Object.fromEntries(r.relationships.map((x) => [x.id, x])),
+        presences: Object.fromEntries(r.presences.map((p) => [p.user_id, p.status])),
+        instanceName: r.instance.name,
+      };
+    }
+    case "SERVER_CREATE": {
+      const s = d as Server;
+      return {
+        ...state,
+        servers: { ...state.servers, [s.id]: s },
+        serverOrder: state.serverOrder.includes(s.id) ? state.serverOrder : [...state.serverOrder, s.id],
+      };
+    }
+    case "SERVER_UPDATE":
+      return patchServer(state, d.id, (s) => ({ ...s, ...d }));
+    case "SERVER_DELETE": {
+      const servers = { ...state.servers };
+      delete servers[d.id];
+      return { ...state, servers, serverOrder: state.serverOrder.filter((x) => x !== d.id) };
+    }
+    case "CHANNEL_CREATE":
+    case "CHANNEL_UPDATE": {
+      const c = d as Channel;
+      if (!c.server_id) return { ...state, dms: { ...state.dms, [c.id]: c } };
+      return patchServer(state, c.server_id, (s) => {
+        const others = s.channels.filter((x) => x.id !== c.id);
+        return { ...s, channels: [...others, c].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)) };
+      });
+    }
+    case "CHANNEL_DELETE": {
+      if (!d.server_id) {
+        const dms = { ...state.dms };
+        delete dms[d.id];
+        return { ...state, dms };
+      }
+      return patchServer(state, d.server_id, (s) => ({ ...s, channels: s.channels.filter((c) => c.id !== d.id) }));
+    }
+    case "ROLE_CREATE":
+    case "ROLE_UPDATE": {
+      const r = d as Role;
+      return patchServer(state, r.server_id, (s) => ({
+        ...s,
+        roles: [...s.roles.filter((x) => x.id !== r.id), r].sort((a, b) => a.position - b.position),
+      }));
+    }
+    case "ROLE_DELETE":
+      return patchServer(state, d.server_id, (s) => ({ ...s, roles: s.roles.filter((r) => r.id !== d.role_id) }));
+    case "MEMBER_ADD":
+    case "MEMBER_UPDATE": {
+      const m = d as Member;
+      let next = state;
+      if (state.members[m.server_id]) {
+        const list = state.members[m.server_id].filter((x) => x.user.id !== m.user.id);
+        next = { ...next, members: { ...next.members, [m.server_id]: [...list, m] } };
+      }
+      if (m.user.id === state.me?.id) next = patchServer(next, m.server_id, (s) => ({ ...s, member: m }));
+      return next;
+    }
+    case "MEMBER_REMOVE": {
+      const sid = d.server_id as string;
+      if (!state.members[sid]) return state;
+      return {
+        ...state,
+        members: { ...state.members, [sid]: state.members[sid].filter((m) => m.user.id !== d.user.id) },
+      };
+    }
+    case "MESSAGE_CREATE": {
+      const m = d as Message;
+      const typing = { ...state.typing };
+      if (m.author && typing[m.channel_id]?.[m.author.id]) {
+        typing[m.channel_id] = { ...typing[m.channel_id] };
+        delete typing[m.channel_id][m.author.id];
+      }
+      const next: State = { ...state, typing };
+      if (state.messages[m.channel_id]) {
+        next.messages = { ...state.messages, [m.channel_id]: upsertMessage(state.messages[m.channel_id], m) };
+      }
+      // Bump the channel's last message (used for DM ordering).
+      if (!m.server_id && state.dms[m.channel_id]) {
+        next.dms = { ...state.dms, [m.channel_id]: { ...state.dms[m.channel_id], last_message_id: m.id } };
+      }
+      return next;
+    }
+    case "MESSAGE_UPDATE": {
+      const m = d as Message;
+      const list = state.messages[m.channel_id];
+      if (!list) return state;
+      return {
+        ...state,
+        messages: { ...state.messages, [m.channel_id]: list.map((x) => (x.id === m.id ? { ...x, ...m, reactions: x.reactions } : x)) },
+      };
+    }
+    case "MESSAGE_DELETE": {
+      const list = state.messages[d.channel_id];
+      if (!list) return state;
+      return { ...state, messages: { ...state.messages, [d.channel_id]: list.filter((x) => x.id !== d.id) } };
+    }
+    case "REACTION_ADD":
+    case "REACTION_REMOVE": {
+      const list = state.messages[d.channel_id];
+      if (!list) return state;
+      const mine = d.user_id === state.me?.id;
+      const add = t === "REACTION_ADD";
+      return {
+        ...state,
+        messages: {
+          ...state.messages,
+          [d.channel_id]: list.map((m) => {
+            if (m.id !== d.message_id) return m;
+            const existing = m.reactions.find((r) => r.emoji === d.emoji);
+            let reactions = m.reactions;
+            if (existing) {
+              reactions = m.reactions
+                .map((r) =>
+                  r.emoji === d.emoji ? { ...r, count: r.count + (add ? 1 : -1), me: mine ? add : r.me } : r,
+                )
+                .filter((r) => r.count > 0);
+            } else if (add) {
+              reactions = [...m.reactions, { emoji: d.emoji, count: 1, me: mine }];
+            }
+            return { ...m, reactions };
+          }),
+        },
+      };
+    }
+    case "TYPING_START": {
+      if (d.user_id === state.me?.id) return state;
+      return {
+        ...state,
+        typing: {
+          ...state.typing,
+          [d.channel_id]: { ...state.typing[d.channel_id], [d.user_id]: { username: d.username, until: Date.now() + 10_000 } },
+        },
+      };
+    }
+    case "PRESENCE_UPDATE":
+      return { ...state, presences: { ...state.presences, [d.user_id]: d.status } };
+    case "USER_UPDATE":
+      return updateUserEverywhere(state, d as User);
+    case "RELATIONSHIP_ADD":
+      return { ...state, relationships: { ...state.relationships, [d.id]: d } };
+    case "RELATIONSHIP_REMOVE": {
+      const relationships = { ...state.relationships };
+      delete relationships[d.id];
+      return { ...state, relationships };
+    }
+    default:
+      return state;
+  }
+}
