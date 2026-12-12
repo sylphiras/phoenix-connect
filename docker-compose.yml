@@ -1,6 +1,8 @@
 # Optional: run Phoenix Connect in containers. Never required; install.sh builds natively.
 #   docker compose up --build        then open http://localhost:8000
 # The first account you create becomes the Owner.
+# Voice and video: set PHOENIX_PUBLIC_IP to this machine's IP (LAN or public) so
+# other devices can reach the media ports, and open TCP 7881 and UDP 7882.
 services:
   db:
     image: mariadb:11
@@ -23,9 +25,29 @@ services:
     environment:
       PHOENIX_DATABASE_URL: mysql://phoenix:${PHOENIX_DB_PASSWORD:-change-me}@db:3306/phoenix
       PHOENIX_BIND: 0.0.0.0:8080
+      LIVEKIT_API_KEY: phoenix
+      LIVEKIT_API_SECRET: ${PHOENIX_VOICE_SECRET:-change-me-to-a-long-random-string-0123456789}
     depends_on:
       db:
         condition: service_healthy
+
+  voice:
+    image: livekit/livekit-server:v1.14.0
+    restart: unless-stopped
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          node_ip: ${PHOENIX_PUBLIC_IP:-127.0.0.1}
+        keys:
+          phoenix: ${PHOENIX_VOICE_SECRET:-change-me-to-a-long-random-string-0123456789}
+        room:
+          auto_create: true
 
   web:
     build:
@@ -44,7 +66,7 @@ services:
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
     entrypoint: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
-    depends_on: [api, web]
+    depends_on: [api, web, voice]
 
 volumes:
   db:

@@ -257,6 +257,14 @@ function VoiceSettingsModal({ onClose }: { onClose: () => void }) {
             </select>
           </label>
         )}
+        <label>
+          {t("common.voice.stream_quality")}
+          <select value={s.streamQuality} onChange={(e) => v.updateSettings({ streamQuality: e.target.value as typeof s.streamQuality })}>
+            <option value="720p30">720p 30fps</option>
+            <option value="1080p30">1080p 30fps</option>
+            <option value="1080p60">1080p 60fps</option>
+          </select>
+        </label>
         <fieldset className="stack toggles">
           {(
             [

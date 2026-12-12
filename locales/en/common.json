@@ -179,6 +179,7 @@
     "ptt_hint": "Hold the key to talk while Phoenix is the active tab.",
     "screen_label": "{name}'s screen",
     "streaming": "LIVE",
-    "no_speak": "You can listen here but not talk."
+    "no_speak": "You can listen here but not talk.",
+    "stream_quality": "Screen share quality"
   }
 }

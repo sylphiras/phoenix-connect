@@ -174,7 +174,10 @@ impl Config {
         if let Ok(v) = std::env::var("PHOENIX_BIND") {
             cfg.server.bind = v;
         }
-        if let (Ok(k), Ok(s)) = (std::env::var("LIVEKIT_API_KEY"), std::env::var("LIVEKIT_API_SECRET")) {
+        if let (Ok(k), Ok(s)) = (
+            std::env::var("LIVEKIT_API_KEY"),
+            std::env::var("LIVEKIT_API_SECRET"),
+        ) {
             cfg.voice.enabled = true;
             cfg.voice.api_key = k;
             cfg.voice.api_secret = s;

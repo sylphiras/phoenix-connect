@@ -62,7 +62,11 @@ pub fn livekit_token(
 }
 
 /// Check that a user may connect to a channel's call. Returns (channel, can_speak).
-pub async fn check_join(state: &AppState, channel_id: u64, user_id: u64) -> ApiResult<(models::Channel, bool)> {
+pub async fn check_join(
+    state: &AppState,
+    channel_id: u64,
+    user_id: u64,
+) -> ApiResult<(models::Channel, bool)> {
     let (ch, p) = visible_channel(state, channel_id, user_id).await?;
     match ch.kind {
         channel_type::VOICE => {
@@ -87,9 +91,19 @@ pub async fn join(
     }
     let cid = id(&channel_id)?;
     let (_, can_speak) = check_join(&state, cid, user.id).await?;
-    let me = models::load_user(&state.db, user.id).await?.ok_or(ApiError::Unauthorized)?;
+    let me = models::load_user(&state.db, user.id)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
     let display = me.display_name.clone().unwrap_or(me.username.clone());
-    let token = livekit_token(&v.api_key, &v.api_secret, &user.id.to_string(), &display, &room_name(cid), can_speak, 6 * 3600);
+    let token = livekit_token(
+        &v.api_key,
+        &v.api_secret,
+        &user.id.to_string(),
+        &display,
+        &room_name(cid),
+        can_speak,
+        6 * 3600,
+    );
     Ok(Json(json!({
         "url": v.url,
         "token": token,
@@ -133,8 +147,14 @@ pub struct VoiceStateUpdate {
 async fn target_of(state: &AppState, vs: &VoiceState) -> Option<Target> {
     let cid: u64 = vs.channel_id.parse().ok()?;
     match vs.server_id.as_deref().and_then(|s| s.parse::<u64>().ok()) {
-        Some(server_id) => Some(Target::ServerChannel { server_id, channel_id: cid }),
-        None => models::recipient_ids(&state.db, cid).await.ok().map(Target::Users),
+        Some(server_id) => Some(Target::ServerChannel {
+            server_id,
+            channel_id: cid,
+        }),
+        None => models::recipient_ids(&state.db, cid)
+            .await
+            .ok()
+            .map(Target::Users),
     }
 }
 
@@ -183,8 +203,14 @@ pub async fn update_state(state: &AppState, user_id: u64, upd: VoiceStateUpdate)
 pub async fn visible_states(state: &AppState, user_id: u64) -> Vec<VoiceState> {
     let mut out = Vec::new();
     for vs in state.gateway.all_voice_states() {
-        let Ok(cid) = vs.channel_id.parse::<u64>() else { continue };
-        if perms::channel_perms(&state.db, cid, user_id).await.map(|p| p & perms::VIEW_CHANNEL != 0).unwrap_or(false) {
+        let Ok(cid) = vs.channel_id.parse::<u64>() else {
+            continue;
+        };
+        if perms::channel_perms(&state.db, cid, user_id)
+            .await
+            .map(|p| p & perms::VIEW_CHANNEL != 0)
+            .unwrap_or(false)
+        {
             out.push(vs);
         }
     }
@@ -199,8 +225,12 @@ mod tests {
         let parts: Vec<&str> = t.split('.').collect();
         assert_eq!(parts.len(), 3);
         use base64::Engine;
-        let claims: serde_json::Value =
-            serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+        let claims: serde_json::Value = serde_json::from_slice(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(parts[1])
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(claims["iss"], "key");
         assert_eq!(claims["sub"], "42");
         assert_eq!(claims["video"]["room"], "phx-1");

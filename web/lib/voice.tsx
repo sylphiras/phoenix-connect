@@ -1,7 +1,7 @@
 "use client";
 
 import {
-
+  VideoPreset,
   Room,
   RoomEvent,
   ScreenSharePresets,
@@ -22,7 +22,14 @@ export interface VoiceSettings {
   pushToTalk: boolean;
   pushToTalkKey: string; // KeyboardEvent.code, e.g. "Backquote"
   volumes: Record<string, number>; // per-user volume, 0..2
+  streamQuality: "720p30" | "1080p30" | "1080p60"; // free for everyone
 }
+
+const STREAM_PRESETS = {
+  "720p30": ScreenSharePresets.h720fps30,
+  "1080p30": ScreenSharePresets.h1080fps30,
+  "1080p60": new VideoPreset(1920, 1080, 6_000_000, 60, "medium"),
+} as const;
 
 const SETTINGS_KEY = "phoenix_voice_settings";
 const defaults: VoiceSettings = {
@@ -34,6 +41,7 @@ const defaults: VoiceSettings = {
   pushToTalk: false,
   pushToTalkKey: "",
   volumes: {},
+  streamQuality: "720p30",
 };
 
 function loadSettings(): VoiceSettings {
@@ -237,18 +245,23 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const toggleScreen = useCallback(async () => {
     if (!room) return;
     try {
-      // 720p at 30fps for everyone.
+      // Every quality, up to 1080p at 60fps, is free for everyone.
+      const preset = STREAM_PRESETS[settings.streamQuality] ?? STREAM_PRESETS["720p30"];
       await room.localParticipant.setScreenShareEnabled(!screen, {
         audio: true,
-        resolution: ScreenSharePresets.h720fps30.resolution,
-        contentHint: "detail",
+        resolution: preset.resolution,
+        contentHint: settings.streamQuality === "1080p60" ? "motion" : "detail",
+      }, {
+        // One full-quality layer, so viewers never get dropped to a blurry low layer.
+        simulcast: false,
+        videoEncoding: preset.encoding,
       });
       setScreen(!screen);
     } catch (e) {
       // Cancelling the browser's picker is not an error worth showing.
       if ((e as Error).name !== "NotAllowedError") setError(String((e as Error).message ?? e));
     }
-  }, [room, screen]);
+  }, [room, screen, settings.streamQuality]);
 
   const updateSettings = useCallback(
     (patch: Partial<VoiceSettings>) => {

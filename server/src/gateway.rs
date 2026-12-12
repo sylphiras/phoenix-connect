@@ -77,7 +77,12 @@ impl Gateway {
     }
 
     pub fn is_connected(&self, user_id: u64) -> bool {
-        self.presence.lock().unwrap().get(&user_id).map(|p| p.connections > 0).unwrap_or(false)
+        self.presence
+            .lock()
+            .unwrap()
+            .get(&user_id)
+            .map(|p| p.connections > 0)
+            .unwrap_or(false)
     }
 
     pub fn voice_state(&self, user_id: u64) -> Option<crate::voice::VoiceState> {
@@ -313,7 +318,13 @@ async fn run(socket: WebSocket, state: AppState) {
             let _ = crate::voice::update_state(
                 &state,
                 user.id,
-                crate::voice::VoiceStateUpdate { channel_id: None, self_mute: false, self_deaf: false, self_video: false, self_stream: false },
+                crate::voice::VoiceStateUpdate {
+                    channel_id: None,
+                    self_mute: false,
+                    self_deaf: false,
+                    self_video: false,
+                    self_stream: false,
+                },
             )
             .await;
         }
