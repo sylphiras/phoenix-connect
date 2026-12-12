@@ -456,15 +456,13 @@ max_connections = 20
 message_length = 2000
 max_servers_per_user = 100
 
-# [storage]  (uploads arrive later in phase 1)
-# kind = "$STORAGE"
-# path = "$PREFIX/data/uploads"
 EOF
       umask 022
     fi
     ok "Created $CONFIG with a random database password"
   fi
   if [ "$DRY_RUN" = 0 ]; then
+    upgrade_config
     cat > "$INSTALL_ENV" <<EOF
 # Written by install.sh; read by the phoenix command. Safe to edit.
 PREFIX="$PREFIX"
@@ -480,6 +478,28 @@ SERVICE_USER="$SERVICE_USER"
 EOF
     write_caddyfile
   fi
+}
+
+# Add sections that newer versions need to an existing config, without touching what's there.
+upgrade_config() {
+  [ -f "$CONFIG" ] || return 0
+  if ! grep -q '^\[storage\]' "$CONFIG"; then
+    printf '\n[storage]\nkind = "%s"\npath = "%s"\nmax_upload_mb = 25\n' "$STORAGE" "$PREFIX/data/uploads" >> "$CONFIG"
+    info "Added [storage] to $CONFIG"
+  fi
+  if ! grep -q '^\[safety\]' "$CONFIG"; then
+    printf '%s\n' '' '[safety]' \
+      '# Files of known child-abuse-material hashes (hex SHA-256 or MD5, one per line), such as the' \
+      '# lists NCMEC shares with service providers. Matching uploads are blocked and reported.' \
+      'hash_lists = []' >> "$CONFIG"
+  fi
+  if ! grep -q '^\[embeds\]' "$CONFIG"; then
+    printf '%s\n' '' '[embeds]' \
+      "# Link previews. Their images load through this server so other sites never see users' IPs." \
+      'enabled = true' 'proxy_images = true' >> "$CONFIG"
+  fi
+  mkdir -p "$PREFIX/data/uploads"
+  if id "$SERVICE_USER" >/dev/null 2>&1; then chown -R "$SERVICE_USER:$SERVICE_USER" "$PREFIX/data"; fi
 }
 
 write_caddyfile() {
@@ -649,6 +669,7 @@ main() {
     install_services
   else
     start_mariadb
+    [ "$DRY_RUN" = 0 ] && upgrade_config
   fi
   activate
   finish

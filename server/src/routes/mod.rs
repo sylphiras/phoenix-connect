@@ -1,3 +1,4 @@
+pub mod attachments;
 pub mod auth;
 pub mod channels;
 pub mod invites;
@@ -10,7 +11,7 @@ use crate::state::AppState;
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 
-pub fn api() -> Router<AppState> {
+pub fn api(upload_limit: usize) -> Router<AppState> {
     Router::new()
         // Instance and health
         .route("/health", get(misc::health))
@@ -99,6 +100,16 @@ pub fn api() -> Router<AppState> {
             "/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me",
             put(messages::react).delete(messages::unreact),
         )
+        // Files and link previews
+        .route(
+            "/channels/{channel_id}/attachments",
+            post(attachments::upload).layer(axum::extract::DefaultBodyLimit::max(upload_limit)),
+        )
+        .route(
+            "/attachments/{attachment_id}/{filename}",
+            get(attachments::serve),
+        )
+        .route("/media-proxy", get(crate::embeds::media_proxy))
         // Invites
         .route(
             "/invites/{code}",

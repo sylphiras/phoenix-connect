@@ -142,6 +142,43 @@ let blocked = false;
 try { await call("POST", `/channels/${dm.id}/messages`, a.token, { content: "hello?" }); } catch { blocked = true; }
 check(blocked, "blocked users can't DM");
 
+// File uploads
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEUlEQVR4nGP8z8DwnwEJMCEJAA5KAQXcEHCyAAAAAElFTkSuQmCC", "base64");
+async function upload(token, channelId, bytes, name, type) {
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type }), name);
+  form.append("description", "a tiny test image");
+  const res = await fetch(`${API}/channels/${channelId}/attachments`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`upload -> ${res.status} ${JSON.stringify(json)}`);
+  return json;
+}
+const att = await upload(a.token, general.id, png, "../../tiny.png", "image/png");
+check(att.filename === "tiny.png" && att.content_type === "image/png" && att.width === 2 && att.height === 3, "upload detects type and size, strips paths");
+const withFile = await call("POST", `/channels/${general.id}/messages`, a.token, { content: "", attachment_ids: [att.id] });
+const gotFile = await gb.next("MESSAGE_CREATE", (d) => d.id === withFile.id);
+check(gotFile.attachments?.[0]?.id === att.id, "message with only a file arrives in real time");
+const fileRes = await fetch(BASE + gotFile.attachments[0].url);
+check(fileRes.ok && fileRes.headers.get("content-type") === "image/png" && (await fileRes.arrayBuffer()).byteLength === png.length, "signed file URL serves the image");
+const forged = await fetch(BASE + gotFile.attachments[0].url.replace(/sig=[0-9a-f]+/, "sig=" + "0".repeat(32)));
+check(forged.status === 404, "forged file URL is refused");
+const html = await upload(a.token, general.id, Buffer.from("<html><script>alert(1)</script></html>"), "evil.html", "text/html");
+const htmlMsg = await call("POST", `/channels/${general.id}/messages`, a.token, { content: "file", attachment_ids: [html.id] });
+const htmlRes = await fetch(BASE + htmlMsg.attachments[0].url);
+check(htmlRes.headers.get("content-type") === "application/octet-stream" && htmlRes.headers.get("content-disposition").startsWith("attachment"), "HTML uploads are served as downloads, never as pages");
+const stolen = await upload(a.token, general.id, png, "x.png", "image/png");
+let reuse = false;
+try { await call("POST", `/channels/${general.id}/messages`, b.token, { content: "mine now", attachment_ids: [stolen.id] }); } catch { reuse = true; }
+check(reuse, "can't attach someone else's upload");
+await call("DELETE", `/channels/${general.id}/messages/${withFile.id}`, a.token);
+check((await fetch(BASE + gotFile.attachments[0].url)).status === 404, "deleting a message deletes its files");
+
+// Link previews never reach private addresses
+const internal = await call("POST", `/channels/${general.id}/messages`, a.token, { content: "http://127.0.0.1:8080/api/v1/health" });
+await new Promise((r) => setTimeout(r, 1500));
+const after = await call("GET", `/channels/${general.id}/messages/${internal.id}`, a.token);
+check(after.embeds.length === 0, "link previews skip private addresses");
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");

@@ -2,6 +2,7 @@
 
 use crate::error::ApiResult;
 use crate::ids::{as_string, opt_string};
+use crate::state::AppState;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, MySqlPool};
@@ -334,13 +335,72 @@ pub struct Message {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_id: Option<String>,
+    /// Link previews as stored (JSON); clients get `embeds`.
+    #[serde(skip)]
+    #[sqlx(rename = "embeds")]
+    pub embeds_json: Option<String>,
+    #[sqlx(skip)]
+    pub embeds: Vec<crate::embeds::Embed>,
+    #[sqlx(skip)]
+    pub attachments: Vec<Attachment>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, reply_to_id, edited_at, created_at";
+    "id, channel_id, author_id, content, reply_to_id, edited_at, created_at, embeds";
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Attachment {
+    #[serde(with = "as_string")]
+    pub id: u64,
+    pub filename: String,
+    pub content_type: String,
+    pub size: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub description: Option<String>,
+    #[sqlx(skip)]
+    pub url: String,
+}
+
+const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description";
+
+fn attachment_url(state: &AppState, a: &Attachment) -> String {
+    let sig = crate::sign::sign(&state.secret, &format!("att:{}", a.id));
+    let name: String = a
+        .filename
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    format!("/api/v1/attachments/{}/{name}?sig={sig}", a.id)
+}
+
+pub async fn load_attachments_by_ids(state: &AppState, ids: &[u64]) -> ApiResult<Vec<Attachment>> {
+    let mut out = Vec::new();
+    for id in ids {
+        let a: Option<Attachment> = sqlx::query_as(&format!(
+            "SELECT {ATTACHMENT_COLS} FROM attachments WHERE id = ?"
+        ))
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
+        if let Some(mut a) = a {
+            a.url = attachment_url(state, &a);
+            out.push(a);
+        }
+    }
+    Ok(out)
+}
 
 /// Fill in authors and reactions for a batch of messages.
-pub async fn hydrate_messages(db: &MySqlPool, msgs: &mut [Message], viewer: u64) -> ApiResult<()> {
+pub async fn hydrate_messages(
+    state: &AppState,
+    msgs: &mut [Message],
+    viewer: u64,
+) -> ApiResult<()> {
+    let db = &state.db;
     let mut cache: std::collections::HashMap<u64, Option<User>> = Default::default();
     for m in msgs.iter_mut() {
         if !cache.contains_key(&m.author_id) {
@@ -362,12 +422,23 @@ pub async fn hydrate_messages(db: &MySqlPool, msgs: &mut [Message], viewer: u64)
                 me: me > 0,
             })
             .collect();
+        let mut atts: Vec<Attachment> = sqlx::query_as(&format!(
+            "SELECT {ATTACHMENT_COLS} FROM attachments WHERE message_id = ? ORDER BY id"
+        ))
+        .bind(m.id)
+        .fetch_all(db)
+        .await?;
+        for a in atts.iter_mut() {
+            a.url = attachment_url(state, a);
+        }
+        m.attachments = atts;
+        m.embeds = crate::embeds::for_client(state, &m.embeds_json);
     }
     Ok(())
 }
 
 pub async fn load_message(
-    db: &MySqlPool,
+    state: &AppState,
     channel_id: u64,
     id: u64,
     viewer: u64,
@@ -377,11 +448,11 @@ pub async fn load_message(
     ))
     .bind(id)
     .bind(channel_id)
-    .fetch_optional(db)
+    .fetch_optional(&state.db)
     .await?;
     let Some(m) = m else { return Ok(None) };
     let mut v = [m];
-    hydrate_messages(db, &mut v, viewer).await?;
+    hydrate_messages(state, &mut v, viewer).await?;
     let [m] = v;
     Ok(Some(m))
 }

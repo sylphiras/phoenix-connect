@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { ChannelType, displayName, has, Perm, type Channel, type Message } from "@/lib/types";
+import { ChannelType, displayName, has, Perm, type Attachment, type Channel, type Message } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
+import { Attachments, Embeds, formatSize } from "./MessageExtras";
+import { ReportModal } from "./ReportModal";
 import { dmName } from "./Sidebar";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
@@ -54,9 +56,32 @@ export function ChatView({ channel }: { channel: Channel }) {
   };
 
   const typingNames = Object.values(state.typing[channel.id] ?? {}).map((x) => x.username);
+  const [dragging, setDragging] = useState(false);
+  const [dropped, setDropped] = useState<File[]>([]);
 
   return (
-    <section className="chat" aria-label={title}>
+    <section
+      className="chat"
+      aria-label={title}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDragging(false);
+        setDropped(Array.from(e.dataTransfer.files));
+      }}
+    >
+      {dragging && (
+        <div className="drop-overlay" aria-hidden="true">
+          {t("common.chat.drop_here", { channel: title })}
+        </div>
+      )}
       <header className="chat-header">
         <h1>
           {channel.server_id && <span aria-hidden="true" className="muted">#</span>}
@@ -105,7 +130,14 @@ export function ChatView({ channel }: { channel: Channel }) {
         ))}
       </ol>
       {error && <p className="error" role="alert">{error}</p>}
-      <Composer channel={channel} title={title} replyTo={replyTo} clearReply={() => setReplyTo(null)} />
+      <Composer
+        channel={channel}
+        title={title}
+        replyTo={replyTo}
+        clearReply={() => setReplyTo(null)}
+        dropped={dropped}
+        clearDropped={() => setDropped([])}
+      />
       <div className="typing" aria-live="polite">
         {typingNames.length > 0 && t("common.chat.typing", { count: typingNames.length, names: typingNames.slice(0, 3).join(", ") })}
       </div>
@@ -145,6 +177,7 @@ function MessageRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
   const [picker, setPicker] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const grouped = sameGroup(previous, m);
   const replied = m.reply_to_id ? all.find((x) => x.id === m.reply_to_id) : undefined;
 
@@ -202,11 +235,15 @@ function MessageRow({
             </div>
           </div>
         ) : (
-          <div className="message-content">
-            <Markdown text={m.content} />
-            {m.edited_at && <span className="muted edited"> {t("common.chat.edited")}</span>}
-          </div>
+          m.content && (
+            <div className="message-content">
+              <Markdown text={m.content} />
+              {m.edited_at && <span className="muted edited"> {t("common.chat.edited")}</span>}
+            </div>
+          )
         )}
+        <Attachments items={m.attachments ?? []} />
+        <Embeds items={m.embeds ?? []} />
         {m.reactions.length > 0 && (
           <div className="reactions">
             {m.reactions.map((r) => (
@@ -235,6 +272,11 @@ function MessageRow({
               ✎
             </button>
           )}
+          {!mine && (
+            <button onClick={() => setReporting(true)} aria-label={t("common.chat.report")} title={t("common.chat.report")}>
+              ⚑
+            </button>
+          )}
           {(mine || canManage) && (
             <button onClick={remove} className="danger" aria-label={t("common.chat.delete")} title={t("common.chat.delete")}>
               🗑
@@ -257,8 +299,32 @@ function MessageRow({
           )}
         </div>
       )}
+      {reporting && <ReportModal targetType="message" targetId={m.id} onClose={() => setReporting(false)} />}
     </li>
   );
+}
+
+let uploadLimit: Promise<number> | null = null;
+function maxUploadMb(): Promise<number> {
+  uploadLimit ??= api<{ limits: { max_upload_mb: number } }>("GET", "/instance")
+    .then((i) => i.limits.max_upload_mb)
+    .catch(() => 25);
+  return uploadLimit;
+}
+
+type Pending = { key: string; name: string; size: number; attachment?: Attachment; error?: string };
+
+async function uploadFile(channelId: string, file: File): Promise<Attachment> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await fetch(`/api/v1/channels/${channelId}/attachments`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${localStorage.getItem("phoenix_token")}` },
+    body: form,
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.message ?? `Upload failed (${res.status})`);
+  return json as Attachment;
 }
 
 function Composer({
@@ -266,11 +332,15 @@ function Composer({
   title,
   replyTo,
   clearReply,
+  dropped,
+  clearDropped,
 }: {
   channel: Channel;
   title: string;
   replyTo: Message | null;
   clearReply: () => void;
+  dropped: File[];
+  clearDropped: () => void;
 }) {
   const { state, dispatch } = useApp();
   const { t } = useT();
@@ -279,14 +349,47 @@ function Composer({
   const lastTyping = useRef(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const isVoice = channel.type === ChannelType.VOICE;
+  const [files, setFiles] = useState<Pending[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const addFiles = useCallback(
+    async (list: File[]) => {
+      const max = await maxUploadMb();
+      for (const f of list.slice(0, 10)) {
+        const key = `${Date.now()}-${Math.random()}`;
+        if (f.size > max * 1024 * 1024) {
+          setError(t("common.chat.too_big", { name: f.name, mb: max }));
+          continue;
+        }
+        setFiles((cur) => [...cur, { key, name: f.name, size: f.size }]);
+        uploadFile(channel.id, f)
+          .then((a) => setFiles((cur) => cur.map((p) => (p.key === key ? { ...p, attachment: a } : p))))
+          .catch((e) => setFiles((cur) => cur.map((p) => (p.key === key ? { ...p, error: String(e.message ?? e) } : p))));
+      }
+    },
+    [channel.id, t],
+  );
+
+  useEffect(() => {
+    if (dropped.length) {
+      addFiles(dropped);
+      clearDropped();
+    }
+  }, [dropped, addFiles, clearDropped]);
+
+  useEffect(() => setFiles([]), [channel.id]);
 
   useEffect(() => {
     if (replyTo) ref.current?.focus();
   }, [replyTo]);
 
+  const ready = files.filter((f) => f.attachment).map((f) => f.attachment!) as Attachment[];
+  const busy = files.some((f) => !f.attachment && !f.error);
+
   const send = useCallback(async () => {
     const content = text.trim();
-    if (!content || !state.me) return;
+    if ((!content && !ready.length) || !state.me || busy) return;
+    const attachments = ready;
     const nonce = `${Date.now()}${Math.random().toString().slice(2, 8)}`;
     dispatch({
       type: "optimistic",
@@ -300,20 +403,28 @@ function Composer({
         created_at: new Date().toISOString(),
         author: state.me,
         reactions: [],
+        attachments,
+        embeds: [],
         pending: true,
       },
     });
     setText("");
     setError("");
+    setFiles([]);
     clearReply();
     try {
-      await api("POST", `/channels/${channel.id}/messages`, { content, nonce, reply_to_id: replyTo?.id });
+      await api("POST", `/channels/${channel.id}/messages`, {
+        content,
+        nonce,
+        reply_to_id: replyTo?.id,
+        attachment_ids: attachments.map((a) => a.id),
+      });
     } catch (e) {
       dispatch({ type: "failed", channelId: channel.id, nonce });
       setText(content);
       setError(e instanceof ApiError ? e.message : String(e));
     }
-  }, [text, state.me, channel.id, replyTo, dispatch, clearReply]);
+  }, [text, ready, busy, state.me, channel.id, replyTo, dispatch, clearReply]);
 
   const onChange = (v: string) => {
     setText(v);
@@ -340,6 +451,44 @@ function Composer({
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {files.length > 0 && (
+        <ul className="pending-files">
+          {files.map((f) => (
+            <li key={f.key} className={f.error ? "error" : ""}>
+              <span className="truncate">
+                {f.error ? `${f.name}: ${f.error}` : f.attachment ? f.name : t("common.chat.uploading", { name: f.name })}
+              </span>
+              <span className="muted">{formatSize(f.size)}</span>
+              <button
+                className="icon-button"
+                onClick={() => setFiles((cur) => cur.filter((p) => p.key !== f.key))}
+                aria-label={t("common.chat.remove_file", { name: f.name })}
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="composer-row">
+      <button
+        className="attach-button"
+        onClick={() => fileInput.current?.click()}
+        aria-label={t("common.chat.attach")}
+        title={t("common.chat.attach")}
+      >
+        +
+      </button>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          addFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
       <textarea
         ref={ref}
         rows={1}
@@ -355,7 +504,15 @@ function Composer({
           }
           if (e.key === "Escape") clearReply();
         }}
+        onPaste={(e) => {
+          const pasted = Array.from(e.clipboardData.files);
+          if (pasted.length) {
+            e.preventDefault();
+            addFiles(pasted);
+          }
+        }}
       />
+      </div>
     </div>
   );
 }

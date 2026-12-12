@@ -10,6 +10,56 @@ pub struct Config {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub limits: LimitsConfig,
+    pub storage: StorageConfig,
+    pub safety: SafetyConfig,
+    pub embeds: EmbedsConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct StorageConfig {
+    /// "disk" for now; "s3" is planned.
+    pub kind: String,
+    /// Where uploaded files are kept.
+    pub path: String,
+    /// Upload size limit in megabytes.
+    pub max_upload_mb: u64,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            kind: "disk".into(),
+            path: "./data/uploads".into(),
+            max_upload_mb: 25,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct SafetyConfig {
+    /// Files of known abuse-material hashes, one hex SHA-256 or MD5 per line
+    /// (for example the lists NCMEC shares with providers). Matching uploads are blocked and reported.
+    pub hash_lists: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct EmbedsConfig {
+    /// Fetch link previews for URLs in messages.
+    pub enabled: bool,
+    /// Load preview images through this server so users' IP addresses aren't shown to other sites.
+    pub proxy_images: bool,
+}
+
+impl Default for EmbedsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            proxy_images: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -45,6 +95,9 @@ impl Default for Config {
             server: ServerConfig::default(),
             database: DatabaseConfig::default(),
             limits: LimitsConfig::default(),
+            storage: StorageConfig::default(),
+            safety: SafetyConfig::default(),
+            embeds: EmbedsConfig::default(),
         }
     }
 }
@@ -97,6 +150,9 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_BIND") {
             cfg.server.bind = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
+            cfg.storage.path = v;
         }
         if let Ok(v) = std::env::var("PHOENIX_PUBLIC_URL") {
             cfg.server.public_url = v;

@@ -4,6 +4,7 @@
 mod admin;
 mod auth;
 mod config;
+mod embeds;
 mod error;
 mod gateway;
 mod i18n;
@@ -11,6 +12,7 @@ mod ids;
 mod models;
 mod perms;
 mod routes;
+mod sign;
 mod state;
 
 use anyhow::Context;
@@ -179,14 +181,26 @@ async fn main() -> anyhow::Result<()> {
 async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> anyhow::Result<()> {
     MIGRATOR.run(&db).await.context("running migrations")?;
     let bind = cfg.server.bind.clone();
+    let secret = sign::load_secret(&db).await?;
+    let blocked = routes::attachments::load_hash_lists(&cfg.safety.hash_lists)?;
+    if !blocked.is_empty() {
+        tracing::info!(
+            "upload safety: {} known abuse-material hashes loaded",
+            blocked.len()
+        );
+    }
+    let upload_limit = (cfg.storage.max_upload_mb as usize) * 1024 * 1024 + 64 * 1024;
     let state = state::AppState {
         db,
         cfg: Arc::new(cfg),
         ids: Arc::new(ids),
         gateway: Arc::new(gateway::Gateway::new()),
+        secret: Arc::new(secret),
+        blocked_hashes: Arc::new(blocked),
     };
+    tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     let app = Router::new()
-        .nest("/api/v1", routes::api())
+        .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))
         .layer(TraceLayer::new_for_http())
         // The web app is served from the same origin behind Caddy; this only matters in development.
