@@ -49,12 +49,21 @@ else
   BOLD=""; DIM=""; RED=""; GREEN=""; YELLOW=""; ORANGE=""; RESET=""
 fi
 STEP=0
-step() { STEP=$((STEP + 1)); printf '\n%s[%d] %s%s\n' "$ORANGE$BOLD" "$STEP" "$*" "$RESET"; }
+CURRENT_STEP="Starting"
+step() { STEP=$((STEP + 1)); CURRENT_STEP="$*"; printf '\n%s[%d] %s%s\n' "$ORANGE$BOLD" "$STEP" "$*" "$RESET"; }
 info() { printf '    %s\n' "$*"; }
 ok()   { printf '    %s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
 warn() { printf '    %s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
 die()  { printf '\n%sError:%s %s\n' "$RED$BOLD" "$RESET" "$*" >&2; exit 1; }
-trap 'die "install failed on line $LINENO (exit $?). Nothing was switched over; fix the problem and run it again."' ERR
+# Say which step and which command failed, not just a line number.
+on_error() {
+  local code=$1 line=$2 cmd=$3 where=${4:-main}
+  # Inside $(...) just pass the failure up, so the message prints once.
+  if [ "$BASH_SUBSHELL" -gt 0 ]; then exit "$code"; fi
+  die "$(printf '%s failed.\n       Command: %s\n       Exit code: %s (install.sh line %s, in %s)\n       Nothing was switched over; fix the problem and run it again.' \
+    "$CURRENT_STEP" "$cmd" "$code" "$line" "$where")"
+}
+trap 'on_error $? $LINENO "$BASH_COMMAND" "${FUNCNAME[0]:-main}"' ERR
 
 # Run a command, or just print it with --dry-run.
 run() {
@@ -179,7 +188,10 @@ check_system() {
   [ "$ram_mb" -lt 3500 ] && warn "4 GB RAM is the minimum. With less, add swap or the Rust build may fail."
   [ "$disk_gb" -lt 10 ] && die "At least 10 GB of free disk is needed to build (40 GB recommended)."
   [ "$disk_gb" -lt 40 ] && warn "40 GB of disk is recommended for a real community."
-  BUILD_JOBS=$(( ram_mb / 1500 )); [ "$BUILD_JOBS" -lt 1 ] && BUILD_JOBS=1; [ "$BUILD_JOBS" -gt "$cpus" ] && BUILD_JOBS=$cpus
+  # About 1.5 GB of RAM per parallel Rust job, at least 1 and at most one per core.
+  BUILD_JOBS=$(( ram_mb / 1500 ))
+  if [ "$BUILD_JOBS" -lt 1 ]; then BUILD_JOBS=1; fi
+  if [ "$BUILD_JOBS" -gt "$cpus" ]; then BUILD_JOBS=$cpus; fi
 }
 
 # ---------------------------------------------------------------------------
