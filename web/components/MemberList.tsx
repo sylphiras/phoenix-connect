@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { displayName, type Member, type Server } from "@/lib/types";
+import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
+import { MemberModal } from "./Moderation";
 
 export function MemberList({ server }: { server: Server }) {
   const { state, dispatch } = useApp();
   const { t } = useT();
   const members = state.members[server.id];
+  const [open, setOpen] = useState<Member | null>(null);
 
   useEffect(() => {
     api<Member[]>("GET", `/servers/${server.id}/members?limit=1000`)
@@ -51,20 +53,28 @@ export function MemberList({ server }: { server: Server }) {
           <ul>
             {g.items.map((m) => (
               <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""}`}>
+                <button className="member-button" onClick={() => setOpen(m)}>
                 <Avatar user={m.user} size={32} status={g.status(m)} />
                 <span className="truncate" style={{ color: roleColor(m) }}>
                   {m.nickname || displayName(m.user)}
                 </span>
+                {timedOut(m) && (
+                  <span title={t("common.mod.timeout")} aria-label={t("common.mod.timeout")}>
+                    ⏳
+                  </span>
+                )}
                 {server.owner_id === m.user.id && (
                   <span title="Server owner" aria-label="Server owner">
                     👑
                   </span>
                 )}
+                </button>
               </li>
             ))}
           </ul>
         </section>
       ))}
+      {open && <MemberModal server={server} member={open} onClose={() => setOpen(null)} />}
     </aside>
   );
 }

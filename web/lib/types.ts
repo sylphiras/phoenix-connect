@@ -58,6 +58,7 @@ export interface Member {
   nickname: string | null;
   roles: Id[];
   joined_at: string;
+  communication_disabled_until?: string | null;
   status?: string;
 }
 
@@ -72,6 +73,11 @@ export interface Server {
   roles: Role[];
   member: Member | null;
   permissions: string;
+  verification_level?: number;
+  mfa_level?: number;
+  raid_protection?: boolean;
+  alert_channel_id?: Id | null;
+  joins_paused_until?: string | null;
 }
 
 export interface Reaction {
@@ -92,7 +98,7 @@ export interface Attachment {
 }
 
 export interface Embed {
-  type: "link" | "image";
+  type: "link" | "image" | "automod";
   url: string;
   title?: string;
   description?: string;
@@ -101,10 +107,13 @@ export interface Embed {
   image?: string;
 }
 
+export const MessageType = { DEFAULT: 0, AUTOMOD_ALERT: 24 } as const;
+
 export interface Message {
   id: Id;
   channel_id: Id;
   server_id?: Id;
+  type?: number;
   content: string;
   reply_to_id: Id | null;
   edited_at: string | null;
@@ -155,6 +164,9 @@ export const Perm = {
   MOVE_MEMBERS: 1n << 24n,
   CREATE_INVITE: 1n << 0n,
   KICK_MEMBERS: 1n << 1n,
+  BAN_MEMBERS: 1n << 2n,
+  VIEW_AUDIT_LOG: 1n << 7n,
+  MODERATE_MEMBERS: 1n << 40n,
   ADMINISTRATOR: 1n << 3n,
   MANAGE_CHANNELS: 1n << 4n,
   MANAGE_SERVER: 1n << 5n,
@@ -173,4 +185,43 @@ export function has(perms: string | undefined, bit: bigint): boolean {
 
 export function displayName(u: User | null | undefined): string {
   return u?.display_name || u?.username || "Unknown";
+}
+
+/** An audit log entry from GET /servers/{id}/audit-log. */
+export interface AuditEntry {
+  id: Id;
+  actor_id: Id | null;
+  action: string;
+  target_id: Id | null;
+  reason: string | null;
+  changes: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface AutoModRule {
+  id: Id;
+  server_id: Id;
+  name: string;
+  enabled: boolean;
+  kind: "keyword" | "regex" | "mention_spam" | "links" | "spam";
+  config: {
+    keywords?: string[];
+    allow?: string[];
+    patterns?: string[];
+    mention_limit?: number;
+    block_all_links?: boolean;
+    blocked_domains?: string[];
+    allowed_domains?: string[];
+    block_invites?: boolean;
+    max_duplicates?: number;
+    max_messages?: number;
+    window_seconds?: number;
+  };
+  actions: { block: boolean; alert: boolean; timeout_seconds: number; message?: string };
+  exempt_roles: Id[];
+  exempt_channels: Id[];
+}
+
+export function timedOut(m: Member | null | undefined): boolean {
+  return !!m?.communication_disabled_until && new Date(m.communication_disabled_until).getTime() > Date.now();
 }

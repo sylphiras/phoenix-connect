@@ -341,13 +341,7 @@ async fn set_can_publish(
     user_id: u64,
     can: bool,
 ) -> ApiResult<()> {
-    let v = &state.cfg.voice;
     let room = room_name(channel_id);
-    let now = chrono::Utc::now().timestamp();
-    let admin = sign_jwt(
-        &v.api_secret,
-        json!({ "iss": v.api_key, "nbf": now - 10, "exp": now + 60, "video": { "room": room, "roomAdmin": true } }),
-    );
     let body = json!({
         "room": room,
         "identity": user_id.to_string(),
@@ -358,8 +352,55 @@ async fn set_can_publish(
             "canPublishSources": ["MICROPHONE", "CAMERA", "SCREEN_SHARE", "SCREEN_SHARE_AUDIO"],
         },
     });
+    room_service(state, "UpdateParticipant", &room, body).await
+}
+
+/// Take someone out of their call (kicked, banned, or timed out). With `server`, only if the call
+/// is in that server.
+pub async fn disconnect(state: &AppState, user_id: u64, server: Option<u64>) {
+    let Some(vs) = state.gateway.voice_state(user_id) else {
+        return;
+    };
+    if server.is_some() && vs.server_id.as_deref() != server.map(|s| s.to_string()).as_deref() {
+        return;
+    }
+    if let Ok(cid) = vs.channel_id.parse::<u64>() {
+        let room = room_name(cid);
+        let _ = room_service(
+            state,
+            "RemoveParticipant",
+            &room,
+            json!({ "room": room, "identity": user_id.to_string() }),
+        )
+        .await;
+    }
+    let _ = update_state(
+        state,
+        user_id,
+        VoiceStateUpdate {
+            channel_id: None,
+            self_mute: false,
+            self_deaf: false,
+            self_video: false,
+            self_stream: false,
+        },
+    )
+    .await;
+}
+
+/// Call LiveKit's RoomService API with a short-lived admin token for one room.
+async fn room_service(state: &AppState, method: &str, room: &str, body: Value) -> ApiResult<()> {
+    let v = &state.cfg.voice;
+    if !v.enabled || v.api_key.is_empty() {
+        return Ok(());
+    }
+    let now = chrono::Utc::now().timestamp();
+    let admin = sign_jwt(
+        &v.api_secret,
+        json!({ "iss": v.api_key, "nbf": now - 10, "exp": now + 60, "video": { "room": room, "roomAdmin": true } }),
+    );
     let url = format!(
-        "{}/twirp/livekit.RoomService/UpdateParticipant",
+        "{}/twirp/livekit.RoomService/{method}",
         v.api_url.trim_end_matches('/')
     );
     let res = reqwest::Client::builder()
@@ -377,7 +418,7 @@ async fn set_can_publish(
     if !res.status().is_success() {
         let status = res.status();
         let text = res.text().await.unwrap_or_default();
-        tracing::warn!(%status, %text, "LiveKit UpdateParticipant failed");
+        tracing::warn!(%status, %text, method, "LiveKit RoomService call failed");
         return Err(ApiError::bad(
             "The voice server didn't accept that change. Try again in a moment.",
         ));

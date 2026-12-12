@@ -4,6 +4,7 @@ pub mod channels;
 pub mod invites;
 pub mod messages;
 pub mod misc;
+pub mod moderation;
 pub mod servers;
 pub mod users;
 
@@ -85,6 +86,41 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(channels::put_overwrite).delete(channels::delete_overwrite),
         )
         .route("/channels/{channel_id}/typing", post(channels::typing))
+        .route(
+            "/channels/{channel_id}/messages/bulk-delete",
+            post(moderation::bulk_delete),
+        )
+        // Moderation
+        .route("/servers/{server_id}/bans", get(moderation::bans))
+        .route(
+            "/servers/{server_id}/bans/{user_id}",
+            put(moderation::ban).delete(moderation::unban),
+        )
+        .route(
+            "/servers/{server_id}/members/{user_id}/timeout",
+            put(moderation::timeout),
+        )
+        .route(
+            "/servers/{server_id}/members/{user_id}/moderation",
+            get(moderation::history),
+        )
+        .route(
+            "/servers/{server_id}/members/{user_id}/notes",
+            post(moderation::add_note),
+        )
+        .route(
+            "/servers/{server_id}/members/{user_id}/notes/{note_id}",
+            delete(moderation::delete_note),
+        )
+        .route("/servers/{server_id}/audit-log", get(crate::audit::list))
+        .route(
+            "/servers/{server_id}/automod/rules",
+            get(crate::automod::list).post(crate::automod::create),
+        )
+        .route(
+            "/servers/{server_id}/automod/rules/{rule_id}",
+            patch(crate::automod::update).delete(crate::automod::remove),
+        )
         .route("/channels/{channel_id}/voice", post(crate::voice::join))
         .route(
             "/channels/{channel_id}/voice-states/{user_id}",

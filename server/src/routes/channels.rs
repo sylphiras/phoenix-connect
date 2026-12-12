@@ -128,6 +128,16 @@ pub async fn create(
         "CHANNEL_CREATE",
         &ch,
     );
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "channel_create",
+        Some(cid),
+        None,
+        json!({ "name": ch.name, "type": ch.kind }),
+    )
+    .await;
     Ok(Json(ch))
 }
 
@@ -244,6 +254,18 @@ pub async fn update(
         .ok_or(ApiError::NotFound("Channel"))?;
     let target = target_for(&state, &ch).await?;
     state.gateway.dispatch(target, "CHANNEL_UPDATE", &ch);
+    if let Some(sid) = ch.server_id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "channel_update",
+            Some(cid),
+            None,
+            json!({ "name": ch.name, "topic": ch.topic, "slowmode_seconds": ch.slowmode_seconds }),
+        )
+        .await;
+    }
     Ok(Json(ch))
 }
 
@@ -286,6 +308,18 @@ pub async fn remove(
                 .gateway
                 .dispatch(Target::Users(vec![user.id]), "CHANNEL_DELETE", &payload);
         }
+    }
+    if let Some(sid) = ch.server_id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "channel_delete",
+            Some(cid),
+            None,
+            json!({ "name": ch.name }),
+        )
+        .await;
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -351,6 +385,18 @@ pub async fn put_overwrite(
     state
         .gateway
         .dispatch(Target::Server(sid), "CHANNEL_UPDATE", &ch);
+    if let Some(sid) = ch.server_id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "channel_overwrite_update",
+            Some(cid),
+            None,
+            json!({ "channel": ch.name }),
+        )
+        .await;
+    }
     Ok(Json(ch))
 }
 
@@ -380,6 +426,18 @@ pub async fn delete_overwrite(
     state
         .gateway
         .dispatch(Target::Server(sid), "CHANNEL_UPDATE", &ch);
+    if let Some(sid) = ch.server_id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "channel_overwrite_delete",
+            Some(cid),
+            None,
+            json!({ "channel": ch.name }),
+        )
+        .await;
+    }
     Ok(Json(ch))
 }
 

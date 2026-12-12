@@ -214,6 +214,12 @@ function applyDispatch(state: State, t: string, d: any): State {
         messages: { ...state.messages, [m.channel_id]: list.map((x) => (x.id === m.id ? { ...x, ...m, reactions: x.reactions } : x)) },
       };
     }
+    case "MESSAGE_DELETE_BULK": {
+      const list = state.messages[d.channel_id];
+      if (!list) return state;
+      const gone = new Set<string>(d.ids);
+      return { ...state, messages: { ...state.messages, [d.channel_id]: list.filter((x) => !gone.has(x.id)) } };
+    }
     case "MESSAGE_DELETE": {
       const list = state.messages[d.channel_id];
       if (!list) return state;

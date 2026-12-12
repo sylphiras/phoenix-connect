@@ -11,6 +11,7 @@ pub const BAN_MEMBERS: u64 = 1 << 2;
 pub const ADMINISTRATOR: u64 = 1 << 3;
 pub const MANAGE_CHANNELS: u64 = 1 << 4;
 pub const MANAGE_SERVER: u64 = 1 << 5;
+pub const VIEW_AUDIT_LOG: u64 = 1 << 7;
 pub const ADD_REACTIONS: u64 = 1 << 6;
 pub const VIEW_CHANNEL: u64 = 1 << 10;
 pub const SEND_MESSAGES: u64 = 1 << 11;
@@ -27,8 +28,57 @@ pub const MOVE_MEMBERS: u64 = 1 << 24;
 pub const CHANGE_NICKNAME: u64 = 1 << 26;
 pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
+pub const MODERATE_MEMBERS: u64 = 1 << 40;
 
 pub const ALL: u64 = (1 << 41) - 1;
+
+/// Permissions that a server's "moderators need 2FA" rule takes away from people without 2FA.
+pub const ELEVATED: u64 = KICK_MEMBERS
+    | BAN_MEMBERS
+    | ADMINISTRATOR
+    | MANAGE_CHANNELS
+    | MANAGE_SERVER
+    | MANAGE_MESSAGES
+    | MANAGE_ROLES
+    | MODERATE_MEMBERS;
+
+/// What a timed-out member keeps: they can read, but not talk, react, or join calls.
+pub const TIMEOUT_ALLOWED: u64 = VIEW_CHANNEL | READ_MESSAGE_HISTORY;
+
+/// Apply a timeout and the 2FA rule on top of computed permissions. The owner is exempt from both,
+/// and administrators are exempt from timeouts.
+pub fn restrict(p: u64, is_owner: bool, timed_out: bool, missing_mfa: bool) -> u64 {
+    if is_owner {
+        return p;
+    }
+    let mut p = p;
+    if missing_mfa {
+        p &= !ELEVATED;
+    }
+    if timed_out && p & ADMINISTRATOR == 0 {
+        p &= TIMEOUT_ALLOWED;
+    }
+    p
+}
+
+/// (timed_out, missing_mfa) for a member of a server; None if they aren't a member.
+async fn member_flags(
+    db: &MySqlPool,
+    server_id: u64,
+    user_id: u64,
+) -> ApiResult<Option<(bool, bool)>> {
+    let row: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT CAST(COALESCE(m.communication_disabled_until > CURRENT_TIMESTAMP(3), 0) AS SIGNED), \
+                CAST(s.mfa_level > 0 AND NOT u.totp_enabled AS SIGNED) \
+         FROM members m JOIN servers s ON s.id = m.server_id JOIN users u ON u.id = m.user_id \
+         WHERE m.server_id = ? AND m.user_id = ?",
+    )
+    .bind(server_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(t, m)| (t != 0, m != 0)))
+}
 
 /// Stage moderators can bring people up to speak and move them back to the audience.
 pub fn is_stage_moderator(p: u64) -> bool {
@@ -118,15 +168,9 @@ pub async fn server_perms(db: &MySqlPool, server_id: u64, user_id: u64) -> ApiRe
     let Some((owner_id,)) = owner else {
         return Err(ApiError::NotFound("Server"));
     };
-    let is_member: Option<(u64,)> =
-        sqlx::query_as("SELECT user_id FROM members WHERE server_id = ? AND user_id = ?")
-            .bind(server_id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
-    if is_member.is_none() {
+    let Some((timed_out, missing_mfa)) = member_flags(db, server_id, user_id).await? else {
         return Ok(None);
-    }
+    };
     let (roles, mine) = load_roles(db, server_id, user_id).await?;
     let mut p = compute(server_id, owner_id, user_id, &roles, &mine, &[]);
     if p == 0 && user_id != owner_id {
@@ -136,7 +180,12 @@ pub async fn server_perms(db: &MySqlPool, server_id: u64, user_id: u64) -> ApiRe
             .filter(|(id, _)| *id == server_id || mine.contains(id))
             .fold(0, |a, r| a | r.1);
     }
-    Ok(Some(p))
+    Ok(Some(restrict(
+        p,
+        user_id == owner_id,
+        timed_out,
+        missing_mfa,
+    )))
 }
 
 async fn load_roles(
@@ -191,15 +240,9 @@ pub async fn channel_perms(db: &MySqlPool, channel_id: u64, user_id: u64) -> Api
         .bind(server_id)
         .fetch_one(db)
         .await?;
-    let is_member: Option<(u64,)> =
-        sqlx::query_as("SELECT user_id FROM members WHERE server_id = ? AND user_id = ?")
-            .bind(server_id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
-    if is_member.is_none() {
+    let Some((timed_out, missing_mfa)) = member_flags(db, server_id, user_id).await? else {
         return Ok(0);
-    }
+    };
     let (roles, mine) = load_roles(db, server_id, user_id).await?;
     // Overwrites set on the channel itself (category sync comes later).
     let rows: Vec<(u64, u8, u64, u64)> = sqlx::query_as(
@@ -217,14 +260,8 @@ pub async fn channel_perms(db: &MySqlPool, channel_id: u64, user_id: u64) -> Api
             deny,
         })
         .collect();
-    Ok(compute(
-        server_id,
-        owner.0,
-        user_id,
-        &roles,
-        &mine,
-        &overwrites,
-    ))
+    let p = compute(server_id, owner.0, user_id, &roles, &mine, &overwrites);
+    Ok(restrict(p, user_id == owner.0, timed_out, missing_mfa))
 }
 
 pub fn require(perms: u64, needed: u64, what: &str) -> ApiResult<()> {
@@ -283,6 +320,22 @@ mod tests {
         assert!(
             compute(SERVER, OWNER, USER, &roles, &[MOD_ROLE], &[hide, reveal]) & VIEW_CHANNEL != 0
         );
+    }
+
+    #[test]
+    fn timeouts_and_mfa() {
+        let roles = [(SERVER, DEFAULT_EVERYONE | KICK_MEMBERS)];
+        let p = compute(SERVER, OWNER, USER, &roles, &[], &[]);
+        assert_eq!(
+            restrict(p, false, true, false),
+            VIEW_CHANNEL | READ_MESSAGE_HISTORY
+        );
+        assert_eq!(restrict(p, false, false, true) & KICK_MEMBERS, 0);
+        assert!(restrict(p, false, false, true) & SEND_MESSAGES != 0);
+        assert_eq!(restrict(ALL, true, true, true), ALL);
+        // Admins aren't timed out, but do lose admin without 2FA.
+        assert_eq!(restrict(ALL, false, true, false), ALL);
+        assert_eq!(restrict(ALL, false, false, true) & ADMINISTRATOR, 0);
     }
 
     #[test]

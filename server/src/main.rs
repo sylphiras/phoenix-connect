@@ -2,7 +2,9 @@
 //! in one binary, plus the admin commands the `phoenix` CLI calls.
 
 mod admin;
+mod audit;
 mod auth;
+mod automod;
 mod config;
 mod embeds;
 mod error;

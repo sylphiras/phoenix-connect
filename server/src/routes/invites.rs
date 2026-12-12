@@ -119,6 +119,16 @@ pub async fn create(
     let r = load(&state, &code)
         .await?
         .ok_or(ApiError::NotFound("Invite"))?;
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "invite_create",
+        None,
+        None,
+        json!({ "code": r.0 }),
+    )
+    .await;
     Ok(Json(invite_json(&state, &r).await?))
 }
 
@@ -152,6 +162,7 @@ pub async fn accept(
             .bind(user.id)
             .fetch_one(&state.db)
             .await?;
+        check_join_rules(&state, sid, user.id).await?;
         if joined >= state.cfg.limits.max_servers_per_user {
             return Err(ApiError::forbidden(format!(
                 "You can be in up to {} servers.",
@@ -176,6 +187,7 @@ pub async fn accept(
         state
             .gateway
             .dispatch(Target::Server(sid), "MEMBER_ADD", &member);
+        detect_raid(&state, sid, user.id).await;
         let payload = server_payload(&state, sid, user.id)
             .await?
             .ok_or(ApiError::NotFound("Server"))?;
@@ -210,6 +222,16 @@ pub async fn revoke(
         .bind(&code)
         .execute(&state.db)
         .await?;
+    crate::audit::log(
+        &state,
+        r.1,
+        Some(user.id),
+        "invite_delete",
+        None,
+        None,
+        json!({ "code": code }),
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -235,4 +257,100 @@ pub async fn list_for_server(
         out.push(invite_json(&state, r).await?);
     }
     Ok(Json(out))
+}
+
+/// Raid protection: this many joins inside the window pauses joins for a while.
+const RAID_JOINS: i64 = 10;
+const RAID_WINDOW_SECS: i64 = 60;
+const RAID_PAUSE_MINUTES: i64 = 15;
+
+/// Bans, paused joins, and the server's verification level.
+async fn check_join_rules(state: &AppState, sid: u64, user_id: u64) -> ApiResult<()> {
+    if crate::routes::moderation::is_banned(state, sid, user_id).await? {
+        return Err(ApiError::forbidden("You're banned from this server."));
+    }
+    let server = models::load_server(&state.db, sid)
+        .await?
+        .ok_or(ApiError::NotFound("Server"))?;
+    if server.joins_paused_until.is_some() {
+        return Err(ApiError::forbidden(
+            "This server has paused new joins for now. Try again later.",
+        ));
+    }
+    if server.verification_level >= 1 {
+        let (age,): (i64,) = sqlx::query_as(
+            "SELECT TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP(3)) FROM users WHERE id = ?",
+        )
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+        if age < 5 * 60 {
+            return Err(ApiError::forbidden(
+                "This server only lets in accounts that are at least 5 minutes old. Try again in a few minutes.",
+            ));
+        }
+    }
+    if server.verification_level >= 3 {
+        let me = models::load_me(&state.db, user_id).await?;
+        if !me.mfa_enabled {
+            return Err(ApiError::forbidden(
+                "This server needs 2FA on your account. Turn it on in your settings first.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+async fn detect_raid(state: &AppState, sid: u64, user_id: u64) {
+    let Ok(Some(server)) = models::load_server(&state.db, sid).await else {
+        return;
+    };
+    if !server.raid_protection || server.joins_paused_until.is_some() {
+        return;
+    }
+    let recent: Result<(i64,), _> = sqlx::query_as(
+        "SELECT COUNT(*) FROM members WHERE server_id = ? AND joined_at > (CURRENT_TIMESTAMP(3) - INTERVAL ? SECOND)",
+    )
+    .bind(sid)
+    .bind(RAID_WINDOW_SECS)
+    .fetch_one(&state.db)
+    .await;
+    let Ok((n,)) = recent else { return };
+    if n < RAID_JOINS {
+        return;
+    }
+    let until = chrono::Utc::now() + Duration::minutes(RAID_PAUSE_MINUTES);
+    if sqlx::query("UPDATE servers SET joins_paused_until = ? WHERE id = ?")
+        .bind(until)
+        .bind(sid)
+        .execute(&state.db)
+        .await
+        .is_err()
+    {
+        return;
+    }
+    let details = json!({ "joins": n, "window_seconds": RAID_WINDOW_SECS, "paused_until": until, "rule_name": "Raid protection" });
+    crate::audit::log(
+        state,
+        sid,
+        None,
+        "raid_detected",
+        None,
+        Some("Raid protection"),
+        details.clone(),
+    )
+    .await;
+    crate::automod::alert(
+        state,
+        sid,
+        user_id,
+        &format!("Raid protection: {n} people joined in the last minute, so new joins are paused for {RAID_PAUSE_MINUTES} minutes. Moderators can resume joins in Server Settings."),
+        details,
+    )
+    .await;
+    if let Ok(Some(s)) = models::load_server(&state.db, sid).await {
+        state
+            .gateway
+            .dispatch(Target::Server(sid), "SERVER_UPDATE", &s);
+    }
 }
