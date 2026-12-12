@@ -9,6 +9,7 @@ Connect a WebSocket to `/gateway`. Every frame is JSON: `{ "op": string, "d": an
 | client → server | `heartbeat` | none; send every `heartbeat_interval` |
 | server → client | `heartbeat_ack` | none |
 | client → server | `presence_update` | `{ status: "online" \| "idle" \| "dnd" \| "invisible" }` |
+| client → server | `voice_state_update` | `{ channel_id, self_mute, self_deaf, self_video, self_stream }`; `channel_id: null` to leave. Join with `POST /channels/{id}/voice` first; it returns the LiveKit `url` and `token` |
 | server → client | `dispatch` | event name in `t`, sequence in `s`, data in `d` |
 
 A bad token closes the socket with code `4004`. Missing two heartbeats closes the connection.
@@ -17,7 +18,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 
 | Event | When |
 |---|---|
-| `READY` | After identify: `user`, `servers` (with visible channels, roles, your member and permissions), `dms`, `relationships`, `presences`, `instance` |
+| `READY` | After identify: `user`, `servers` (with visible channels, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance` |
 | `SERVER_CREATE` / `SERVER_UPDATE` / `SERVER_DELETE` | You created or joined a server, it changed, or you left / were removed / it was deleted |
 | `CHANNEL_CREATE` / `CHANNEL_UPDATE` / `CHANNEL_DELETE` | Server channels you can see, and your DMs |
 | `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_DELETE` | Roles in your servers |
@@ -26,6 +27,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `REACTION_ADD` / `REACTION_REMOVE` | Reactions on messages you can see |
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
 | `PRESENCE_UPDATE` | A friend or server-mate's status changed |
+| `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |
 | `USER_UPDATE` | A profile you can see changed |
 | `RELATIONSHIP_ADD` / `RELATIONSHIP_REMOVE` | Friend requests, friends, blocks |
 

@@ -14,6 +14,7 @@ mod perms;
 mod routes;
 mod sign;
 mod state;
+mod voice;
 
 use anyhow::Context;
 use axum::routing::get;

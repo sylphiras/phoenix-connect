@@ -7,12 +7,15 @@ import { ChannelType, displayName, has, Perm, type Channel, type Server } from "
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
+import { VoiceBar, VoiceChannelMembers } from "./Voice";
+import { useVoice } from "@/lib/voice";
 
 export function Sidebar() {
   const { view } = useApp();
   return (
     <aside className="sidebar">
       {view.kind === "home" ? <HomeSidebar /> : <ServerSidebar serverId={view.serverId} />}
+      <VoiceBar />
       <UserBar />
     </aside>
   );
@@ -74,6 +77,7 @@ function HomeSidebar() {
 function ServerSidebar({ serverId }: { serverId: string }) {
   const { state, view, setView } = useApp();
   const { t } = useT();
+  const voiceCtx = useVoice();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
   const [modal, setModal] = useState<"invite" | "channel" | null>(null);
@@ -143,15 +147,19 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                   <li key={c.id}>
                     <button
                       className={`channel ${active ? "active" : ""}`}
-                      onClick={() => setView({ kind: "server", serverId, channelId: c.id })}
+                      onClick={() => {
+                        setView({ kind: "server", serverId, channelId: c.id });
+                        if (voice && state.voiceEnabled && voiceCtx.channelId !== c.id) voiceCtx.join(c.id);
+                      }}
                       aria-current={active ? "page" : undefined}
-                      title={voice ? t("common.server.voice_soon") : c.topic ?? undefined}
+                      title={voice ? (state.voiceEnabled ? t("common.voice.join") : t("common.voice.disabled")) : c.topic ?? undefined}
                     >
                       <span className="channel-icon" aria-hidden="true">
                         {voice ? "🔊" : c.type === ChannelType.ANNOUNCEMENT ? "📣" : "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
                     </button>
+                    {voice && <VoiceChannelMembers channelId={c.id} />}
                   </li>
                 );
               })}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n";
+import { VoiceProvider } from "@/lib/voice";
 import { ChannelType } from "@/lib/types";
 import { AppProvider, useApp } from "./AppContext";
 import { ChatView } from "./ChatView";
@@ -8,11 +9,14 @@ import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
 import { ServerRail } from "./ServerRail";
 import { Sidebar } from "./Sidebar";
+import { VoiceView } from "./Voice";
 
 export function Shell() {
   return (
     <AppProvider>
-      <Layout />
+      <VoiceProvider>
+        <Layout />
+      </VoiceProvider>
     </AppProvider>
   );
 }
@@ -41,7 +45,20 @@ function Layout() {
       const channel =
         server.channels.find((c) => c.id === view.channelId) ??
         server.channels.find((c) => c.type === ChannelType.TEXT || c.type === ChannelType.ANNOUNCEMENT);
-      main = channel ? <ChatView channel={channel} /> : <section className="chat" />;
+      main = !channel ? (
+        <section className="chat" />
+      ) : channel.type === ChannelType.VOICE ? (
+        <section className="chat" aria-label={channel.name ?? ""}>
+          <header className="chat-header">
+            <h1>
+              <span aria-hidden="true" className="muted">🔊</span> {channel.name}
+            </h1>
+          </header>
+          <VoiceView channel={channel} title={channel.name ?? ""} />
+        </section>
+      ) : (
+        <ChatView channel={channel} />
+      );
       members = <MemberList server={server} />;
     }
   }

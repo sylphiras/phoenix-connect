@@ -10,6 +10,8 @@ import { Markdown } from "./Markdown";
 import { Attachments, Embeds, formatSize } from "./MessageExtras";
 import { ReportModal } from "./ReportModal";
 import { dmName } from "./Sidebar";
+import { VoiceView } from "./Voice";
+import { useVoice } from "@/lib/voice";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -25,6 +27,8 @@ export function ChatView({ channel }: { channel: Channel }) {
   const server = channel.server_id ? state.servers[channel.server_id] : null;
   const canManage = server ? has(server.permissions, Perm.MANAGE_MESSAGES) : false;
   const title = channel.server_id ? `#${channel.name}` : dmName(channel, state.me?.id);
+  const voice = useVoice();
+  const inCall = Object.values(state.voice).filter((v) => v.channel_id === channel.id);
 
   // Load history the first time a channel is opened.
   useEffect(() => {
@@ -88,7 +92,33 @@ export function ChatView({ channel }: { channel: Channel }) {
           {channel.server_id ? channel.name : title}
         </h1>
         {channel.topic && <p className="muted truncate">{channel.topic}</p>}
+        {!channel.server_id && state.voiceEnabled && voice.channelId !== channel.id && (
+          <button
+            className="icon-button call-button"
+            onClick={() => voice.join(channel.id)}
+            disabled={voice.connecting}
+            title={t("common.voice.call")}
+            aria-label={t("common.voice.call")}
+          >
+            📞
+          </button>
+        )}
       </header>
+      {!channel.server_id && voice.channelId === channel.id && (
+        <div className="call-stage">
+          <VoiceView channel={channel} title={title} />
+        </div>
+      )}
+      {!channel.server_id && voice.channelId !== channel.id && inCall.length > 0 && (
+        <div className="call-banner" role="status">
+          <span>{t("common.voice.call_active")}</span>
+          {state.voiceEnabled && (
+            <button className="primary" onClick={() => voice.join(channel.id)} disabled={voice.connecting}>
+              {t("common.voice.join_call")}
+            </button>
+          )}
+        </div>
+      )}
       <ol
         className="messages"
         ref={listRef}

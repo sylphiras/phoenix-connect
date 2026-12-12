@@ -63,7 +63,32 @@ registration = "open"
 
 [database]
 url = "mysql://phoenix:a-long-random-password@localhost:3306/phoenix"
+
+[voice]
+enabled = true
+url = "/livekit"            # where browsers reach LiveKit (proxied by Caddy below)
+api_key = "phx-some-key"
+api_secret = "a-long-random-secret"
 ```
+
+Voice and video use [LiveKit](https://github.com/livekit/livekit) (Apache 2.0). `install.sh` builds
+`livekit-server` from source with Go and writes `/etc/phoenix/livekit.yaml`:
+
+```yaml
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: true
+keys:
+  phx-some-key: a-long-random-secret   # must match [voice]
+room:
+  auto_create: true
+```
+
+Open **TCP 7881** and **UDP 7882** in your firewall (as well as 80 and 443). Media goes straight to those
+ports; only the signalling WebSocket goes through Caddy.
 
 `/etc/phoenix/install.env` tells the `phoenix` command where things are:
 
@@ -79,12 +104,13 @@ Then `PHOENIX_CONFIG=/etc/phoenix/phoenix.toml /opt/phoenix/current/bin/phoenix-
 
 ## 6. Services and HTTPS
 
-Three processes:
+Four processes:
 
 | Service | Command |
 |---|---|
 | API + gateway | `phoenix-server serve` (port 8080) |
 | Web app | `node /opt/phoenix/current/web/server.js` with `PORT=3000 HOSTNAME=127.0.0.1` |
+| Voice | `livekit-server --config /etc/phoenix/livekit.yaml` (port 7880, local only) |
 | Proxy | `caddy run --config /etc/phoenix/Caddyfile` |
 
 `/etc/phoenix/Caddyfile`:
@@ -92,13 +118,16 @@ Three processes:
 ```
 chat.example.com {
 	encode zstd gzip
+	handle_path /livekit/* {
+		reverse_proxy 127.0.0.1:7880
+	}
 	@api path /api/* /gateway
 	reverse_proxy @api 127.0.0.1:8080
 	reverse_proxy 127.0.0.1:3000
 }
 ```
 
-`install.sh` writes systemd units for these (`phoenix-api`, `phoenix-web`, `phoenix-proxy`). Look at the
+`install.sh` writes systemd units for these (`phoenix-api`, `phoenix-web`, `phoenix-voice`, `phoenix-proxy`). Look at the
 `install_services` function in it for the exact unit files.
 
 ## 7. First launch

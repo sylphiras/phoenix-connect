@@ -35,14 +35,16 @@ has_systemd() { [ -d /run/systemd/system ]; }
 
 # Service names people type -> internal service names.
 ALL_SERVICES=(api web proxy)
+LIVEKIT_BIN="$PREFIX/tools/livekit/livekit-server"
+if [ "${WITH_VOICE:-1}" = 1 ] && [ -x "$LIVEKIT_BIN" ]; then ALL_SERVICES=(voice api web proxy); fi
 canonical() {
   case "$1" in
     api|gateway) echo api ;;
     web) echo web ;;
     proxy|caddy|https) echo proxy ;;
     db|database|mariadb) echo db ;;
-    voice) die "Voice (LiveKit) arrives in phase 2; there is no voice service yet." ;;
-    *) die "Unknown service '$1'. Services: api (also gateway), web, proxy, db" ;;
+    voice|livekit) echo voice ;;
+    *) die "Unknown service '$1'. Services: api (also gateway), web, voice, proxy, db" ;;
   esac
 }
 
@@ -53,6 +55,7 @@ svc_cmd() {
   case "$1" in
     api) echo "$SERVER serve" ;;
     web) echo "env NODE_ENV=production PORT=$WEB_PORT HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 PHOENIX_API_ORIGIN=http://127.0.0.1:$API_PORT ${NODE_BIN:-node} $CURRENT/web/server.js" ;;
+    voice) echo "$LIVEKIT_BIN --config $CONFIG_DIR/livekit.yaml" ;;
     proxy) echo "env XDG_DATA_HOME=$PREFIX/data/caddy XDG_CONFIG_HOME=$PREFIX/data/caddy caddy run --config $CONFIG_DIR/Caddyfile --adapter caddyfile" ;;
   esac
 }
@@ -152,7 +155,8 @@ cmd_restart() {
 
 cmd_status() {
   printf '%sPhoenix Connect%s %s\n' "$BOLD" "$RESET" "$(cat "$CURRENT/VERSION" 2>/dev/null || echo '(not installed)')"
-  for s in db api web proxy; do
+  local list=(db "${ALL_SERVICES[@]}")
+  for s in "${list[@]}"; do
     if is_running "$s"; then printf '  %s●%s %-6s running\n' "$GREEN" "$RESET" "$s"; else printf '  %s●%s %-6s stopped\n' "$RED" "$RESET" "$s"; fi
   done
   local health
@@ -168,11 +172,11 @@ cmd_status() {
 cmd_logs() {
   local s=""; [ $# -gt 0 ] && s=$(canonical "$1")
   if has_systemd; then
-    if [ -z "$s" ]; then exec journalctl -f -n 100 -u phoenix-api -u phoenix-web -u phoenix-proxy
+    if [ -z "$s" ]; then exec journalctl -f -n 100 -u phoenix-api -u phoenix-web -u phoenix-proxy -u phoenix-voice
     elif [ "$s" = db ]; then exec journalctl -f -n 100 -u mariadb
     else exec journalctl -f -n 100 -u "phoenix-$s"; fi
   else
-    if [ -z "$s" ]; then exec tail -n 100 -F "$LOG_DIR"/api.log "$LOG_DIR"/web.log "$LOG_DIR"/proxy.log
+    if [ -z "$s" ]; then exec tail -n 100 -F "$LOG_DIR"/api.log "$LOG_DIR"/web.log "$LOG_DIR"/proxy.log "$LOG_DIR"/voice.log
     elif [ "$s" = db ]; then exec tail -n 100 -F /var/log/mysql/error.log
     else exec tail -n 100 -F "$LOG_DIR/$s.log"; fi
   fi
@@ -303,6 +307,10 @@ cmd_doctor() {
   check "Web app running" "is_running web" "see: phoenix logs web"
   check "Web app answering" "curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:$WEB_PORT/login" "nothing on port $WEB_PORT"
   check "HTTPS proxy running" "is_running proxy" "see: phoenix logs proxy"
+  if [[ " ${ALL_SERVICES[*]} " == *" voice "* ]]; then
+    check "Voice server running" "is_running voice" "see: phoenix logs voice"
+    check "Voice server answering" "curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:7880/" "LiveKit isn't answering on port 7880"
+  fi
   if command -v ss >/dev/null; then
     check "Port 80 is served by Caddy" "ss -ltnp 'sport = :80' | grep -q caddy" "another program has port 80, or the proxy is down"
     if [ -n "${DOMAIN:-}" ]; then
@@ -360,10 +368,10 @@ cmd_uninstall() {
     read -r -p "Remove Phoenix (your database, uploads, config and backups are kept)? [y/N] " a </dev/tty
     [[ "$a" =~ ^[Yy]$ ]] || die "Cancelled."
   fi
-  for s in proxy web api; do stop_one "$s" >/dev/null 2>&1 || true; done
+  for s in proxy web api voice; do stop_one "$s" >/dev/null 2>&1 || true; done
   if has_systemd; then
-    systemctl disable phoenix-api phoenix-web phoenix-proxy >/dev/null 2>&1 || true
-    rm -f /etc/systemd/system/phoenix-{api,web,proxy}.service
+    systemctl disable phoenix-api phoenix-web phoenix-proxy phoenix-voice >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/phoenix-{api,web,proxy,voice}.service
     systemctl daemon-reload
   fi
   rm -rf "$PREFIX/releases" "$PREFIX/current" "$PREFIX/previous" "$PREFIX/src" "$PREFIX/tools" "$PREFIX/run"
@@ -382,7 +390,7 @@ cmd_help() {
   case "${1:-}" in
     update) echo "phoenix update [version]   Download and build a version from source (latest release if none), after an automatic backup.
                            phoenix update v1.3.0 | phoenix update --ref main | phoenix update --ref <commit>" ;;
-    logs) echo "phoenix logs [service]     Follow logs for everything or one service: api (or gateway), web, proxy, db" ;;
+    logs) echo "phoenix logs [service]     Follow logs for everything or one service: api (or gateway), web, voice, proxy, db" ;;
     staff) echo "phoenix staff add <user> <rank>   Ranks: owner, admin, developer, moderator, support, community
 phoenix staff remove <user>
 phoenix staff list" ;;
@@ -393,9 +401,9 @@ phoenix badge remove <user> <badge>" ;;
 ${BOLD}phoenix${RESET}: run your Phoenix Connect server
 
   phoenix install [options]         Install and build Phoenix (same as install.sh)
-  phoenix start|stop|restart [svc]  Start, stop or restart everything, or one of: api, web, proxy, db
+  phoenix start|stop|restart [svc]  Start, stop or restart everything, or one of: api, web, voice, proxy, db
   phoenix status                    What's running, version and health
-  phoenix logs [service]            Follow logs (api, gateway, web, proxy, db)
+  phoenix logs [service]            Follow logs (api, gateway, web, voice, proxy, db)
   phoenix update [version]          Build a version from source, with a backup first
   phoenix rollback                  Go back to the previous build
   phoenix version                   Installed version and source commit

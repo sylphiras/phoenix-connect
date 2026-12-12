@@ -48,6 +48,10 @@ export class GatewayClient {
     };
   }
 
+  send(op: string, d: unknown) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ op, d }));
+  }
+
   setStatus(status: string) {
     this.ws?.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify({ op: "presence_update", d: { status } }));
   }

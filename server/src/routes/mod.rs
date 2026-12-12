@@ -85,6 +85,7 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(channels::put_overwrite).delete(channels::delete_overwrite),
         )
         .route("/channels/{channel_id}/typing", post(channels::typing))
+        .route("/channels/{channel_id}/voice", post(crate::voice::join))
         .route("/channels/{channel_id}/invites", post(invites::create))
         .route(
             "/channels/{channel_id}/messages",
