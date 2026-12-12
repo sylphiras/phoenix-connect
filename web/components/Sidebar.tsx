@@ -8,6 +8,7 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
+import { ServerSettings } from "./Moderation";
 import { useVoice } from "@/lib/voice";
 
 export function Sidebar() {
@@ -80,7 +81,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
   const voiceCtx = useVoice();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
-  const [modal, setModal] = useState<"invite" | "channel" | null>(null);
+  const [modal, setModal] = useState<"invite" | "channel" | "settings" | null>(null);
 
   const groups = useMemo(() => {
     if (!server) return [];
@@ -115,6 +116,13 @@ function ServerSidebar({ serverId }: { serverId: string }) {
               <li role="none">
                 <button role="menuitem" onClick={() => setModal("invite")}>
                   {t("common.server.invite_people")}
+                </button>
+              </li>
+            )}
+            {(has(perms, Perm.MANAGE_SERVER) || has(perms, Perm.VIEW_AUDIT_LOG) || has(perms, Perm.BAN_MEMBERS)) && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("settings")}>
+                  {t("common.settings.open")}
                 </button>
               </li>
             )}
@@ -169,6 +177,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       </nav>
       {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
+      {modal === "settings" && <ServerSettings server={server} onClose={() => setModal(null)} />}
     </>
   );
 }

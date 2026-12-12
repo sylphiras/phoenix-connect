@@ -99,9 +99,20 @@ pub struct Server {
     #[serde(with = "as_string")]
     pub owner_id: u64,
     pub created_at: DateTime<Utc>,
+    /// 0 none, 1 account older than 5 minutes, 2 also a member for 10 minutes before talking,
+    /// 3 also 2FA on their account.
+    pub verification_level: u8,
+    /// 1: moderator permissions only work for people with 2FA on.
+    pub mfa_level: u8,
+    pub raid_protection: bool,
+    #[serde(with = "opt_string")]
+    pub alert_channel_id: Option<u64>,
+    pub joins_paused_until: Option<DateTime<Utc>>,
 }
 
-pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, created_at";
+pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, created_at, \
+    verification_level, mfa_level, raid_protection, alert_channel_id, \
+    IF(joins_paused_until > CURRENT_TIMESTAMP(3), joins_paused_until, NULL) AS joins_paused_until";
 
 pub async fn load_server(db: &MySqlPool, id: u64) -> ApiResult<Option<Server>> {
     Ok(
@@ -274,6 +285,8 @@ pub struct Member {
     pub nickname: Option<String>,
     pub roles: Vec<String>,
     pub joined_at: DateTime<Utc>,
+    /// Set while the member is timed out.
+    pub communication_disabled_until: Option<DateTime<Utc>>,
 }
 
 pub async fn load_member(
@@ -281,14 +294,16 @@ pub async fn load_member(
     server_id: u64,
     user_id: u64,
 ) -> ApiResult<Option<Member>> {
-    let row: Option<(Option<String>, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT nickname, joined_at FROM members WHERE server_id = ? AND user_id = ?",
+    let row: Option<(Option<String>, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT nickname, joined_at, \
+         IF(communication_disabled_until > CURRENT_TIMESTAMP(3), communication_disabled_until, NULL) \
+         FROM members WHERE server_id = ? AND user_id = ?",
     )
     .bind(server_id)
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let Some((nickname, joined_at)) = row else {
+    let Some((nickname, joined_at, communication_disabled_until)) = row else {
         return Ok(None);
     };
     let Some(user) = load_user(db, user_id).await? else {
@@ -306,6 +321,7 @@ pub async fn load_member(
         nickname,
         roles: roles.into_iter().map(|r| r.0.to_string()).collect(),
         joined_at,
+        communication_disabled_until,
     }))
 }
 
@@ -325,6 +341,10 @@ pub struct Message {
     #[serde(skip)]
     pub author_id: u64,
     pub content: String,
+    /// 0 for normal messages, 24 for AutoMod and safety alerts.
+    #[sqlx(rename = "type")]
+    #[serde(rename = "type")]
+    pub kind: u8,
     #[serde(with = "opt_string")]
     pub reply_to_id: Option<u64>,
     pub edited_at: Option<DateTime<Utc>>,
@@ -347,7 +367,7 @@ pub struct Message {
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, reply_to_id, edited_at, created_at, embeds";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds";
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Attachment {

@@ -17,7 +17,7 @@ pub async fn member_perms(state: &AppState, server_id: u64, user_id: u64) -> Api
         .ok_or(ApiError::NotFound("Server"))
 }
 
-async fn owner_of(state: &AppState, server_id: u64) -> ApiResult<u64> {
+pub async fn owner_of(state: &AppState, server_id: u64) -> ApiResult<u64> {
     let s = models::load_server(&state.db, server_id)
         .await?
         .ok_or(ApiError::NotFound("Server"))?;
@@ -25,7 +25,7 @@ async fn owner_of(state: &AppState, server_id: u64) -> ApiResult<u64> {
 }
 
 /// Highest role position a member holds (the owner outranks everything).
-async fn top_position(state: &AppState, server_id: u64, user_id: u64) -> ApiResult<i32> {
+pub async fn top_position(state: &AppState, server_id: u64, user_id: u64) -> ApiResult<i32> {
     if owner_of(state, server_id).await? == user_id {
         return Ok(i32::MAX);
     }
@@ -148,6 +148,14 @@ pub struct UpdateServer {
     icon_url: Option<String>,
     /// Transfer ownership (owner only).
     owner_id: Option<String>,
+    verification_level: Option<u8>,
+    /// 1 = moderators need 2FA (owner only, and the owner needs 2FA on to turn it on).
+    mfa_level: Option<u8>,
+    raid_protection: Option<bool>,
+    /// A text channel id, or "" for none.
+    alert_channel_id: Option<String>,
+    /// Pause joins through invites for this many minutes (0 resumes).
+    pause_joins_minutes: Option<u32>,
 }
 
 pub async fn update(
@@ -188,6 +196,78 @@ pub async fn update(
             .execute(&state.db)
             .await?;
     }
+    let mut changes = serde_json::Map::new();
+    if let Some(v) = body.verification_level {
+        if v > 3 {
+            return Err(ApiError::bad("Verification level goes from 0 to 3."));
+        }
+        sqlx::query("UPDATE servers SET verification_level = ? WHERE id = ?")
+            .bind(v)
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+        changes.insert("verification_level".into(), json!(v));
+    }
+    if let Some(v) = body.mfa_level {
+        if owner_of(&state, sid).await? != user.id {
+            return Err(ApiError::forbidden(
+                "Only the owner can change the 2FA requirement.",
+            ));
+        }
+        let me = models::load_me(&state.db, user.id).await?;
+        if v > 0 && !me.mfa_enabled {
+            return Err(ApiError::bad("Turn on 2FA for your own account first."));
+        }
+        sqlx::query("UPDATE servers SET mfa_level = ? WHERE id = ?")
+            .bind(v.min(1))
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+        changes.insert("mfa_level".into(), json!(v.min(1)));
+        // Moderators without 2FA just gained or lost permissions.
+        let ids: Vec<(u64,)> = sqlx::query_as("SELECT user_id FROM members WHERE server_id = ?")
+            .bind(sid)
+            .fetch_all(&state.db)
+            .await?;
+        for (uid,) in ids {
+            crate::routes::moderation::resync(&state, sid, uid).await;
+        }
+    }
+    if let Some(v) = body.raid_protection {
+        sqlx::query("UPDATE servers SET raid_protection = ? WHERE id = ?")
+            .bind(v)
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+        changes.insert("raid_protection".into(), json!(v));
+    }
+    if let Some(c) = body.alert_channel_id {
+        let cid = if c.is_empty() { None } else { Some(id(&c)?) };
+        if let Some(cid) = cid {
+            let ch = models::load_channel(&state.db, cid).await?;
+            if !ch.is_some_and(|ch| ch.server_id == Some(sid) && ch.kind == channel_type::TEXT) {
+                return Err(ApiError::bad(
+                    "Pick a text channel in this server for alerts.",
+                ));
+            }
+        }
+        sqlx::query("UPDATE servers SET alert_channel_id = ? WHERE id = ?")
+            .bind(cid)
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+        changes.insert("alert_channel_id".into(), json!(cid.map(|c| c.to_string())));
+    }
+    if let Some(m) = body.pause_joins_minutes {
+        let until = (m > 0)
+            .then(|| chrono::Utc::now() + chrono::Duration::minutes(m.min(7 * 24 * 60) as i64));
+        sqlx::query("UPDATE servers SET joins_paused_until = ? WHERE id = ?")
+            .bind(until)
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+        changes.insert("joins_paused_until".into(), json!(until));
+    }
     if let Some(new_owner) = body.owner_id {
         let new_owner = id(&new_owner)?;
         if owner_of(&state, sid).await? != user.id {
@@ -213,6 +293,17 @@ pub async fn update(
     state
         .gateway
         .dispatch(Target::Server(sid), "SERVER_UPDATE", &s);
+    changes.insert("name".into(), json!(s.name));
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "server_update",
+        None,
+        None,
+        Value::Object(changes),
+    )
+    .await;
     Ok(Json(s))
 }
 
@@ -277,6 +368,7 @@ pub async fn members(
 pub async fn kick(
     State(state): State<AppState>,
     user: AuthUser,
+    crate::audit::Reason(reason): crate::audit::Reason,
     Path((server_id, target)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
     let sid = id(&server_id)?;
@@ -303,24 +395,22 @@ pub async fn kick(
             ));
         }
     }
-    let m = models::load_member(&state.db, sid, target)
+    models::load_member(&state.db, sid, target)
         .await?
         .ok_or(ApiError::NotFound("Member"))?;
-    state.gateway.dispatch(
-        Target::Server(sid),
-        "MEMBER_REMOVE",
-        json!({ "server_id": sid.to_string(), "user": m.user }),
-    );
-    state.gateway.dispatch(
-        Target::Users(vec![target]),
-        "SERVER_DELETE",
-        json!({ "id": sid.to_string() }),
-    );
-    sqlx::query("DELETE FROM members WHERE server_id = ? AND user_id = ?")
-        .bind(sid)
-        .bind(target)
-        .execute(&state.db)
-        .await?;
+    crate::routes::moderation::remove_member(&state, sid, target).await?;
+    if target != user.id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "member_kick",
+            Some(target),
+            reason.as_deref(),
+            Value::Null,
+        )
+        .await;
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -366,6 +456,18 @@ pub async fn update_member(
     state
         .gateway
         .dispatch(Target::Server(sid), "MEMBER_UPDATE", &m);
+    if target != user.id {
+        crate::audit::log(
+            &state,
+            sid,
+            Some(user.id),
+            "member_update",
+            Some(target),
+            None,
+            json!({ "nickname": m.nickname }),
+        )
+        .await;
+    }
     Ok(Json(m))
 }
 
@@ -454,6 +556,16 @@ pub async fn create_role(
     state
         .gateway
         .dispatch(Target::Server(sid), "ROLE_CREATE", &role);
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "role_create",
+        Some(role.id),
+        None,
+        json!({ "name": role.name }),
+    )
+    .await;
     Ok(Json(role))
 }
 
@@ -533,6 +645,16 @@ pub async fn update_role(
     state
         .gateway
         .dispatch(Target::Server(sid), "ROLE_UPDATE", &role);
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "role_update",
+        Some(role.id),
+        None,
+        json!({ "name": role.name, "permissions": role.permissions.to_string() }),
+    )
+    .await;
     Ok(Json(role))
 }
 
@@ -556,6 +678,16 @@ pub async fn delete_role(
         "ROLE_DELETE",
         json!({ "server_id": sid.to_string(), "role_id": rid.to_string() }),
     );
+    crate::audit::log(
+        &state,
+        sid,
+        Some(user.id),
+        "role_delete",
+        Some(rid),
+        None,
+        json!({ "name": role.name }),
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -592,6 +724,21 @@ async fn member_role_change(
     state
         .gateway
         .dispatch(Target::Server(sid), "MEMBER_UPDATE", &m);
+    crate::audit::log(
+        state,
+        sid,
+        Some(user.id),
+        if add {
+            "member_role_add"
+        } else {
+            "member_role_remove"
+        },
+        Some(target),
+        None,
+        json!({ "role_id": rid.to_string(), "role_name": role.name }),
+    )
+    .await;
+    crate::routes::moderation::resync(state, sid, target).await;
     Ok(Json(m))
 }
 

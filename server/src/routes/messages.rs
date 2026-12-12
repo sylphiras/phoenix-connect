@@ -164,6 +164,10 @@ pub async fn create(
             )));
         }
     }
+    if let Some(sid) = ch.server_id {
+        crate::routes::moderation::check_can_talk(&state, sid, user.id).await?;
+    }
+    crate::automod::check(&state, &ch, user.id, &content).await?;
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
     if let Some(r) = reply_to {
         if models::load_message(&state, cid, r, user.id)
@@ -222,13 +226,14 @@ pub async fn edit(
     Json(body): Json<EditMessage>,
 ) -> ApiResult<Json<models::Message>> {
     let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
-    let (ch, _) = visible_channel(&state, cid, user.id).await?;
+    let (ch, p) = visible_channel(&state, cid, user.id).await?;
     let msg = models::load_message(&state, cid, mid, user.id)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     if msg.author_id != user.id {
         return Err(ApiError::forbidden("You can only edit your own messages."));
     }
+    perms::require(p, perms::SEND_MESSAGES, "edit messages here")?;
     let content = body.content.trim_end().to_owned();
     if content.trim().is_empty() && msg.attachments.is_empty() {
         return Err(ApiError::bad(
@@ -241,6 +246,7 @@ pub async fn edit(
             state.cfg.limits.message_length
         )));
     }
+    crate::automod::check(&state, &ch, user.id, &content).await?;
     sqlx::query("UPDATE messages SET content = ?, embeds = NULL, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
         .bind(&content)
         .bind(mid)
@@ -282,6 +288,20 @@ pub async fn remove(
         "MESSAGE_DELETE",
         json!({ "id": mid.to_string(), "channel_id": cid.to_string(), "server_id": ch.server_id.map(|s| s.to_string()) }),
     );
+    if msg.author_id != user.id {
+        if let Some(sid) = ch.server_id {
+            crate::audit::log(
+                &state,
+                sid,
+                Some(user.id),
+                "message_delete",
+                Some(msg.author_id),
+                None,
+                json!({ "channel_id": cid.to_string() }),
+            )
+            .await;
+        }
+    }
     Ok(Json(json!({ "ok": true })))
 }
 

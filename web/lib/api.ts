@@ -17,7 +17,12 @@ export function setToken(token: string | null) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
@@ -26,6 +31,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
       headers: {
         ...(body !== undefined ? { "content-type": "application/json" } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...extraHeaders,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -44,4 +50,10 @@ export function gatewayUrl(): string {
   if (configured) return configured;
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${location.host}/gateway`;
+}
+
+/** Header for the reason shown in a server's audit log. */
+export function reasonHeader(reason: string): Record<string, string> {
+  const r = reason.trim();
+  return r ? { "x-audit-log-reason": encodeURIComponent(r.slice(0, 512)) } : {};
 }

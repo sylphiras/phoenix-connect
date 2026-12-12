@@ -188,6 +188,25 @@ pub fn find_urls(content: &str) -> Vec<Url> {
     out
 }
 
+/// Every link in a message, including <wrapped> ones and bare `www.` links. Used by AutoMod.
+pub fn find_all_urls(content: &str) -> Vec<Url> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r#"(?i)\b(?:https?://|www\.)[^\s<>"'`|]+[^\s<>"'`|.,:;!?)\]]"#).unwrap()
+    });
+    re.find_iter(content)
+        .take(50)
+        .filter_map(|m| {
+            let s = m.as_str();
+            if s.to_ascii_lowercase().starts_with("www.") {
+                Url::parse(&format!("http://{s}")).ok()
+            } else {
+                Url::parse(s).ok()
+            }
+        })
+        .collect()
+}
+
 fn decode_entities(s: &str) -> String {
     s.replace("&amp;", "&")
         .replace("&lt;", "<")

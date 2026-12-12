@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { ChannelType, displayName, has, Perm, type Attachment, type Channel, type Message } from "@/lib/types";
+import { ChannelType, displayName, has, MessageType, Perm, timedOut, type Attachment, type Channel, type Message } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Attachments, Embeds, formatSize } from "./MessageExtras";
+import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
@@ -24,6 +25,25 @@ export function ChatView({ channel }: { channel: Channel }) {
   const stickToBottom = useRef(true);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [error, setError] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelected = (id: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const bulkDelete = async () => {
+    if (!selected.size || !confirm(t("common.mod.delete_selected") + "?")) return;
+    try {
+      await api("POST", `/channels/${channel.id}/messages/bulk-delete`, { messages: Array.from(selected) });
+      setSelected(new Set());
+      setSelecting(false);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
   const server = channel.server_id ? state.servers[channel.server_id] : null;
   const canManage = server ? has(server.permissions, Perm.MANAGE_MESSAGES) : false;
   const title = channel.server_id ? `#${channel.name}` : dmName(channel, state.me?.id);
@@ -42,6 +62,8 @@ export function ChatView({ channel }: { channel: Channel }) {
   useEffect(() => {
     setReplyTo(null);
     setError("");
+    setSelecting(false);
+    setSelected(new Set());
     stickToBottom.current = true;
   }, [channel.id]);
 
@@ -92,6 +114,11 @@ export function ChatView({ channel }: { channel: Channel }) {
           {channel.server_id ? channel.name : title}
         </h1>
         {channel.topic && <p className="muted truncate">{channel.topic}</p>}
+        {channel.server_id && canManage && (
+          <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>
+            ☑️
+          </button>
+        )}
         {!channel.server_id && state.voiceEnabled && voice.channelId !== channel.id && (
           <button
             className="icon-button call-button"
@@ -156,10 +183,22 @@ export function ChatView({ channel }: { channel: Channel }) {
             mine={m.author?.id === state.me?.id}
             canManage={canManage}
             onReply={() => setReplyTo(m)}
+            selecting={selecting}
+            selected={selected.has(m.id)}
+            onToggleSelect={() => toggleSelected(m.id)}
           />
         ))}
       </ol>
       {error && <p className="error" role="alert">{error}</p>}
+      {selecting && (
+        <div className="select-bar" role="toolbar">
+          <span>{t("common.mod.selected", { count: selected.size })}</span>
+          <button className="danger-bg" disabled={!selected.size} onClick={bulkDelete}>
+            {t("common.mod.delete_selected")}
+          </button>
+          <button onClick={() => { setSelecting(false); setSelected(new Set()); }}>{t("common.mod.done_selecting")}</button>
+        </div>
+      )}
       <Composer
         channel={channel}
         title={title}
@@ -195,6 +234,9 @@ function MessageRow({
   mine,
   canManage,
   onReply,
+  selecting = false,
+  selected = false,
+  onToggleSelect,
 }: {
   message: Message;
   previous?: Message;
@@ -202,6 +244,9 @@ function MessageRow({
   mine: boolean;
   canManage: boolean;
   onReply: () => void;
+  selecting?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
 }) {
   const { t } = useT();
   const [editing, setEditing] = useState(false);
@@ -225,8 +270,20 @@ function MessageRow({
     if (confirm(t("common.chat.delete") + "?")) api("DELETE", `/channels/${m.channel_id}/messages/${m.id}`).catch(() => {});
   };
 
+  if (m.type === MessageType.AUTOMOD_ALERT) {
+    return (
+      <li className="message system">
+        {selecting && <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />}
+        <AutoModAlert message={m} />
+      </li>
+    );
+  }
+
   return (
-    <li className={`message ${grouped ? "grouped" : ""} ${m.pending ? "pending" : ""}`} aria-label={`${displayName(m.author)}: ${m.content}`}>
+    <li className={`message ${grouped && !selecting ? "grouped" : ""} ${m.pending ? "pending" : ""} ${selected ? "selected" : ""}`} aria-label={`${displayName(m.author)}: ${m.content}`}>
+      {selecting && !m.pending && (
+        <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />
+      )}
       {m.reply_to_id && (
         <div className="reply-ref muted truncate">
           ↳ {replied ? <><strong>{displayName(replied.author)}</strong> {replied.content.slice(0, 100)}</> : "…"}
@@ -468,6 +525,14 @@ function Composer({
 
   if (isVoice) {
     return <p className="composer muted">{t("common.server.voice_soon")}</p>;
+  }
+  const myMember = channel.server_id ? state.servers[channel.server_id]?.member : null;
+  if (timedOut(myMember)) {
+    return (
+      <p className="composer muted timeout-notice" role="status">
+        ⏳ {t("common.mod.timed_out_composer", { date: new Date(myMember!.communication_disabled_until!).toLocaleString() })}
+      </p>
+    );
   }
 
   return (

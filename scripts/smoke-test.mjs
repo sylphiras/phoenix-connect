@@ -179,6 +179,61 @@ await new Promise((r) => setTimeout(r, 1500));
 const after = await call("GET", `/channels/${general.id}/messages/${internal.id}`, a.token);
 check(after.embeds.length === 0, "link previews skip private addresses");
 
+// Moderation: timeouts, AutoMod, audit log, bans
+async function expectFail(p) { try { await p; return false; } catch { return true; } }
+await call("PUT", `/servers/${server.id}/members/${b.user.id}/timeout`, a.token, { seconds: 60 });
+const timedOut = await gb.next("MEMBER_UPDATE", (d) => d.user.id === b.user.id && d.communication_disabled_until);
+check(!!timedOut, "timeouts reach members in real time");
+check(await expectFail(call("POST", `/channels/${general.id}/messages`, b.token, { content: "let me talk" })), "timed-out members can't send messages");
+check((await call("GET", `/channels/${general.id}/messages?limit=1`, b.token)).length === 1, "timed-out members can still read");
+check(await expectFail(call("PUT", `/servers/${server.id}/members/${a.user.id}/timeout`, b.token, { seconds: 60 })), "members can't time out the owner");
+await call("PUT", `/servers/${server.id}/members/${b.user.id}/timeout`, a.token, { seconds: 0 });
+await call("POST", `/channels/${general.id}/messages`, b.token, { content: "back again" });
+check(true, "removing a timeout lets them talk again");
+const rule = await call("POST", `/servers/${server.id}/automod/rules`, a.token, {
+  name: "No bad words", kind: "keyword", config: { keywords: ["frobnicate"] }, actions: { block: true, alert: true },
+});
+check(rule.kind === "keyword", "AutoMod rule created");
+await call("PATCH", `/servers/${server.id}`, a.token, { alert_channel_id: general.id });
+let blockedMsg = "";
+try { await call("POST", `/channels/${general.id}/messages`, b.token, { content: "please FROBNICATE this" }); } catch (e) { blockedMsg = e.message; }
+check(blockedMsg.includes("AutoMod"), "AutoMod blocks a matching message");
+const alertMsg = await gb.next("MESSAGE_CREATE", (d) => d.type === 24);
+check(alertMsg.content.includes("FROBNICATE"), "AutoMod posts an alert for moderators");
+await call("POST", `/channels/${general.id}/messages`, a.token, { content: "owners can frobnicate" });
+check(true, "people with Manage Server skip AutoMod");
+const bulk = [];
+for (let i = 0; i < 3; i++) bulk.push((await call("POST", `/channels/${general.id}/messages`, b.token, { content: `spam ${i}` })).id);
+const del = await call("POST", `/channels/${general.id}/messages/bulk-delete`, a.token, { messages: bulk });
+check(del.deleted === 3, "bulk delete removes messages");
+const bulkEv = await gb.next("MESSAGE_DELETE_BULK", (d) => d.ids.length === 3);
+check(!!bulkEv, "bulk delete reaches clients");
+const log = await call("GET", `/servers/${server.id}/audit-log`, a.token);
+const actions = log.entries.map((e) => e.action);
+check(["member_timeout", "member_timeout_remove", "automod_rule_create", "automod_block", "message_bulk_delete"].every((x) => actions.includes(x)), "audit log records moderation actions");
+check(await expectFail(call("GET", `/servers/${server.id}/audit-log`, b.token)), "members can't read the audit log");
+const c = await call("POST", "/auth/register", null, { username: `carol_${tag}`, email: `carol_${tag}@example.com`, password: "correct horse battery" });
+await call("POST", `/invites/${invite.code}`, c.token);
+await call("POST", `/channels/${general.id}/messages`, c.token, { content: "hi from carol" });
+const res = await fetch(`${API}/servers/${server.id}/bans/${c.user.id}`, { method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${a.token}`, "x-audit-log-reason": "spam%20bot" }, body: JSON.stringify({ delete_message_seconds: 3600 }) });
+const banRes = await res.json();
+check(res.ok && banRes.messages_deleted === 1, "ban removes the member and their recent messages");
+check(await expectFail(call("POST", `/invites/${invite.code}`, c.token)), "banned users can't rejoin");
+const bans = await call("GET", `/servers/${server.id}/bans`, a.token);
+check(bans.some((x) => x.user_id === c.user.id && x.reason === "spam bot"), "ban list shows the reason");
+await call("DELETE", `/servers/${server.id}/bans/${c.user.id}`, a.token);
+await call("POST", `/invites/${invite.code}`, c.token);
+check(true, "unbanned users can rejoin");
+const hist = await call("GET", `/servers/${server.id}/members/${c.user.id}/moderation`, a.token);
+check(hist.history.some((e) => e.action === "member_ban_add" && e.reason === "spam bot"), "a member's moderation history shows the ban");
+
+await call("PATCH", `/servers/${server.id}`, a.token, { verification_level: 1 });
+const fresh = await call("POST", "/auth/register", null, { username: `dave_${tag}`, email: `dave_${tag}@example.com`, password: "correct horse battery" });
+check(await expectFail(call("POST", `/invites/${invite.code}`, fresh.token)), "verification level 1 keeps brand-new accounts out");
+await call("PATCH", `/servers/${server.id}`, a.token, { verification_level: 0, pause_joins_minutes: 5 });
+check(await expectFail(call("POST", `/invites/${invite.code}`, fresh.token)), "paused joins stop new members");
+await call("PATCH", `/servers/${server.id}`, a.token, { pause_joins_minutes: 0 });
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");
