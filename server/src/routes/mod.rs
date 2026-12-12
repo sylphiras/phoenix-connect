@@ -1,0 +1,114 @@
+pub mod auth;
+pub mod channels;
+pub mod invites;
+pub mod messages;
+pub mod misc;
+pub mod servers;
+pub mod users;
+
+use crate::state::AppState;
+use axum::routing::{delete, get, patch, post, put};
+use axum::Router;
+
+pub fn api() -> Router<AppState> {
+    Router::new()
+        // Instance and health
+        .route("/health", get(misc::health))
+        .route("/instance", get(misc::instance))
+        .route("/reports", post(misc::create_report))
+        // Auth
+        .route("/auth/register", post(auth::register))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/mfa/setup", post(auth::mfa_setup))
+        .route("/auth/mfa/enable", post(auth::mfa_enable))
+        .route("/auth/mfa/disable", post(auth::mfa_disable))
+        // Users, friends, DMs
+        .route("/users/@me", get(users::me).patch(users::update_me))
+        .route("/users/@me/servers", get(users::my_servers))
+        .route(
+            "/users/@me/channels",
+            get(users::my_dms).post(users::open_dm),
+        )
+        .route(
+            "/users/@me/relationships",
+            get(users::relationships).post(users::send_friend_request),
+        )
+        .route(
+            "/users/@me/relationships/{user_id}",
+            put(users::put_relationship).delete(users::delete_relationship),
+        )
+        .route("/users/{user_id}", get(users::get_user))
+        // Servers
+        .route("/servers", post(servers::create))
+        .route(
+            "/servers/{server_id}",
+            get(servers::get)
+                .patch(servers::update)
+                .delete(servers::remove),
+        )
+        .route(
+            "/servers/{server_id}/channels",
+            get(channels::list).post(channels::create),
+        )
+        .route("/servers/{server_id}/members", get(servers::members))
+        .route(
+            "/servers/{server_id}/members/{user_id}",
+            delete(servers::kick).patch(servers::update_member),
+        )
+        .route(
+            "/servers/{server_id}/roles",
+            get(servers::roles).post(servers::create_role),
+        )
+        .route(
+            "/servers/{server_id}/roles/{role_id}",
+            patch(servers::update_role).delete(servers::delete_role),
+        )
+        .route(
+            "/servers/{server_id}/members/{user_id}/roles/{role_id}",
+            put(servers::add_member_role).delete(servers::remove_member_role),
+        )
+        .route(
+            "/servers/{server_id}/invites",
+            get(invites::list_for_server),
+        )
+        // Channels and messages
+        .route(
+            "/channels/{channel_id}",
+            get(channels::get)
+                .patch(channels::update)
+                .delete(channels::remove),
+        )
+        .route(
+            "/channels/{channel_id}/permissions/{target_id}",
+            put(channels::put_overwrite).delete(channels::delete_overwrite),
+        )
+        .route("/channels/{channel_id}/typing", post(channels::typing))
+        .route("/channels/{channel_id}/invites", post(invites::create))
+        .route(
+            "/channels/{channel_id}/messages",
+            get(messages::list).post(messages::create),
+        )
+        .route(
+            "/channels/{channel_id}/messages/{message_id}",
+            get(messages::get)
+                .patch(messages::edit)
+                .delete(messages::remove),
+        )
+        .route(
+            "/channels/{channel_id}/messages/{message_id}/reactions/{emoji}/@me",
+            put(messages::react).delete(messages::unreact),
+        )
+        // Invites
+        .route(
+            "/invites/{code}",
+            get(invites::get)
+                .post(invites::accept)
+                .delete(invites::revoke),
+        )
+}
+
+/// Parse a snowflake path segment.
+pub fn id(s: &str) -> crate::error::ApiResult<u64> {
+    crate::ids::parse(s).ok_or_else(|| crate::error::ApiError::bad("Invalid id."))
+}

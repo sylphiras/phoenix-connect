@@ -1,0 +1,29 @@
+{
+  "name": "phoenix-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "locales": "node scripts/build-locales.mjs",
+    "predev": "node scripts/build-locales.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/build-locales.mjs",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "intl-messageformat": "^10.7.18",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}

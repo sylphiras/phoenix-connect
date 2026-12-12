@@ -1,0 +1,50 @@
+# Optional: run Phoenix Connect in containers. Never required; install.sh builds natively.
+#   docker compose up --build        then open http://localhost:8000
+# The first account you create becomes the Owner.
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: phoenix
+      MARIADB_USER: phoenix
+      MARIADB_PASSWORD: ${PHOENIX_DB_PASSWORD:-change-me}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      PHOENIX_DATABASE_URL: mysql://phoenix:${PHOENIX_DB_PASSWORD:-change-me}@db:3306/phoenix
+      PHOENIX_BIND: 0.0.0.0:8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    environment:
+      PHOENIX_API_ORIGIN: http://api:8080
+    depends_on: [api]
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+    entrypoint: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    depends_on: [api, web]
+
+volumes:
+  db:

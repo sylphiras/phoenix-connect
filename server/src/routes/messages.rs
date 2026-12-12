@@ -1,0 +1,320 @@
+use super::channels::{target_for, visible_channel};
+use super::id;
+use crate::auth::AuthUser;
+use crate::error::{ApiError, ApiResult};
+use crate::models::{self, channel_type};
+use crate::perms;
+use crate::state::AppState;
+use axum::extract::{Path, Query, State};
+use axum::Json;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Deserialize)]
+pub struct ListQuery {
+    before: Option<String>,
+    after: Option<String>,
+    limit: Option<u32>,
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(channel_id): Path<String>,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Vec<models::Message>>> {
+    let cid = id(&channel_id)?;
+    let (_, p) = visible_channel(&state, cid, user.id).await?;
+    perms::require(p, perms::READ_MESSAGE_HISTORY, "read message history")?;
+    let limit = q.limit.unwrap_or(50).clamp(1, 100);
+    let cols = models::MESSAGE_COLS;
+    let mut msgs: Vec<models::Message> = if let Some(after) = q.after.as_deref() {
+        sqlx::query_as(&format!(
+            "SELECT {cols} FROM messages WHERE channel_id = ? AND id > ? ORDER BY id ASC LIMIT ?"
+        ))
+        .bind(cid)
+        .bind(id(after)?)
+        .bind(limit)
+        .fetch_all(&state.db)
+        .await?
+    } else {
+        let before = q.before.as_deref().map(id).transpose()?.unwrap_or(u64::MAX);
+        let mut v: Vec<models::Message> = sqlx::query_as(&format!(
+            "SELECT {cols} FROM messages WHERE channel_id = ? AND id < ? ORDER BY id DESC LIMIT ?"
+        ))
+        .bind(cid)
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&state.db)
+        .await?;
+        v.reverse();
+        v
+    };
+    models::hydrate_messages(&state.db, &mut msgs, user.id).await?;
+    Ok(Json(msgs))
+}
+
+pub async fn get(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id)): Path<(String, String)>,
+) -> ApiResult<Json<models::Message>> {
+    let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
+    let (_, p) = visible_channel(&state, cid, user.id).await?;
+    perms::require(p, perms::READ_MESSAGE_HISTORY, "read message history")?;
+    Ok(Json(
+        models::load_message(&state.db, cid, mid, user.id)
+            .await?
+            .ok_or(ApiError::NotFound("Message"))?,
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct CreateMessage {
+    content: String,
+    reply_to_id: Option<String>,
+    /// Client-generated value echoed back so the sender can match its optimistic message.
+    nonce: Option<String>,
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(channel_id): Path<String>,
+    Json(body): Json<CreateMessage>,
+) -> ApiResult<Json<Value>> {
+    let cid = id(&channel_id)?;
+    let (ch, p) = visible_channel(&state, cid, user.id).await?;
+    perms::require(p, perms::SEND_MESSAGES, "send messages here")?;
+    if ch.kind == channel_type::CATEGORY || ch.kind == channel_type::VOICE {
+        return Err(ApiError::bad(
+            "You can't send messages in this kind of channel yet.",
+        ));
+    }
+    let content = body.content.trim_end().to_owned();
+    if content.trim().is_empty() {
+        return Err(ApiError::bad("Messages can't be empty."));
+    }
+    let max = state.cfg.limits.message_length;
+    if content.chars().count() > max {
+        return Err(ApiError::bad(format!(
+            "Messages can be up to {max} characters."
+        )));
+    }
+    if ch.kind == channel_type::DM {
+        // Either side blocking the other stops new DMs.
+        let blocked: Option<(u64,)> = sqlx::query_as(
+            "SELECT c.user_id FROM channel_recipients c JOIN relationships r \
+             ON r.type = 2 AND ((r.user_id = c.user_id AND r.other_id = ?) OR (r.user_id = ? AND r.other_id = c.user_id)) \
+             WHERE c.channel_id = ? AND c.user_id <> ? LIMIT 1",
+        )
+        .bind(user.id)
+        .bind(user.id)
+        .bind(cid)
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await?;
+        if blocked.is_some() {
+            return Err(ApiError::forbidden("You can't message this person."));
+        }
+    }
+    if ch.slowmode_seconds > 0 && p & perms::MANAGE_MESSAGES == 0 {
+        let recent: Option<(u64,)> = sqlx::query_as(
+            "SELECT id FROM messages WHERE channel_id = ? AND author_id = ? AND created_at > (CURRENT_TIMESTAMP(3) - INTERVAL ? SECOND) LIMIT 1",
+        )
+        .bind(cid)
+        .bind(user.id)
+        .bind(ch.slowmode_seconds)
+        .fetch_optional(&state.db)
+        .await?;
+        if recent.is_some() {
+            return Err(ApiError::bad(format!(
+                "Slowmode is on: one message every {} seconds.",
+                ch.slowmode_seconds
+            )));
+        }
+    }
+    let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
+    if let Some(r) = reply_to {
+        if models::load_message(&state.db, cid, r, user.id)
+            .await?
+            .is_none()
+        {
+            return Err(ApiError::bad(
+                "The message you're replying to doesn't exist.",
+            ));
+        }
+    }
+    let mid = state.id();
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id) VALUES (?, ?, ?, ?, ?)")
+        .bind(mid)
+        .bind(cid)
+        .bind(user.id)
+        .bind(&content)
+        .bind(reply_to)
+        .execute(&state.db)
+        .await?;
+    sqlx::query("UPDATE channels SET last_message_id = ? WHERE id = ?")
+        .bind(mid)
+        .bind(cid)
+        .execute(&state.db)
+        .await?;
+    let mut msg = models::load_message(&state.db, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    msg.server_id = ch.server_id.map(|s| s.to_string());
+    let mut payload = serde_json::to_value(&msg).unwrap();
+    payload["nonce"] = json!(body.nonce);
+    state
+        .gateway
+        .dispatch(target_for(&state, &ch).await?, "MESSAGE_CREATE", &payload);
+    Ok(Json(payload))
+}
+
+#[derive(Deserialize)]
+pub struct EditMessage {
+    content: String,
+}
+
+pub async fn edit(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id)): Path<(String, String)>,
+    Json(body): Json<EditMessage>,
+) -> ApiResult<Json<models::Message>> {
+    let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
+    let (ch, _) = visible_channel(&state, cid, user.id).await?;
+    let msg = models::load_message(&state.db, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    if msg.author_id != user.id {
+        return Err(ApiError::forbidden("You can only edit your own messages."));
+    }
+    let content = body.content.trim_end().to_owned();
+    if content.trim().is_empty() {
+        return Err(ApiError::bad(
+            "Messages can't be empty. Delete the message instead.",
+        ));
+    }
+    if content.chars().count() > state.cfg.limits.message_length {
+        return Err(ApiError::bad(format!(
+            "Messages can be up to {} characters.",
+            state.cfg.limits.message_length
+        )));
+    }
+    sqlx::query("UPDATE messages SET content = ?, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
+        .bind(&content)
+        .bind(mid)
+        .execute(&state.db)
+        .await?;
+    let mut msg = models::load_message(&state.db, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    msg.server_id = ch.server_id.map(|s| s.to_string());
+    state
+        .gateway
+        .dispatch(target_for(&state, &ch).await?, "MESSAGE_UPDATE", &msg);
+    Ok(Json(msg))
+}
+
+pub async fn remove(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id)): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
+    let (ch, p) = visible_channel(&state, cid, user.id).await?;
+    let msg = models::load_message(&state.db, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    if msg.author_id != user.id {
+        perms::require(p, perms::MANAGE_MESSAGES, "delete other people's messages")?;
+    }
+    sqlx::query("DELETE FROM messages WHERE id = ?")
+        .bind(mid)
+        .execute(&state.db)
+        .await?;
+    state.gateway.dispatch(
+        target_for(&state, &ch).await?,
+        "MESSAGE_DELETE",
+        json!({ "id": mid.to_string(), "channel_id": cid.to_string(), "server_id": ch.server_id.map(|s| s.to_string()) }),
+    );
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn valid_emoji(e: &str) -> bool {
+    // Unicode emoji (short, no spaces) or a custom emoji written as name:id.
+    !e.is_empty()
+        && e.chars().count() <= 32
+        && !e.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+async fn reaction_change(
+    state: &AppState,
+    user: &AuthUser,
+    channel_id: &str,
+    message_id: &str,
+    emoji: &str,
+    add: bool,
+) -> ApiResult<Json<Value>> {
+    let (cid, mid) = (id(channel_id)?, id(message_id)?);
+    let (ch, p) = visible_channel(state, cid, user.id).await?;
+    perms::require(
+        p,
+        perms::ADD_REACTIONS | perms::READ_MESSAGE_HISTORY,
+        "add reactions",
+    )?;
+    // Axum already percent-decoded the path segment.
+    let emoji = emoji.to_owned();
+    if !valid_emoji(&emoji) {
+        return Err(ApiError::bad("Bad emoji."));
+    }
+    models::load_message(&state.db, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    let changed = if add {
+        sqlx::query("INSERT IGNORE INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)")
+    } else {
+        sqlx::query("DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?")
+    }
+    .bind(mid)
+    .bind(user.id)
+    .bind(&emoji)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if changed > 0 {
+        state.gateway.dispatch(
+            target_for(state, &ch).await?,
+            if add {
+                "REACTION_ADD"
+            } else {
+                "REACTION_REMOVE"
+            },
+            json!({
+                "message_id": mid.to_string(),
+                "channel_id": cid.to_string(),
+                "server_id": ch.server_id.map(|s| s.to_string()),
+                "user_id": user.id.to_string(),
+                "emoji": emoji,
+            }),
+        );
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn react(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id, emoji)): Path<(String, String, String)>,
+) -> ApiResult<Json<Value>> {
+    reaction_change(&state, &user, &channel_id, &message_id, &emoji, true).await
+}
+
+pub async fn unreact(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id, emoji)): Path<(String, String, String)>,
+) -> ApiResult<Json<Value>> {
+    reaction_change(&state, &user, &channel_id, &message_id, &emoji, false).await
+}

@@ -1,0 +1,123 @@
+{
+  "app": {
+    "name": "Phoenix Connect",
+    "tagline": "A community chat platform where almost everything is free."
+  },
+  "auth": {
+    "login_title": "Welcome back!",
+    "register_title": "Create an account",
+    "owner_title": "Set up your Phoenix server",
+    "owner_hint": "The first account becomes the Owner of this server.",
+    "username": "Username",
+    "display_name": "Display name",
+    "email": "Email",
+    "login": "Username or email",
+    "password": "Password",
+    "code": "Two-factor code",
+    "code_hint": "Enter the 6-digit code from your authenticator app.",
+    "submit_login": "Log in",
+    "submit_register": "Create account",
+    "need_account": "Need an account?",
+    "have_account": "Already have an account?",
+    "register_link": "Register",
+    "login_link": "Log in",
+    "registration_closed": "Sign-up is closed on this server."
+  },
+  "nav": {
+    "home": "Home",
+    "add_server": "Add a server",
+    "servers": "Servers",
+    "direct_messages": "Direct messages",
+    "friends": "Friends",
+    "log_out": "Log out",
+    "settings": "Settings"
+  },
+  "server": {
+    "create_title": "Create a server",
+    "create_hint": "Your server is where you and your friends hang out.",
+    "name": "Server name",
+    "create": "Create",
+    "join_title": "Join a server",
+    "join_hint": "Paste an invite link or code.",
+    "join": "Join",
+    "invite_people": "Invite people",
+    "invite_copy": "Send this link to a friend:",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "leave": "Leave server",
+    "members": "Members — {count, number}",
+    "create_channel": "Create channel",
+    "channel_name": "Channel name",
+    "channel_type_text": "Text",
+    "channel_type_voice": "Voice",
+    "voice_soon": "Voice and video arrive in phase 2."
+  },
+  "chat": {
+    "placeholder": "Message {channel}",
+    "welcome": "Welcome to {channel}!",
+    "welcome_hint": "This is the start of the channel.",
+    "dm_welcome": "This is the start of your conversation with {name}.",
+    "edited": "(edited)",
+    "reply": "Reply",
+    "edit": "Edit",
+    "delete": "Delete",
+    "react": "Add reaction",
+    "replying_to": "Replying to {name}",
+    "cancel": "Cancel",
+    "save": "Save",
+    "load_more": "Load older messages",
+    "typing": "{count, plural, one {{names} is typing…} other {{names} are typing…}}",
+    "no_permission": "You don't have permission to send messages here."
+  },
+  "friends": {
+    "title": "Friends",
+    "online": "Online",
+    "all": "All",
+    "pending": "Pending",
+    "blocked": "Blocked",
+    "add": "Add friend",
+    "add_hint": "Add friends by their username.",
+    "send_request": "Send request",
+    "request_sent": "Friend request sent to {name}.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "remove": "Remove",
+    "unblock": "Unblock",
+    "message": "Message",
+    "incoming": "Incoming request",
+    "outgoing": "Outgoing request",
+    "empty": "Nobody here yet."
+  },
+  "status": {
+    "online": "Online",
+    "idle": "Idle",
+    "dnd": "Do Not Disturb",
+    "invisible": "Invisible",
+    "offline": "Offline"
+  },
+  "invite": {
+    "title": "You've been invited to join",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "online": "{count, number} online",
+    "accept": "Accept invite",
+    "invalid": "This invite is invalid or has expired.",
+    "login_first": "Log in to accept"
+  },
+  "connection": {
+    "connecting": "Connecting…",
+    "reconnecting": "Connection lost. Reconnecting…"
+  },
+  "badges": {
+    "founder": "Phoenix Founder",
+    "early_phoenix": "Early Phoenix",
+    "bug_hunter": "Bug Hunter",
+    "translator": "Translator",
+    "partner": "Phoenix Partner",
+    "supporter": "Phoenix Supporter",
+    "staff": "Phoenix Staff",
+    "moderator": "Phoenix Moderator",
+    "developer": "Phoenix Developer",
+    "support": "Phoenix Support",
+    "community_team": "Phoenix Community Team"
+  }
+}

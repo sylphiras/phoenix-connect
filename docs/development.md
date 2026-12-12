@@ -1,0 +1,60 @@
+# Developing Phoenix Connect
+
+You need Rust 1.85+, Node.js 20.9+, and MariaDB 10.6+ (or Docker for the database).
+
+## 1. Database
+
+```bash
+# With a local MariaDB:
+sudo mariadb -e "CREATE DATABASE phoenix CHARACTER SET utf8mb4;
+  CREATE USER 'phoenix'@'localhost' IDENTIFIED BY 'phoenix';
+  GRANT ALL ON phoenix.* TO 'phoenix'@'localhost';"
+
+# Or with Docker:
+docker run -d --name phoenix-db -p 3306:3306 -e MARIADB_DATABASE=phoenix \
+  -e MARIADB_USER=phoenix -e MARIADB_PASSWORD=phoenix -e MARIADB_RANDOM_ROOT_PASSWORD=yes mariadb:11
+```
+
+## 2. API and gateway
+
+```bash
+cd server
+PHOENIX_DATABASE_URL=mysql://phoenix:phoenix@localhost:3306/phoenix cargo run
+```
+
+It listens on `127.0.0.1:8080` and applies migrations on start. With no config file the defaults in
+`server/src/config.rs` apply; environment variables `PHOENIX_DATABASE_URL`, `PHOENIX_BIND` and
+`PHOENIX_PUBLIC_URL` override the file.
+
+## 3. Web app
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The first account becomes the Owner. `web/.env.development` points the
+gateway at `ws://localhost:8080/gateway`, and REST calls go through the Next.js rewrite to port 8080.
+
+## Checks
+
+```bash
+cd server && cargo test            # unit tests (permissions, ids, i18n, usernames)
+node scripts/smoke-test.mjs        # end-to-end against a running API (two users, chat, DMs, permissions)
+cd web && npm run typecheck && npm run build
+cargo run -- i18n check --dir ../locales
+```
+
+## Docker Compose (optional)
+
+`docker compose up --build`, then open http://localhost:8000.
+
+## Code map
+
+- `server/src/routes/` REST handlers, one file per area
+- `server/src/gateway.rs` WebSocket gateway and event fan-out (see [gateway.md](gateway.md))
+- `server/src/perms.rs` permission bits and the permission calculation
+- `server/src/admin.rs` `phoenix user | staff | badge` commands
+- `web/lib/store.ts` client state, updated from gateway events
+- `web/components/` UI
