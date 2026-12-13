@@ -7,6 +7,7 @@ import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { useProfile } from "./Profile";
+import { ActivityLine } from "./Activity";
 import { Crown, Hourglass } from "lucide-react";
 
 export function MemberList({ server }: { server: Server }) {
@@ -56,8 +57,11 @@ export function MemberList({ server }: { server: Server }) {
               <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""}`}>
                 <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
                 <Avatar user={m.user} size={32} status={g.status(m)} />
-                <span className="truncate" style={{ color: roleColor(m) }}>
-                  {m.nickname || displayName(m.user)}
+                <span className="member-names">
+                  <span className="truncate" style={{ color: roleColor(m) }}>
+                    {m.nickname || displayName(m.user)}
+                  </span>
+                  {g.status(m) !== "offline" && <ActivityLine userId={m.user.id} />}
                 </span>
                 {timedOut(m) && (
                   <span title={t("common.mod.timeout")} aria-label={t("common.mod.timeout")}>

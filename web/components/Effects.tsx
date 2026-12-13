@@ -1,5 +1,6 @@
 "use client";
 
+import { isNative, nativeNotify } from "@/lib/native";
 import { useEffect, useRef } from "react";
 import { useT } from "@/lib/i18n";
 import { clock, useSettings } from "@/lib/settings";
@@ -76,7 +77,9 @@ export function Effects() {
       if (viewing) return;
       if (status === "dnd") return;
       if (settings.notifications.sounds) ping();
-      if (settings.notifications.desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      if (settings.notifications.desktop && isNative()) {
+        nativeNotify(displayName(d.author), d.content.slice(0, 200)).catch(() => {});
+      } else if (settings.notifications.desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
         const n = new Notification(displayName(d.author), { body: d.content.slice(0, 200), tag: d.channel_id, icon: d.author?.avatar_url ?? undefined });
         n.onclick = () => {
           window.focus();

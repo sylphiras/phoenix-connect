@@ -14,12 +14,13 @@ import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { ActivitySection, ConnectionsSection } from "./Activity";
+import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
-  user: ["account", "profile", "privacy", "devices"],
-  app: ["appearance", "accessibility", "notifications", "voice", "keybinds", "language"],
+  user: ["account", "profile", "privacy", "devices", "connections"],
+  app: ["appearance", "accessibility", "notifications", "voice", "activity", "keybinds", "language"],
 } as const;
 type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["app"][number];
 const ICONS: Record<Section, LucideIcon> = {
@@ -27,6 +28,8 @@ const ICONS: Record<Section, LucideIcon> = {
   profile: IdCard,
   privacy: Lock,
   devices: Laptop,
+  connections: Link2,
+  activity: Gamepad2,
   appearance: Palette,
   accessibility: Accessibility,
   notifications: Bell,
@@ -129,6 +132,8 @@ export function UserSettings() {
               <SoundboardSettings />
             </>
           )}
+          {section === "connections" && <ConnectionsSection />}
+          {section === "activity" && <ActivitySection />}
           {section === "keybinds" && <KeybindsSection />}
           {section === "language" && <LanguageSection />}
         </div>

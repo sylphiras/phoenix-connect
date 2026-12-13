@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfileExtras } from "./Activity";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -382,6 +383,7 @@ function ProfilePopout({
         style={{ left: pos.left, top: pos.top }}
       >
         <ProfileCard user={user} member={data?.member} server={server} status={status}>
+          <ProfileExtras userId={user.id} activities={data?.activities} connections={data?.connections} />
           {user.id !== state.me?.id && <NoteBox userId={user.id} initial={data?.note ?? ""} />}
           <ProfileButtons user={user} data={data} setData={setData} server={server} onDone={onClose} onManage={onManage} onFull={onFull} />
         </ProfileCard>
@@ -416,7 +418,12 @@ function FullProfile({ user: initialUser, server, onClose }: { user: User; serve
                 </button>
               ))}
             </div>
-            {tab === "about" && <NoteBox userId={user.id} initial={data?.note ?? ""} />}
+            {tab === "about" && (
+              <>
+                <ProfileExtras userId={user.id} activities={data?.activities} connections={data?.connections} />
+                <NoteBox userId={user.id} initial={data?.note ?? ""} />
+              </>
+            )}
             {tab === "servers" && (
               <ul className="mutual-list">
                 {data?.mutual_servers.length === 0 && <li className="muted">{t("common.profile.none_servers")}</li>}
