@@ -136,15 +136,16 @@ pub async fn login(
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Json<Value>> {
     let login = body.login.trim().to_lowercase();
-    let row: Option<(u64, String, String, bool, Option<String>, bool)> = sqlx::query_as(
-        "SELECT id, username, password_hash, totp_enabled, totp_secret, banned FROM users WHERE username = ? OR email = ?",
+    #[allow(clippy::type_complexity)]
+    let row: Option<(u64, String, String, bool, Option<String>, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "SELECT id, username, password_hash, totp_enabled, totp_secret, banned, suspended_until FROM users WHERE username = ? OR email = ?",
     )
     .bind(&login)
     .bind(&login)
     .fetch_optional(&state.db)
     .await?;
     let bad = || ApiError::BadRequest("Wrong username, email or password.".into());
-    let Some((id, username, hash, mfa, secret, banned)) = row else {
+    let Some((id, username, hash, mfa, secret, banned, suspended_until)) = row else {
         // Spend the same time as a real check so timing doesn't reveal which accounts exist.
         let _ = verify_password(
             &body.password,
@@ -155,9 +156,7 @@ pub async fn login(
     if !verify_password(&body.password, &hash) {
         return Err(bad());
     }
-    if banned {
-        return Err(ApiError::forbidden("This account is banned."));
-    }
+    crate::auth::check_standing(banned, suspended_until)?;
     if mfa {
         let Some(code) = body.code.as_deref() else {
             return Ok(Json(json!({ "mfa_required": true })));

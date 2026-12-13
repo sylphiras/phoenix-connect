@@ -1091,3 +1091,7 @@ h3.with-icon { display: flex; }
 .live-captions { position: relative; margin: 0 auto 8px; max-width: 720px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .live-captions p { margin: 0; background: #000c; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 1.05em; }
 .captions-on .lucide { width: 14px; height: 14px; }
+
+/* Staff dashboard link in User Settings (staff accounts only) */
+.settings-staff-link { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 6px; color: var(--accent-2); font-weight: 600; text-decoration: none; }
+.settings-staff-link:hover { background: var(--bg-3); }

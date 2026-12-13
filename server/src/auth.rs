@@ -40,11 +40,27 @@ pub fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
+/// Banned and suspended accounts can't log in or use a session.
+pub fn check_standing(
+    banned: bool,
+    suspended_until: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<(), ApiError> {
+    if banned {
+        return Err(ApiError::forbidden("This account is banned."));
+    }
+    if let Some(until) = suspended_until.filter(|u| *u > chrono::Utc::now()) {
+        return Err(ApiError::forbidden(format!(
+            "This account is suspended until {}.",
+            until.format("%Y-%m-%d %H:%M UTC")
+        )));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct AuthUser {
     pub id: u64,
     pub username: String,
-    #[allow(dead_code)] // for the staff dashboard (phase 3)
     pub staff_rank: Option<String>,
     pub token_hash: Vec<u8>,
 }
@@ -52,18 +68,16 @@ pub struct AuthUser {
 /// Looks up the session for a raw token. Used by both REST and the gateway.
 pub async fn user_for_token(state: &AppState, token: &str) -> Result<AuthUser, ApiError> {
     let hash = token_hash(token);
-    let row: Option<(u64, String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT u.id, u.username, u.staff_rank, u.banned FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+    let row: Option<(u64, String, Option<String>, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "SELECT u.id, u.username, u.staff_rank, u.banned, u.suspended_until FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
     )
     .bind(&hash)
     .fetch_optional(&state.db)
     .await?;
-    let Some((id, username, staff_rank, banned)) = row else {
+    let Some((id, username, staff_rank, banned, suspended_until)) = row else {
         return Err(ApiError::Unauthorized);
     };
-    if banned {
-        return Err(ApiError::forbidden("This account is banned."));
-    }
+    check_standing(banned, suspended_until)?;
     sqlx::query("UPDATE sessions SET last_used_at = CURRENT_TIMESTAMP(3) WHERE token_hash = ?")
         .bind(&hash)
         .execute(&state.db)
