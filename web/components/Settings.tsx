@@ -12,6 +12,8 @@ import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
+import { SoundboardSettings } from "./Expressions";
+import { KEYBIND_GROUPS } from "./Shortcuts";
 import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -120,7 +122,13 @@ export function UserSettings() {
           {section === "appearance" && <AppearanceSection />}
           {section === "accessibility" && <AccessibilitySection />}
           {section === "notifications" && <NotificationsSection />}
-          {section === "voice" && <VoiceSettingsPanel />}
+          {section === "voice" && (
+            <>
+              <VoiceSettingsPanel />
+              <h3 className="settings-subhead">{t("common.soundboard.title")}</h3>
+              <SoundboardSettings />
+            </>
+          )}
           {section === "keybinds" && <KeybindsSection />}
           {section === "language" && <LanguageSection />}
         </div>
@@ -780,17 +788,6 @@ function NotificationsSection() {
 
 /* ---------- Keybinds ---------- */
 
-const KEYBINDS: [string, string[]][] = [
-  ["quick_switcher", ["Ctrl", "K"]],
-  ["open_settings", ["Ctrl", ","]],
-  ["toggle_mute", ["Ctrl", "Shift", "M"]],
-  ["toggle_deafen", ["Ctrl", "Shift", "D"]],
-  ["toggle_members", ["Ctrl", "Shift", "U"]],
-  ["send", ["Enter"]],
-  ["new_line", ["Shift", "Enter"]],
-  ["close", ["Esc"]],
-];
-
 function KeybindsSection() {
   const { t } = useT();
   const v = useVoice();
@@ -798,17 +795,24 @@ function KeybindsSection() {
   return (
     <div className="stack">
       <p className="muted small">{t("common.usettings.keybinds_hint")}</p>
+      {KEYBIND_GROUPS.map((g) => (
+        <section key={g.group}>
+          <h3 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h3>
+          <ul className="keybinds">
+            {g.keys.map(([k, keys]) => (
+              <li key={k}>
+                <span>{t(`common.usettings.kb_${k}`)}</span>
+                <span className="keys">
+                  {keys.map((x) => (
+                    <kbd key={x}>{mac && x === "Ctrl" ? "Cmd" : mac && x === "Alt" ? "Option" : x}</kbd>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       <ul className="keybinds">
-        {KEYBINDS.map(([k, keys]) => (
-          <li key={k}>
-            <span>{t(`common.usettings.kb_${k}`)}</span>
-            <span className="keys">
-              {keys.map((x) => (
-                <kbd key={x}>{mac && x === "Ctrl" ? "Cmd" : x}</kbd>
-              ))}
-            </span>
-          </li>
-        ))}
         {v.settings.pushToTalk && (
           <li>
             <span>{t("common.voice.push_to_talk")}</span>

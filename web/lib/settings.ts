@@ -58,10 +58,11 @@ export function formatDateTime(d: Date) {
 }
 
 /** Upload a picture for your profile (avatar or banner) and return its URL. */
-export async function uploadMedia(file: File): Promise<string> {
+export async function uploadMedia(file: File, sound?: { duration: number }): Promise<string> {
   const form = new FormData();
+  if (sound) form.append("duration_secs", String(sound.duration));
   form.append("file", file, file.name);
-  const res = await fetch("/api/v1/media", {
+  const res = await fetch(sound ? "/api/v1/media?kind=sound" : "/api/v1/media", {
     method: "POST",
     headers: { authorization: `Bearer ${localStorage.getItem("phoenix_token")}` },
     body: form,

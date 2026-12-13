@@ -29,6 +29,8 @@ pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
 /// Add, rename, and remove custom emoji.
 pub const MANAGE_EXPRESSIONS: u64 = 1 << 30;
+pub const MANAGE_WEBHOOKS: u64 = 1 << 29;
+pub const USE_SOUNDBOARD: u64 = 1 << 42;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
 pub const MANAGE_THREADS: u64 = 1 << 34;
 pub const MANAGE_EVENTS: u64 = 1 << 33;
@@ -48,6 +50,7 @@ pub const ELEVATED: u64 = KICK_MEMBERS
     | MANAGE_MESSAGES
     | MANAGE_ROLES
     | MANAGE_EXPRESSIONS
+    | MANAGE_WEBHOOKS
     | MODERATE_MEMBERS
     | MANAGE_THREADS;
 
@@ -126,6 +129,7 @@ pub const DEFAULT_EVERYONE: u64 = CREATE_INVITE
     | READ_MESSAGE_HISTORY
     | CONNECT
     | SPEAK
+    | USE_SOUNDBOARD
     | CHANGE_NICKNAME
     | CREATE_PUBLIC_THREADS
     | CREATE_PRIVATE_THREADS

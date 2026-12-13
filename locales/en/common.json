@@ -290,7 +290,10 @@
     "icon_upload": "Upload icon",
     "icon_remove": "Remove icon",
     "icon_hint": "PNG, JPEG, GIF or WebP, up to 8 MB. Square images look best.",
-    "tab_emoji": "Emoji"
+    "tab_emoji": "Emoji",
+    "tab_stickers": "Stickers",
+    "tab_soundboard": "Soundboard",
+    "tab_integrations": "Integrations"
   },
   "automod": {
     "intro": "AutoMod checks every message before it's posted. People with Manage Server are never checked.",
@@ -363,7 +366,16 @@
     "thread_delete": "{actor} deleted a thread",
     "emoji_create": "{actor} added an emoji",
     "emoji_update": "{actor} renamed an emoji",
-    "emoji_delete": "{actor} removed an emoji"
+    "emoji_delete": "{actor} removed an emoji",
+    "sticker_create": "{actor} added a sticker",
+    "sticker_update": "{actor} edited a sticker",
+    "sticker_delete": "{actor} removed a sticker",
+    "sound_create": "{actor} added a soundboard sound",
+    "sound_update": "{actor} edited a soundboard sound",
+    "sound_delete": "{actor} removed a soundboard sound",
+    "webhook_create": "{actor} created a webhook",
+    "webhook_update": "{actor} edited a webhook",
+    "webhook_delete": "{actor} deleted a webhook"
   },
   "threads": {
     "title": "Threads",
@@ -656,7 +668,23 @@
     "kb_new_line": "New line in a message",
     "kb_close": "Close a window or popout",
     "language_hint": "Choose the language for Phoenix Connect. It follows you to your other devices.",
-    "kb_quick_switcher": "Quick switcher"
+    "kb_quick_switcher": "Quick switcher",
+    "shortcuts_title": "Keyboard shortcuts",
+    "kb_group_navigation": "Navigation",
+    "kb_group_chat": "Chat",
+    "kb_group_voice": "Voice",
+    "kb_prev_channel": "Previous channel",
+    "kb_next_channel": "Next channel",
+    "kb_prev_unread": "Previous unread channel",
+    "kb_next_unread": "Next unread channel",
+    "kb_prev_server": "Previous server",
+    "kb_next_server": "Next server",
+    "kb_mark_server_read": "Mark server as read",
+    "kb_shortcuts": "Show keyboard shortcuts",
+    "kb_focus_composer": "Jump to the message box",
+    "kb_edit_last": "Edit your last message (in an empty message box)",
+    "kb_emoji_picker": "Open the emoji picker",
+    "kb_sticker_picker": "Open the sticker picker"
   },
   "unread": {
     "new": "New",
@@ -774,7 +802,11 @@
     "move_members": "Move members",
     "move_members_hint": "Move people between voice channels.",
     "manage_expressions": "Manage expressions",
-    "manage_expressions_hint": "Add, rename, and remove custom emoji."
+    "manage_expressions_hint": "Add, rename, and remove custom emoji, stickers, and soundboard sounds.",
+    "manage_webhooks": "Manage webhooks",
+    "manage_webhooks_hint": "Create, edit, and delete webhooks that let other apps post messages.",
+    "use_soundboard": "Use soundboard",
+    "use_soundboard_hint": "Play soundboard sounds in voice channels."
   },
   "invites": {
     "hint": "Invite links that still work. Revoke one to stop anyone else using it.",
@@ -805,7 +837,8 @@
     "members": "Members",
     "allow": "Allow",
     "deny": "Deny",
-    "neutral": "Use the role's setting"
+    "neutral": "Use the role's setting",
+    "tab_integrations": "Integrations"
   },
   "gifs": {
     "open": "Send a GIF",
@@ -943,5 +976,76 @@
     "turn_on": "Turn on live captions",
     "turn_off": "Turn off live captions",
     "on_here": "Live captions are on in this call"
+  },
+  "stickers": {
+    "title": "Stickers",
+    "search": "Search stickers",
+    "none": "No stickers yet. Server admins can add them in Server settings > Stickers.",
+    "none_found": "No stickers match that search.",
+    "none_server": "This server has no stickers yet.",
+    "hint": "Add up to {max} stickers. Use PNG, animated PNG, GIF, or WebP up to 512 KB, ideally 320 by 320. Everyone can use them in any server they share with this one, for free.",
+    "upload": "Upload sticker",
+    "too_big": "{name} is bigger than 512 KB.",
+    "name": "Name",
+    "tag": "Related emoji",
+    "description": "Description"
+  },
+  "soundboard": {
+    "title": "Soundboard",
+    "search": "Search sounds",
+    "phoenix_sounds": "Phoenix sounds",
+    "unmute_first": "Unmute yourself to play sounds.",
+    "volume": "Soundboard volume",
+    "entrance": "Entrance sound",
+    "entrance_hint": "Plays for everyone in the call when you join a voice channel.",
+    "no_entrance": "None",
+    "preview": "Preview",
+    "hint": "Add up to {max} sounds. Use MP3, OGG, or WAV up to 512 KB and 5 seconds. Members can play them in voice, and everyone can use them in any voice channel for free.",
+    "upload": "Upload sound",
+    "too_big": "{name} is bigger than 512 KB.",
+    "too_long": "{name} is longer than 5 seconds.",
+    "unreadable": "{name} couldn't be read as audio.",
+    "none_server": "This server has no sounds yet. Phoenix's built-in sounds are always there.",
+    "name": "Name",
+    "emoji": "Emoji",
+    "sound_volume": "Volume"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "hint": "Webhooks let other apps and services post messages here. They use the same format as Discord webhooks, so most tools work by pasting the URL.",
+    "new": "New webhook",
+    "none": "No webhooks yet.",
+    "no_channel": "Make a text channel first.",
+    "default_name": "Phoenix Hook {n}",
+    "posts_in": "Posts in #{channel}",
+    "made_by": "made by {name}",
+    "avatar": "Webhook picture",
+    "change_avatar": "Change",
+    "name": "Name",
+    "channel": "Channel",
+    "copy_url": "Copy webhook URL",
+    "copied": "Copied",
+    "reset": "New URL",
+    "reset_confirm": "Make a new URL? The old one stops working right away.",
+    "delete": "Delete webhook",
+    "delete_confirm": "Delete {name}? Anything using it will stop posting.",
+    "compat": "Keep the URL secret: anyone who has it can post here.",
+    "tag": "APP",
+    "tag_hint": "Posted by an app through a webhook"
+  },
+  "commands": {
+    "title": "Commands",
+    "shrug": "Add ¯\\_(ツ)_/¯ to your message",
+    "tableflip": "Add (╯°□°)╯︵ ┻━┻ to your message",
+    "unflip": "Add ┬─┬ノ( º _ ºノ) to your message",
+    "me": "Send your message in italics, as an action",
+    "spoiler": "Hide your message behind a spoiler",
+    "poll": "Start a poll",
+    "nick": "Change your nickname in this server",
+    "timestamp": "Post a time everyone sees in their own time zone",
+    "needs_text": "Type something after the command.",
+    "bad_time": "That time couldn't be read. Try something like 2026-12-31 20:00.",
+    "server_only": "That command works in servers.",
+    "failed": "That didn't work: {reason}"
   }
 }

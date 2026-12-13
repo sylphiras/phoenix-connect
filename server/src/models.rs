@@ -31,6 +31,10 @@ pub struct User {
     pub accent_color: Option<u32>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
+    /// Webhooks and apps (not a person).
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bot: bool,
 }
 
 pub const USER_COLS: &str =
@@ -549,10 +553,24 @@ pub struct Message {
     pub poll: Option<serde_json::Value>,
     /// Bit flags: 8192 is a voice message.
     pub flags: u32,
+    /// The sticker sent with the message, as stored (JSON); clients get `sticker_items`.
+    #[serde(skip)]
+    #[sqlx(rename = "sticker")]
+    pub sticker_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sticker_items: Vec<serde_json::Value>,
+    /// Set when a webhook posted the message.
+    #[serde(with = "opt_string", skip_serializing_if = "Option::is_none")]
+    pub webhook_id: Option<u64>,
+    /// The name and avatar the webhook posted with (JSON).
+    #[serde(skip)]
+    #[sqlx(rename = "webhook_author")]
+    pub webhook_author_json: Option<String>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags, sticker, webhook_id, webhook_author";
 
 /// Who a message mentions, as stored in `messages.mentions`.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -642,6 +660,31 @@ pub async fn hydrate_messages(
             cache.insert(m.author_id, load_user(db, m.author_id).await?);
         }
         m.author = cache.get(&m.author_id).cloned().flatten();
+        if let (Some(wid), Some(raw)) = (m.webhook_id, m.webhook_author_json.as_deref()) {
+            // Webhook posts show the webhook's name and picture, marked as an app.
+            let w: serde_json::Value = serde_json::from_str(raw).unwrap_or_default();
+            m.author = Some(User {
+                id: wid,
+                username: w["name"].as_str().unwrap_or("Webhook").to_owned(),
+                display_name: None,
+                avatar_url: w["avatar_url"].as_str().map(str::to_owned),
+                banner_url: None,
+                bio: None,
+                pronouns: None,
+                status_text: None,
+                staff_rank: None,
+                created_at: m.created_at,
+                accent_color: None,
+                badges: Vec::new(),
+                bot: true,
+            });
+        }
+        if let Some(raw) = &m.sticker_json {
+            if let Ok(mut st) = serde_json::from_str::<serde_json::Value>(raw) {
+                st["url"] = serde_json::json!(format!("/api/v1/stickers/{}", st["id"].as_str().unwrap_or("0")));
+                m.sticker_items = vec![st];
+            }
+        }
         let rows: Vec<(String, i64, i64)> = sqlx::query_as(
             "SELECT CONVERT(emoji USING utf8mb4), COUNT(*), CAST(SUM(user_id = ?) AS SIGNED) FROM reactions WHERE message_id = ? GROUP BY emoji ORDER BY MIN(created_at)",
         )

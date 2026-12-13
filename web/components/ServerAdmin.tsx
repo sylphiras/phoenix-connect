@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { hexColor, uploadMedia } from "@/lib/settings";
+import { WebhooksTab } from "./Webhooks";
 import { emojiUrl } from "@/lib/customEmoji";
 import { ChannelType, displayName, has, Perm, type Channel, type CustomEmoji, type Role, type Server, type User } from "@/lib/types";
 import { useApp } from "./AppContext";
@@ -20,6 +21,7 @@ export const PERM_GROUPS: { group: string; perms: [string, number][] }[] = [
       ["manage_channels", 4],
       ["manage_roles", 28],
       ["manage_expressions", 30],
+      ["manage_webhooks", 29],
       ["manage_server", 5],
       ["view_audit_log", 7],
       ["create_invite", 0],
@@ -54,6 +56,7 @@ export const PERM_GROUPS: { group: string; perms: [string, number][] }[] = [
     perms: [
       ["connect", 20],
       ["speak", 21],
+      ["use_soundboard", 42],
       ["mute_members", 22],
       ["move_members", 24],
     ],
@@ -357,7 +360,8 @@ export function InvitesTab({ server }: { server: Server }) {
 export function ChannelSettings({ server, channel, onClose }: { server: Server; channel: Channel; onClose: () => void }) {
   const { t } = useT();
   const { setView } = useApp();
-  const [tab, setTab] = useState<"overview" | "permissions">("overview");
+  const [tab, setTab] = useState<"overview" | "permissions" | "integrations">("overview");
+  const canHooks = has(server.permissions, Perm.MANAGE_WEBHOOKS) && (channel.type === ChannelType.TEXT || channel.type === ChannelType.ANNOUNCEMENT);
   const [name, setName] = useState(channel.name ?? "");
   const [topic, setTopic] = useState(channel.topic ?? "");
   const [slow, setSlow] = useState(channel.slowmode_seconds);
@@ -391,7 +395,7 @@ export function ChannelSettings({ server, channel, onClose }: { server: Server; 
     <Modal title={t(isCategory ? "common.channel.category_settings" : "common.channel.settings", { name: channel.name ?? "" })} onClose={onClose}>
       <div className="settings-modal">
         <nav className="tabs" role="tablist">
-          {(["overview", "permissions"] as const).map((x) => (
+          {(canHooks ? (["overview", "permissions", "integrations"] as const) : (["overview", "permissions"] as const)).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "active" : ""} onClick={() => setTab(x)}>
               {t(`common.channel.tab_${x}`)}
             </button>
@@ -434,6 +438,7 @@ export function ChannelSettings({ server, channel, onClose }: { server: Server; 
             </>
           )}
           {tab === "permissions" && <ChannelPermissions server={server} channel={channel} />}
+          {tab === "integrations" && <WebhooksTab server={server} channel={channel} />}
           {error && (
             <p className="error" role="alert">
               {error}

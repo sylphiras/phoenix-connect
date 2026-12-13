@@ -1,5 +1,6 @@
 "use client";
 
+import { Markdown } from "./Markdown";
 import { useT } from "@/lib/i18n";
 import type { Attachment, Embed } from "@/lib/types";
 import { FileText } from "lucide-react";
@@ -86,6 +87,8 @@ export function Embeds({ items }: { items: Embed[] }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={e.image} alt="" loading="lazy" style={{ maxWidth: 400, maxHeight: 300 }} />
           </a>
+        ) : e.type === "rich" ? (
+          <RichEmbed key={i} e={e} />
         ) : (
           <article key={i} className="embed" style={{ borderInlineStartColor: e.color ?? "var(--bg-3)" }}>
             {e.site_name && <div className="embed-site muted">{e.site_name}</div>}
@@ -103,5 +106,71 @@ export function Embeds({ items }: { items: Embed[] }) {
         ),
       )}
     </div>
+  );
+}
+
+/** A Discord-style rich embed, as webhooks post them (author, title, fields, footer, images). */
+function RichEmbed({ e }: { e: Embed }) {
+  const link = (text: string, cls: string, href?: string) =>
+    href ? (
+      <a className={cls} href={href} target="_blank" rel="noopener noreferrer nofollow">
+        {text}
+      </a>
+    ) : (
+      <span className={cls}>{text}</span>
+    );
+  return (
+    <article className="embed rich" style={{ borderInlineStartColor: e.color ?? "var(--bg-4)" }}>
+      <div className="embed-grid">
+        <div className="embed-main">
+          {e.author_name && (
+            <div className="embed-author">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {e.author_icon && <img src={e.author_icon} alt="" />}
+              {link(e.author_name, "embed-author-name", e.author_url)}
+            </div>
+          )}
+          {e.title && link(e.title, "embed-title", e.url || undefined)}
+          {e.description && (
+            <div className="embed-description">
+              <Markdown text={e.description} />
+            </div>
+          )}
+          {!!e.fields?.length && (
+            <div className="embed-fields">
+              {e.fields.map((f, i) => (
+                <div key={i} className={`embed-field ${f.inline ? "inline" : ""}`}>
+                  <div className="embed-field-name">
+                    <Markdown text={f.name} />
+                  </div>
+                  <div className="embed-field-value">
+                    <Markdown text={f.value} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        {e.thumbnail && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="embed-thumb" src={e.thumbnail} alt="" loading="lazy" />
+        )}
+      </div>
+      {e.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="embed-image" src={e.image} alt="" loading="lazy" />
+      )}
+      {(e.footer_text || e.timestamp) && (
+        <footer className="embed-footer">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {e.footer_icon && <img src={e.footer_icon} alt="" />}
+          <span>
+            {e.footer_text}
+            {e.footer_text && e.timestamp && " • "}
+            {e.timestamp && new Date(e.timestamp).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
+          </span>
+        </footer>
+      )}
+    </article>
   );
 }

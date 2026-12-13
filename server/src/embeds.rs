@@ -162,6 +162,7 @@ async fn fetch_limited(start: &Url, limit: usize, prefix_ok: bool) -> anyhow::Re
 pub struct Embed {
     #[serde(rename = "type")]
     pub kind: String,
+    #[serde(default)]
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -174,11 +175,36 @@ pub struct Embed {
     /// Original image URL. Clients get a proxied URL from `proxied()`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    // Rich embeds (from webhooks) can also have these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<EmbedField>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
     /// Size of the image, when known, so clients can save space before it loads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct EmbedField {
+    pub name: String,
+    pub value: String,
+    #[serde(default)]
+    pub inline: bool,
 }
 
 fn is_gif_path(u: &Url) -> bool {
@@ -379,6 +405,7 @@ pub fn parse_html(page_url: &Url, html: &str) -> Embed {
         image,
         width: dim("og:image:width"),
         height: dim("og:image:height"),
+        ..Default::default()
     }
 }
 
@@ -470,8 +497,12 @@ pub fn for_client(state: &AppState, stored: &Option<String>) -> Vec<Embed> {
     let mut embeds: Vec<Embed> = serde_json::from_str(s).unwrap_or_default();
     if state.cfg.embeds.proxy_images {
         for e in embeds.iter_mut() {
-            if let Some(img) = &e.image {
-                e.image = Some(proxy_url(state, img));
+            for slot in [&mut e.image, &mut e.thumbnail, &mut e.author_icon, &mut e.footer_icon] {
+                if let Some(img) = slot.as_deref() {
+                    if img.starts_with("http") {
+                        *slot = Some(proxy_url(state, img));
+                    }
+                }
             }
         }
     }

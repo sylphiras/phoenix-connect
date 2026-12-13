@@ -11,6 +11,7 @@ import { Modal } from "./Modal";
 import { dmName } from "./Sidebar";
 import { Captions, Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
 import { findUser } from "@/lib/mentions";
+import { SoundboardButton, useSoundBubbles } from "./Expressions";
 
 function VideoTrack({ pub, label }: { pub: TrackPublication; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -39,9 +40,15 @@ function Tile({ p, screen, actions }: { p: Participant; screen?: boolean; action
   const talking = voice.speaking.has(p.identity) && !micMuted;
   const [showVolume, setShowVolume] = useState(false);
   const isLocal = p.identity === state.me?.id;
+  const bubble = useSoundBubbles()[p.identity];
 
   return (
     <figure className={`voice-tile ${talking ? "speaking" : ""} ${screen ? "screen" : ""}`}>
+      {bubble && !screen && (
+        <span key={bubble.key} className="sound-bubble" aria-hidden="true">
+          {bubble.label}
+        </span>
+      )}
       {hasVideo ? (
         <VideoTrack pub={pub} label={screen ? t("common.voice.screen_label", { name }) : name} />
       ) : (
@@ -107,6 +114,7 @@ export function VoiceControls({ compact = false }: { compact?: boolean }) {
           <Captions />
         </button>
       )}
+      {!compact && v.canSpeak && <SoundboardButton />}
       <button onClick={() => setSettings(true)} title={t("common.voice.settings")} aria-label={t("common.voice.settings")}>
         <Settings />
       </button>

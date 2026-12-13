@@ -12,9 +12,11 @@ pub mod profile;
 pub mod reading;
 pub mod servers;
 pub mod staff;
+pub mod stickers;
 pub mod threads;
 pub mod users;
 pub mod voicemsg;
+pub mod webhooks;
 
 use crate::state::AppState;
 use axum::routing::{delete, get, patch, post, put};
@@ -280,6 +282,46 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             patch(expression::rename_emoji).delete(expression::delete_emoji),
         )
         .route("/emojis/{emoji_id}", get(expression::emoji_image))
+        // Stickers and the soundboard
+        .route(
+            "/servers/{server_id}/stickers",
+            get(stickers::list_stickers).post(stickers::create_sticker),
+        )
+        .route(
+            "/servers/{server_id}/stickers/{sticker_id}",
+            patch(stickers::edit_sticker).delete(stickers::delete_sticker),
+        )
+        .route("/stickers/{sticker_id}", get(stickers::sticker_image))
+        .route(
+            "/servers/{server_id}/soundboard-sounds",
+            get(stickers::list_sounds).post(stickers::create_sound),
+        )
+        .route(
+            "/servers/{server_id}/soundboard-sounds/{sound_id}",
+            patch(stickers::edit_sound).delete(stickers::delete_sound),
+        )
+        .route("/soundboard-sounds/{sound_id}", get(stickers::sound_file))
+        .route("/soundboard-default-sounds", get(stickers::default_sounds))
+        .route(
+            "/channels/{channel_id}/send-soundboard-sound",
+            post(stickers::play_sound),
+        )
+        // Webhooks
+        .route(
+            "/channels/{channel_id}/webhooks",
+            get(webhooks::list_channel).post(webhooks::create),
+        )
+        .route("/servers/{server_id}/webhooks", get(webhooks::list_server))
+        .route(
+            "/webhooks/{webhook_id}",
+            get(webhooks::get).patch(webhooks::edit).delete(webhooks::remove),
+        )
+        .route(
+            "/webhooks/{webhook_id}/{token}",
+            get(webhooks::get_with_token)
+                .post(webhooks::execute)
+                .delete(webhooks::remove_with_token),
+        )
         .route("/users/@me/mentions", get(expression::mentions_inbox))
         // Voice message transcripts and live captions
         .route(
