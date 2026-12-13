@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfileEffect } from "./Cosmetics";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -129,14 +130,27 @@ export function ProfileCard({
   big?: boolean;
 }) {
   const { t } = useT();
-  const accent = hexColor(user.accent_color) ?? "var(--accent)";
+  // A per-server profile wins over the main one in that server.
+  const banner = member?.banner_url || user.banner_url;
+  const bio = member?.bio || user.bio;
+  const pronouns = member?.pronouns || user.pronouns;
+  const themed = user.theme_primary != null || user.theme_accent != null;
+  const primary = hexColor(user.theme_primary);
+  const themeAccent = hexColor(user.theme_accent);
+  const accent = themeAccent ?? hexColor(user.accent_color) ?? "var(--accent)";
   const roles = server && member ? server.roles.filter((r) => member.roles.includes(r.id)).sort((a, b) => b.position - a.position) : [];
+  const style = { "--profile-accent": accent } as React.CSSProperties & Record<string, string>;
+  if (themed) {
+    style["--profile-primary"] = primary ?? "#1e1f22";
+    style["--profile-secondary"] = themeAccent ?? primary ?? "#1e1f22";
+  }
   return (
-    <div className={`profile-card ${big ? "big" : ""}`} style={{ "--profile-accent": accent } as React.CSSProperties}>
-      <div className="profile-banner" style={user.banner_url ? { backgroundImage: `url("${user.banner_url}")` } : undefined} />
+    <div className={`profile-card ${big ? "big" : ""} ${themed ? "themed" : ""}`} style={style}>
+      <ProfileEffect id={user.profile_effect} />
+      <div className="profile-banner" style={banner ? { backgroundImage: `url("${banner}")` } : undefined} />
       <div className="profile-head">
         <span className="profile-avatar">
-          <Avatar user={user} size={big ? 96 : 80} status={status} />
+          <Avatar user={user} size={big ? 96 : 80} status={status} src={member?.avatar_url} decorate />
         </span>
         {user.badges.length > 0 && (
           <ul className="profile-badges" aria-label={t("common.profile.badges")}>
@@ -154,15 +168,15 @@ export function ProfileCard({
           <h2 className="profile-name">{member?.nickname || displayName(user)}</h2>
           <div className="profile-username">
             {user.username}
-            {user.pronouns && <span> · {user.pronouns}</span>}
+            {pronouns && <span> · {pronouns}</span>}
           </div>
           {user.status_text && <div className="profile-status">{user.status_text}</div>}
         </div>
-        {user.bio && (
+        {bio && (
           <section>
             <h3>{t("common.profile.about")}</h3>
             <div className="profile-bio">
-              <Markdown text={user.bio} />
+              <Markdown text={bio} />
             </div>
           </section>
         )}

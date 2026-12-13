@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { ChannelType, displayName, has, MessageType, Perm, timedOut, type Attachment, type Channel, type Member, type Message, type Server, type User } from "@/lib/types";
+import { ChannelType, displayName, has, MessageFlag, MessageType, Perm, timedOut, type Attachment, type Channel, type Member, type Message, type Server, type User } from "@/lib/types";
 import { formatClock, formatDateTime, hexColor, useSettings } from "@/lib/settings";
 import { useProfile } from "./Profile";
 import { EmojiPicker } from "./EmojiPicker";
@@ -28,13 +28,15 @@ import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
 import { CreateThreadModal, ThreadsButton } from "./Threads";
 import { MembersToggle, NavButton } from "./HeaderControls";
-import { JoinMessage, openScreening } from "./Community";
+import { JoinMessage, openScreening, rulesPending } from "./Community";
+import { onboardingPending, openOnboarding } from "./Onboarding";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
 import { useVoice } from "@/lib/voice";
-import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRight, Flag, Forward, Hash, Hourglass, ListChecks, Megaphone, MessageSquareText, Paperclip, Pencil, Phone, Pin, Plus, Reply, ScrollText, Smile, SmilePlus, Trash2, Volume2, X } from "lucide-react";
+import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRight, Fingerprint, Flag, Forward, Hash, Hourglass, ListChecks, Megaphone, MessageSquareText, Paperclip, Pencil, Phone, Pin, Plus, Reply, ScrollText, Smile, SmilePlus, Sparkles, Trash2, Volume2, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { StickerPicker, StickerView } from "./Expressions";
+import { FollowButton } from "./Webhooks";
 import { matchCommands, runCommand } from "@/lib/commands";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
@@ -211,6 +213,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           </h1>
           {channel.topic && <p className="muted truncate">{channel.topic}</p>}
           {server && threadable && <ThreadsButton server={server} channel={channel} />}
+          {channel.type === ChannelType.ANNOUNCEMENT && channel.server_id && <FollowButton channel={channel} />}
           <ChannelNotifyButton channel={channel} />
           <PinsButton channel={channel} />
           <InboxButton />
@@ -402,8 +405,13 @@ function MessageRow({
   const showProfile = (e: React.MouseEvent) => m.author && !isBot && openProfile(m.author, e, server ?? undefined);
   const replied = m.reply_to_id ? all.find((x) => x.id === m.reply_to_id) : undefined;
 
-  const react = (emoji: string, on: boolean) =>
-    api(on ? "PUT" : "DELETE", `/channels/${m.channel_id}/messages/${m.id}/reactions/${encodeURIComponent(emoji)}/@me`).catch(() => {});
+  const [superMode, setSuperMode] = useState(false);
+  const react = (emoji: string, on: boolean, burst = false) =>
+    api(on ? "PUT" : "DELETE", `/channels/${m.channel_id}/messages/${m.id}/reactions/${encodeURIComponent(emoji)}/@me${burst ? "?type=1" : ""}`).catch(() => {});
+  const channel = server?.channels.find((c) => c.id === m.channel_id);
+  const canPublish =
+    channel?.type === ChannelType.ANNOUNCEMENT && !m.pending && (mine || canManage) && !((m.flags ?? 0) & (MessageFlag.CROSSPOSTED | MessageFlag.IS_CROSSPOST));
+  const publish = () => api("POST", `/channels/${m.channel_id}/messages/${m.id}/crosspost`).catch(() => {});
 
   const people = server ? (state.members[server.id] ?? []).map((x) => x.user) : (state.dms[m.channel_id]?.recipients ?? []);
   const startEdit = () => {
@@ -489,7 +497,7 @@ function MessageRow({
       )}
       {!grouped && (
         <button className="avatar-button" onClick={showProfile} aria-label={displayName(m.author)} tabIndex={-1}>
-          <Avatar user={m.author} size={40} />
+          <Avatar user={m.author} size={40} src={member?.avatar_url} decorate />
         </button>
       )}
       {grouped && (
@@ -503,7 +511,11 @@ function MessageRow({
             <button className="author" onClick={showProfile} style={{ color: hexColor(topRole?.color) }}>
               {member?.nickname || displayName(m.author)}
             </button>
-            {isBot && <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>}
+            {isBot && ((m.flags ?? 0) & MessageFlag.IS_CROSSPOST ? (
+              <span className="app-tag" title={t("common.follow.tag_hint")}>{t("common.follow.tag")}</span>
+            ) : (
+              <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>
+            ))}
             {m.author?.badges?.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}
@@ -536,6 +548,7 @@ function MessageRow({
             <div className={`message-content ${isMediaOnly(m.content, m.embeds) ? "media-only-link" : ""}`}>
               <Markdown text={m.content} jumbo />
               {m.edited_at && <span className="muted edited"> {t("common.chat.edited")}</span>}
+              {((m.flags ?? 0) & MessageFlag.CROSSPOSTED) > 0 && <span className="muted edited"> {t("common.follow.published")}</span>}
             </div>
           )
         )}
@@ -552,17 +565,33 @@ function MessageRow({
         )}
         {m.reactions.length > 0 && (
           <div className="reactions">
-            {m.reactions.map((r) => (
-              <button
-                key={r.emoji}
-                className={`reaction ${r.me ? "me" : ""}`}
-                aria-pressed={r.me}
-                onClick={() => react(r.emoji, !r.me)}
-                title={parseReaction(r.emoji) ? `:${parseReaction(r.emoji)!.name}:` : undefined}
-              >
-                {parseReaction(r.emoji) ? <CustomEmojiImg name={parseReaction(r.emoji)!.name} id={parseReaction(r.emoji)!.id} /> : r.emoji} {r.count}
-              </button>
-            ))}
+            {m.reactions.flatMap((r) => {
+              const custom = parseReaction(r.emoji);
+              const face = custom ? <CustomEmojiImg name={custom.name} id={custom.id} /> : r.emoji;
+              const title = custom ? `:${custom.name}:` : undefined;
+              const pills = [];
+              if ((r.burst_count ?? 0) > 0)
+                pills.push(
+                  <button
+                    key={`${r.emoji}-super`}
+                    className={`reaction super ${r.me_burst ? "me" : ""}`}
+                    aria-pressed={!!r.me_burst}
+                    onClick={() => react(r.emoji, !r.me_burst, true)}
+                    title={`${title ?? r.emoji} · ${t("common.reactions.super")}`}
+                  >
+                    <span className="burst" key={r.burst_count} />
+                    <Sparkles className="super-icon" aria-hidden="true" />
+                    <span className="emoji-wrap" key={`e${r.burst_count}`}>{face}</span> {r.burst_count}
+                  </button>,
+                );
+              if (r.count > 0)
+                pills.push(
+                  <button key={r.emoji} className={`reaction ${r.me ? "me" : ""}`} aria-pressed={r.me} onClick={() => react(r.emoji, !r.me)} title={title}>
+                    {face} {r.count}
+                  </button>,
+                );
+              return pills;
+            })}
           </div>
         )}
       </div>
@@ -574,6 +603,11 @@ function MessageRow({
           <button onClick={onReply} aria-label={t("common.chat.reply")} title={t("common.chat.reply")}>
             <Reply />
           </button>
+          {canPublish && (
+            <button onClick={publish} aria-label={t("common.follow.publish")} title={t("common.follow.publish")}>
+              <Megaphone />
+            </button>
+          )}
           {onThread && (
             <button onClick={onThread} aria-label={t("common.threads.start")} title={t("common.threads.start")}>
               <MessageSquareText />
@@ -594,6 +628,11 @@ function MessageRow({
               <Pin />
             </button>
           )}
+          {settings.developer_mode && (
+            <button onClick={() => navigator.clipboard?.writeText(m.id).catch(() => {})} aria-label={t("common.advanced.copy_id")} title={t("common.advanced.copy_id")}>
+              <Fingerprint />
+            </button>
+          )}
           {!mine && (
             <button onClick={() => setReporting(true)} aria-label={t("common.chat.report")} title={t("common.chat.report")}>
               <Flag />
@@ -610,7 +649,7 @@ function MessageRow({
                 <button
                   key={e}
                   onClick={() => {
-                    react(e, true);
+                    react(e, true, superMode);
                     setPicker(false);
                   }}
                 >
@@ -620,6 +659,15 @@ function MessageRow({
               <button onClick={() => { setPicker(false); setFullPicker(true); }} aria-label={t("common.emoji.more")} title={t("common.emoji.more")}>
                 <Plus />
               </button>
+              <button
+                className={`super-toggle ${superMode ? "on" : ""}`}
+                aria-pressed={superMode}
+                onClick={() => setSuperMode(!superMode)}
+                aria-label={t("common.reactions.super_toggle")}
+                title={t("common.reactions.super_toggle")}
+              >
+                <Sparkles />
+              </button>
             </div>
           )}
           {fullPicker && (
@@ -627,7 +675,7 @@ function MessageRow({
               className="reaction-picker"
               onClose={() => setFullPicker(false)}
               onPick={(e) => {
-                react(reactionKey(e), true);
+                react(reactionKey(e), true, superMode);
                 setFullPicker(false);
               }}
             />
@@ -979,12 +1027,23 @@ function Composer({
     return <p className="composer muted">{t("common.server.voice_soon")}</p>;
   }
   const myMember = channel.server_id ? state.servers[channel.server_id]?.member : null;
-  if (myMember?.pending && channel.server_id && state.servers[channel.server_id]?.screening?.enabled) {
+  const myServer = channel.server_id ? state.servers[channel.server_id] : undefined;
+  if (myServer && rulesPending(myServer)) {
     return (
       <p className="composer muted timeout-notice" role="status">
         <ScrollText /> {t("common.community.pending_composer")}{" "}
         <button className="link" onClick={() => openScreening(channel.server_id!)}>
           {t("common.community.read_rules")}
+        </button>
+      </p>
+    );
+  }
+  if (myServer && onboardingPending(myServer)) {
+    return (
+      <p className="composer muted timeout-notice" role="status">
+        <ListChecks /> {t("common.onboarding.pending_composer")}{" "}
+        <button className="link" onClick={() => openOnboarding(myServer.id)}>
+          {t("common.onboarding.finish_link")}
         </button>
       </p>
     );

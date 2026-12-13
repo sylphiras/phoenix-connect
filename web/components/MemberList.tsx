@@ -1,5 +1,6 @@
 "use client";
 
+import { nameplateClass } from "./Cosmetics";
 import { useEffect, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -54,8 +55,8 @@ export function MemberList({ server }: { server: Server }) {
           <ul>
             {g.items.map((m) => (
               <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""}`}>
-                <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
-                <Avatar user={m.user} size={32} status={g.status(m)} />
+                <button className={`member-button ${nameplateClass(m.user.nameplate)}`} onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
+                <Avatar user={m.user} size={32} status={g.status(m)} src={m.avatar_url} decorate />
                 <span className="truncate" style={{ color: roleColor(m) }}>
                   {m.nickname || displayName(m.user)}
                 </span>

@@ -249,7 +249,7 @@ pub async fn delete_account(
     sqlx::query(
         "UPDATE users SET username = ?, display_name = 'Deleted User', email = ?, password_hash = '!', \
          avatar_url = NULL, banner_url = NULL, bio = NULL, pronouns = NULL, status_text = NULL, \
-         accent_color = NULL, settings = NULL, totp_enabled = FALSE, totp_secret = NULL WHERE id = ?",
+         accent_color = NULL, avatar_decoration = NULL, profile_effect = NULL, nameplate = NULL, theme_primary = NULL, theme_accent = NULL, settings = NULL, totp_enabled = FALSE, totp_secret = NULL WHERE id = ?",
     )
     .bind(format!("deleted_{}", user.id))
     .bind(format!("deleted+{}@deleted.invalid", user.id))

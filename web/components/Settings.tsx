@@ -11,17 +11,21 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { ProfileCard } from "./Profile";
+import { nameplateClass, ProfileEffect } from "./Cosmetics";
+import { DECORATIONS, EFFECTS, NAMEPLATES, type Cosmetic } from "@/lib/cosmetics";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { AdvancedSection, BillingSection, CameraTest, ChatSection, MicTest, StreamerSection, SubscriptionsSection } from "./SettingsExtra";
+import { Accessibility, ArrowLeft, Bell, CircleHelp, CreditCard, Gem, Globe, MessageSquare, Radio, Wrench, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
   user: ["account", "profile", "privacy", "devices"],
-  app: ["appearance", "accessibility", "notifications", "voice", "keybinds", "language"],
+  billing: ["subscriptions", "billing"],
+  app: ["appearance", "accessibility", "voice", "chat", "notifications", "keybinds", "language", "streamer", "advanced"],
 } as const;
-type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["app"][number];
+type Section = (typeof SECTIONS)[keyof typeof SECTIONS][number];
 const ICONS: Record<Section, LucideIcon> = {
   account: User,
   profile: IdCard,
@@ -33,6 +37,11 @@ const ICONS: Record<Section, LucideIcon> = {
   voice: Mic,
   keybinds: Keyboard,
   language: Globe,
+  subscriptions: Gem,
+  billing: CreditCard,
+  chat: MessageSquare,
+  streamer: Radio,
+  advanced: Wrench,
 };
 
 function SectionIcon({ Icon }: { Icon: LucideIcon }) {
@@ -75,7 +84,7 @@ export function UserSettings() {
               <X />
             </button>
           </div>
-          {(["user", "app"] as const).map((g) => (
+          {(["user", "billing", "app"] as const).map((g) => (
             <div key={g}>
               <h3 className="settings-group">{t(`common.usettings.group_${g}`)}</h3>
               <ul>
@@ -125,12 +134,21 @@ export function UserSettings() {
           {section === "voice" && (
             <>
               <VoiceSettingsPanel />
+              <h3 className="settings-subhead">{t("common.vsettings.mic_test")}</h3>
+              <MicTest />
+              <h3 className="settings-subhead">{t("common.vsettings.video")}</h3>
+              <CameraTest />
               <h3 className="settings-subhead">{t("common.soundboard.title")}</h3>
               <SoundboardSettings />
             </>
           )}
           {section === "keybinds" && <KeybindsSection />}
           {section === "language" && <LanguageSection />}
+          {section === "chat" && <ChatSection />}
+          {section === "streamer" && <StreamerSection />}
+          {section === "advanced" && <AdvancedSection />}
+          {section === "subscriptions" && <SubscriptionsSection />}
+          {section === "billing" && <BillingSection />}
         </div>
       </section>
     </div>
@@ -197,7 +215,7 @@ function AccountSection() {
           <div>
             <dt>{t("common.usettings.email")}</dt>
             <dd>
-              {reveal ? me.email : masked}{" "}
+              <span className={reveal ? "streamer-hide" : ""}>{reveal ? me.email : masked}</span>{" "}
               <button className="link" onClick={() => setReveal(!reveal)}>
                 {t(reveal ? "common.usettings.hide" : "common.usettings.reveal")}
               </button>
@@ -431,6 +449,11 @@ interface Draft {
   accent_color: number | null;
   avatar_url: string | null;
   banner_url: string | null;
+  avatar_decoration: string | null;
+  profile_effect: string | null;
+  nameplate: string | null;
+  theme_primary: number | null;
+  theme_accent: number | null;
 }
 
 function draftOf(me: Me): Draft {
@@ -441,6 +464,11 @@ function draftOf(me: Me): Draft {
     accent_color: me.accent_color ?? null,
     avatar_url: me.avatar_url,
     banner_url: me.banner_url,
+    avatar_decoration: me.avatar_decoration ?? null,
+    profile_effect: me.profile_effect ?? null,
+    nameplate: me.nameplate ?? null,
+    theme_primary: me.theme_primary ?? null,
+    theme_accent: me.theme_accent ?? null,
   };
 }
 
@@ -540,6 +568,47 @@ function ProfileSection() {
             )}
           </div>
         </div>
+        <div className="stack tight">
+          <span className="label-text">{t("common.cosmetics.theme")}</span>
+          <p className="muted small">{t("common.cosmetics.theme_hint")}</p>
+          <div className="theme-swatches">
+            <label className="stack tight small">
+              {t("common.cosmetics.primary")}
+              <input type="color" value={hexColor(draft.theme_primary) ?? "#2b1a12"} onChange={(e) => set("theme_primary", parseInt(e.target.value.slice(1), 16))} />
+            </label>
+            <label className="stack tight small">
+              {t("common.cosmetics.accent")}
+              <input type="color" value={hexColor(draft.theme_accent) ?? "#ff6a00"} onChange={(e) => set("theme_accent", parseInt(e.target.value.slice(1), 16))} />
+            </label>
+            {(draft.theme_primary != null || draft.theme_accent != null) && (
+              <button className="link" onClick={() => setDraft((d) => ({ ...d, theme_primary: null, theme_accent: null }))}>
+                {t("common.usettings.reset")}
+              </button>
+            )}
+          </div>
+        </div>
+        <CosmeticPicker
+          title={t("common.cosmetics.decoration")}
+          items={DECORATIONS}
+          value={draft.avatar_decoration}
+          onChange={(v) => set("avatar_decoration", v)}
+          render={(id) => <Avatar user={{ ...me, avatar_url: draft.avatar_url, avatar_decoration: id }} size={44} decorate />}
+        />
+        <CosmeticPicker
+          title={t("common.cosmetics.effect")}
+          items={EFFECTS}
+          value={draft.profile_effect}
+          onChange={(v) => set("profile_effect", v)}
+          tileClass="effect"
+          render={(id) => <ProfileEffect id={id} />}
+        />
+        <CosmeticPicker
+          title={t("common.cosmetics.nameplate")}
+          items={NAMEPLATES}
+          value={draft.nameplate}
+          onChange={(v) => set("nameplate", v)}
+          render={(id) => <span className={`preview-name ${nameplateClass(id)}`}>{draft.display_name || me.username}</span>}
+        />
         <label>
           {t("common.usettings.about_me")}
           <textarea rows={5} value={draft.bio} maxLength={512} placeholder={t("common.usettings.about_placeholder")} onChange={(e) => set("bio", e.target.value)} />
@@ -568,6 +637,41 @@ function ProfileSection() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A grid of free cosmetics to pick from, with "None" first. */
+function CosmeticPicker({
+  title,
+  items,
+  value,
+  onChange,
+  render,
+  tileClass = "",
+}: {
+  title: string;
+  items: Cosmetic[];
+  value: string | null;
+  onChange: (v: string | null) => void;
+  render: (id: string) => ReactNode;
+  tileClass?: string;
+}) {
+  const { t } = useT();
+  return (
+    <div className="stack tight">
+      <span className="label-text">{title}</span>
+      <div className="cosmetic-grid" role="radiogroup" aria-label={title}>
+        <button role="radio" aria-checked={value == null} className={`cosmetic-tile ${tileClass} ${value == null ? "on" : ""}`} onClick={() => onChange(null)}>
+          <span className="muted">{t("common.cosmetics.none")}</span>
+        </button>
+        {items.map((c) => (
+          <button key={c.id} role="radio" aria-checked={value === c.id} className={`cosmetic-tile ${tileClass} ${value === c.id ? "on" : ""}`} onClick={() => onChange(c.id)}>
+            {render(c.id)}
+            <span>{t(`common.cosmetics.items.${c.id}`)}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -752,7 +856,6 @@ function AccessibilitySection() {
     <div className="stack">
       <Group>
         <Toggle label={t("common.usettings.reduced_motion")} hint={t("common.usettings.reduced_motion_hint")} checked={settings.reduced_motion} onChange={(v) => update({ reduced_motion: v })} />
-        <Toggle label={t("common.usettings.show_embeds")} hint={t("common.usettings.show_embeds_hint")} checked={settings.show_embeds} onChange={(v) => update({ show_embeds: v })} />
       </Group>
     </div>
   );

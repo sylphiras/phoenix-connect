@@ -17,6 +17,7 @@ import { api, ApiError } from "./api";
 export interface VoiceSettings {
   inputId: string;
   outputId: string;
+  cameraId: string;
   noiseSuppression: boolean;
   echoCancellation: boolean;
   autoGainControl: boolean;
@@ -36,6 +37,7 @@ const SETTINGS_KEY = "phoenix_voice_settings";
 const defaults: VoiceSettings = {
   inputId: "default",
   outputId: "default",
+  cameraId: "default",
   noiseSuppression: true,
   echoCancellation: true,
   autoGainControl: true,
@@ -194,7 +196,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             autoGainControl: s.autoGainControl,
           },
           audioOutput: { deviceId: s.outputId },
-          videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+          videoCaptureDefaults: { resolution: VideoPresets.h720.resolution, ...(s.cameraId !== "default" ? { deviceId: s.cameraId } : {}) },
           publishDefaults: {
             videoEncoding: VideoPresets.h720.encoding,
             screenShareEncoding: ScreenSharePresets.h720fps30.encoding,
@@ -350,6 +352,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         if (room) {
           if (patch.inputId) room.switchActiveDevice("audioinput", patch.inputId).catch(() => {});
           if (patch.outputId) room.switchActiveDevice("audiooutput", patch.outputId).catch(() => {});
+          if (patch.cameraId) room.switchActiveDevice("videoinput", patch.cameraId).catch(() => {});
           if (patch.noiseSuppression !== undefined || patch.echoCancellation !== undefined || patch.autoGainControl !== undefined) {
             const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
             mic?.mediaStreamTrack

@@ -193,11 +193,14 @@ pub async fn join(
         let server = models::load_server(&state.db, sid)
             .await?
             .ok_or(ApiError::NotFound("Server"))?;
-        let pending = crate::routes::community::screening_on(&server);
-        sqlx::query("INSERT INTO members (server_id, user_id, pending) VALUES (?, ?, ?)")
+        let screening = crate::routes::community::screening_on(&server);
+        let onboarding = crate::routes::onboarding::onboarding_on(&server);
+        sqlx::query("INSERT INTO members (server_id, user_id, pending, rules_accepted, onboarded) VALUES (?, ?, ?, ?, ?)")
             .bind(sid)
             .bind(user_id)
-            .bind(pending)
+            .bind(screening || onboarding)
+            .bind(!screening)
+            .bind(!onboarding)
             .execute(&state.db)
             .await?;
         let member = models::load_member(&state.db, sid, user_id).await?;

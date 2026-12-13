@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { channelPrefs, serverPrefs } from "@/lib/notify";
-import { useSettings } from "@/lib/settings";
-import type { Channel, NotifyLevel, NotifyOverride, Server } from "@/lib/types";
+import { uploadMedia, useSettings } from "@/lib/settings";
+import { has, Perm, type Channel, type NotifyLevel, type NotifyOverride, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
+import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { Bell, BellOff } from "lucide-react";
 
@@ -119,16 +120,43 @@ export function ChannelNotifyButton({ channel }: { channel: Channel }) {
   );
 }
 
-/** Your nickname in one server. */
+/** Your profile in one server: nickname, avatar, banner, bio and pronouns just for here. */
 export function NicknameModal({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
   const { state } = useApp();
-  const [nick, setNick] = useState(server.member?.nickname ?? "");
+  const m = server.member;
+  const me = state.me;
+  const [nick, setNick] = useState(m?.nickname ?? "");
+  const [avatar, setAvatar] = useState(m?.avatar_url ?? "");
+  const [banner, setBanner] = useState(m?.banner_url ?? "");
+  const [bio, setBio] = useState(m?.bio ?? "");
+  const [pronouns, setPronouns] = useState(m?.pronouns ?? "");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const canNick = has(server.permissions, Perm.CHANGE_NICKNAME);
+  const upload = (set: (v: string) => void) => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setBusy(true);
+    try {
+      set(await uploadMedia(f));
+    } catch (err) {
+      setError(String((err as Error).message ?? err));
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api("PATCH", `/servers/${server.id}/members/@me`, { nickname: nick.trim() });
+      await api("PATCH", `/servers/${server.id}/members/@me`, {
+        ...(canNick ? { nickname: nick.trim() } : {}),
+        avatar_url: avatar,
+        banner_url: banner,
+        bio: bio.trim(),
+        pronouns: pronouns.trim(),
+      });
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -136,11 +164,36 @@ export function NicknameModal({ server, onClose }: { server: Server; onClose: ()
   };
   return (
     <Modal title={t("common.notify.server_profile")} onClose={onClose}>
-      <form className="stack" onSubmit={save}>
-        <p className="muted small">{t("common.notify.nickname_hint")}</p>
+      <form className="stack server-profile-form" onSubmit={save}>
+        <p className="muted small">{t("common.server_profile.hint", { server: server.name })}</p>
+        <div className="server-profile-preview" style={{ backgroundImage: banner || me?.banner_url ? `url(${banner || me?.banner_url})` : undefined }}>
+          <Avatar user={me} size={72} src={avatar || null} decorate />
+        </div>
+        <div className="row wrap">
+          <label className="button-like">
+            {t("common.server_profile.change_avatar")}
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={upload(setAvatar)} />
+          </label>
+          {avatar && <button type="button" onClick={() => setAvatar("")}>{t("common.server_profile.reset_avatar")}</button>}
+          <label className="button-like">
+            {t("common.server_profile.change_banner")}
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={upload(setBanner)} />
+          </label>
+          {banner && <button type="button" onClick={() => setBanner("")}>{t("common.server_profile.reset_banner")}</button>}
+        </div>
+        {canNick && (
+          <label>
+            {t("common.notify.nickname")}
+            <input value={nick} maxLength={32} placeholder={me?.display_name || me?.username} onChange={(e) => setNick(e.target.value)} autoFocus />
+          </label>
+        )}
         <label>
-          {t("common.notify.nickname")}
-          <input value={nick} maxLength={32} placeholder={state.me?.display_name || state.me?.username} onChange={(e) => setNick(e.target.value)} autoFocus />
+          {t("common.server_profile.pronouns")}
+          <input value={pronouns} maxLength={40} placeholder={me?.pronouns ?? ""} onChange={(e) => setPronouns(e.target.value)} />
+        </label>
+        <label>
+          {t("common.server_profile.bio")}
+          <textarea value={bio} maxLength={512} rows={3} placeholder={me?.bio ?? ""} onChange={(e) => setBio(e.target.value)} />
         </label>
         {error && (
           <p className="error" role="alert">
@@ -151,7 +204,7 @@ export function NicknameModal({ server, onClose }: { server: Server; onClose: ()
           <button type="button" onClick={onClose}>
             {t("common.usettings.cancel")}
           </button>
-          <button className="primary">{t("common.usettings.save")}</button>
+          <button className="primary" disabled={busy}>{t("common.usettings.save")}</button>
         </div>
       </form>
     </Modal>
