@@ -617,6 +617,13 @@ fn transcript_state<S: serde::Serializer>(v: &Option<u8>, s: S) -> Result<S::Ok,
 
 const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description, duration_secs, waveform, transcript, NULLIF(transcript_status, 0) AS transcript_status";
 
+/// True for a link to a file uploaded to this server (directly or through the CDN).
+pub fn is_own_attachment(state: &AppState, url: &str) -> bool {
+    let cdn = state.cfg.cdn.url.as_str();
+    let path = if cdn.is_empty() { url } else { url.strip_prefix(cdn).unwrap_or(url) };
+    path.starts_with("/api/v1/attachments/")
+}
+
 fn attachment_url(state: &AppState, a: &Attachment) -> String {
     let sig = crate::sign::sign(&state.secret, &format!("att:{}", a.id));
     let name: String = a

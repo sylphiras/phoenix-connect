@@ -18,6 +18,19 @@ pub struct Config {
     pub gifs: GifsConfig,
     pub cluster: ClusterConfig,
     pub cdn: CdnConfig,
+    /// Connected accounts: `[connections.github] client_id = "..." client_secret = "..."`.
+    /// A service shows up in settings once it has a client id (Steam: `enabled = true`).
+    pub connections: std::collections::HashMap<String, ConnectionProvider>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct ConnectionProvider {
+    pub client_id: String,
+    pub client_secret: String,
+    /// Steam only: turn it on (it needs no client id). `api_key` fetches the Steam display name.
+    pub enabled: bool,
+    pub api_key: String,
 }
 
 /// Running more than one Phoenix node behind a load balancer. See docs/scaling.md.
@@ -208,6 +221,7 @@ impl Default for Config {
             gifs: GifsConfig::default(),
             cluster: ClusterConfig::default(),
             cdn: CdnConfig::default(),
+            connections: Default::default(),
         }
     }
 }
@@ -310,6 +324,26 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_CDN_URL") {
             cfg.cdn.url = v.trim_end_matches('/').to_owned();
+        }
+        // PHOENIX_CONNECT_GITHUB_ID / PHOENIX_CONNECT_GITHUB_SECRET, PHOENIX_CONNECT_STEAM_KEY ...
+        for (k, v) in std::env::vars() {
+            let Some(rest) = k.strip_prefix("PHOENIX_CONNECT_") else {
+                continue;
+            };
+            let Some((name, field)) = rest.rsplit_once('_') else {
+                continue;
+            };
+            let p = cfg.connections.entry(name.to_lowercase()).or_default();
+            match field {
+                "ID" => p.client_id = v,
+                "SECRET" => p.client_secret = v,
+                "KEY" => {
+                    p.api_key = v;
+                    p.enabled = true;
+                }
+                "ENABLED" => p.enabled = v == "1" || v.eq_ignore_ascii_case("true"),
+                _ => {}
+            }
         }
         if let Ok(v) = std::env::var("PHOENIX_PUBLIC_URL") {
             cfg.server.public_url = v;

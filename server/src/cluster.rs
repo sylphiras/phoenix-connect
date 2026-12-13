@@ -36,18 +36,27 @@ pub enum BusMsg {
         user_id: u64,
         /// None: no connections left on that node.
         status: Option<String>,
+        #[serde(default)]
+        activities: Vec<serde_json::Value>,
+    },
+    ServerActivity {
+        user_id: u64,
+        source: String,
+        activity: Option<serde_json::Value>,
     },
     Voice {
         user_id: u64,
         state: Option<VoiceState>,
     },
     Heartbeat {
-        presence: Vec<(u64, String)>,
+        presence: Vec<(u64, crate::gateway::RemotePresence)>,
     },
     /// A node just started and wants everyone's voice states.
     Hello,
     VoiceSnapshot {
         states: Vec<(u64, VoiceState)>,
+        #[serde(default)]
+        activities: Vec<(u64, String, serde_json::Value)>,
     },
 }
 
@@ -169,8 +178,12 @@ fn handle(state: &AppState, node: u16, msg: BusMsg) {
             });
             gw.deliver_remote(ev);
         }
-        BusMsg::Presence { user_id, status } => {
-            if gw.remote_presence(node, user_id, status) {
+        BusMsg::Presence {
+            user_id,
+            status,
+            activities,
+        } => {
+            if gw.remote_presence(node, user_id, status, activities) {
                 let state = state.clone();
                 tokio::spawn(async move {
                     crate::gateway::broadcast_presence(&state, user_id, "offline").await;
@@ -186,12 +199,22 @@ fn handle(state: &AppState, node: u16, msg: BusMsg) {
             gw.remote_heartbeat(node, None);
             gw.publish_voice_snapshot();
         }
-        BusMsg::VoiceSnapshot { states } => {
+        BusMsg::VoiceSnapshot { states, activities } => {
             for (uid, vs) in states {
                 if gw.voice_state(uid).is_none() {
                     gw.remote_voice(uid, Some(vs));
                 }
             }
+            for (uid, source, a) in activities {
+                gw.apply_server_activity(uid, &source, Some(a));
+            }
+        }
+        BusMsg::ServerActivity {
+            user_id,
+            source,
+            activity,
+        } => {
+            gw.apply_server_activity(user_id, &source, activity);
         }
     }
 }
@@ -310,19 +333,30 @@ mod tests {
     fn presence_spans_nodes() {
         let gw = Gateway::new();
         // Someone is connected on node 7 with Do Not Disturb.
-        assert!(!gw.remote_presence(7, 42, Some("dnd".into())));
+        assert!(!gw.remote_presence(7, 42, Some("dnd".into()), vec![json!({ "name": "Chess" })]));
+        assert_eq!(gw.activities_of(42)[0]["name"], "Chess");
         assert!(gw.is_connected(42));
         assert_eq!(gw.status_of(42), "dnd");
         assert_eq!(gw.online_count(), 1);
         // Invisible on another node still reads as offline.
-        gw.remote_presence(7, 43, Some("invisible".into()));
+        gw.remote_presence(7, 43, Some("invisible".into()), vec![json!({ "name": "Hidden" })]);
+        assert!(gw.activities_of(43).is_empty());
         assert_eq!(gw.status_of(43), "offline");
         assert!(gw.is_connected(43));
         // A snapshot replaces what we knew about that node.
-        gw.remote_heartbeat(7, Some(vec![(44, "idle".into())]));
+        gw.remote_heartbeat(
+            7,
+            Some(vec![(
+                44,
+                crate::gateway::RemotePresence {
+                    status: "idle".into(),
+                    activities: vec![],
+                },
+            )]),
+        );
         assert!(!gw.is_connected(42));
         assert_eq!(gw.status_of(44), "idle");
-        assert!(!gw.remote_presence(7, 44, None));
+        assert!(!gw.remote_presence(7, 44, None, vec![]));
         assert_eq!(gw.status_of(44), "offline");
     }
 }

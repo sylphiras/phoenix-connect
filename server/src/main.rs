@@ -1,12 +1,14 @@
 //! Phoenix Connect server: REST API (`/api/v1`) and WebSocket gateway (`/gateway`)
 //! in one binary, plus the admin commands the `phoenix` CLI calls.
 
+mod activity;
 mod admin;
 mod audit;
 mod auth;
 mod automod;
 mod cluster;
 mod config;
+mod connections;
 mod embeds;
 mod error;
 mod gateway;
@@ -185,7 +187,16 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> anyhow::Result<()> {
-    MIGRATOR.run(&db).await.context("running migrations")?;
+    // Several nodes may start at once; if another one is migrating, wait and check again.
+    let mut tries = 0;
+    while let Err(e) = MIGRATOR.run(&db).await {
+        tries += 1;
+        if tries >= 5 {
+            return Err(e).context("running migrations");
+        }
+        tracing::warn!("migrations didn't apply ({e}); retrying (another node may be migrating)");
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
     routes::staff::mark_started();
     let bind = cfg.server.bind.clone();
     let secret = sign::load_secret(&db).await?;
@@ -222,6 +233,7 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
+    tokio::spawn(connections::spotify_loop(state.clone()));
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))

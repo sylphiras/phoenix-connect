@@ -5,7 +5,7 @@
 //! 2. Client sends `identify` with `{ "token": "phx_..." }` within 10 seconds.
 //! 3. Server sends `dispatch` `READY` with the user, servers, channels, roles, DMs, friends and presences.
 //! 4. Client sends `heartbeat` every interval; server replies `heartbeat_ack`.
-//! 5. Client may send `presence_update` with `{ "status": "online|idle|dnd|invisible" }`.
+//! 5. Client may send `presence_update` with `{ "status": "online|idle|dnd|invisible", "activities"?: [...] }`.
 //! 6. Server sends `dispatch` events (MESSAGE_CREATE, TYPING_START, ...) as they happen.
 
 use crate::auth::{user_for_token, AuthUser};
@@ -58,13 +58,23 @@ pub struct Event {
 struct Presence {
     status: String,
     connections: usize,
+    /// What they're doing, as set by their client (a game, a stream...).
+    activities: Vec<Value>,
+}
+
+/// One person's status and client activities on some node.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RemotePresence {
+    pub status: String,
+    #[serde(default)]
+    pub activities: Vec<Value>,
 }
 
 /// What another node told us about itself.
 struct RemoteNode {
     last_seen: Instant,
-    /// user id -> status for everyone with the app open on that node.
-    presence: HashMap<u64, String>,
+    /// Everyone with the app open on that node.
+    presence: HashMap<u64, RemotePresence>,
 }
 
 /// A node that has said nothing for this long is treated as gone.
@@ -86,6 +96,8 @@ pub struct Gateway {
     /// People whose last connection here closed while another node still had them. If that node
     /// then reports them gone, we announce them offline (it may have checked before we did).
     deferred_offline: Mutex<HashMap<u64, Instant>>,
+    /// Activities the server itself sets (Spotify listening), by user then source.
+    server_activities: Mutex<HashMap<u64, HashMap<String, Value>>>,
 }
 
 impl Default for Gateway {
@@ -106,6 +118,7 @@ impl Gateway {
             leader: AtomicBool::new(true),
             node_id: AtomicU16::new(0),
             deferred_offline: Mutex::new(HashMap::new()),
+            server_activities: Mutex::new(HashMap::new()),
         }
     }
 
@@ -167,8 +180,9 @@ impl Gateway {
             .iter()
             .map(|(k, v)| (*k, v.clone()))
             .collect();
-        if !states.is_empty() {
-            self.publish(crate::cluster::BusMsg::VoiceSnapshot { states });
+        let activities = self.server_activity_snapshot();
+        if !states.is_empty() || !activities.is_empty() {
+            self.publish(crate::cluster::BusMsg::VoiceSnapshot { states, activities });
         }
     }
 
@@ -200,11 +214,89 @@ impl Gateway {
     }
 
     fn remote_status(&self, user_id: u64) -> Option<String> {
+        self.remote_presence_of(user_id).map(|p| p.status)
+    }
+
+    fn remote_presence_of(&self, user_id: u64) -> Option<RemotePresence> {
         self.remote
             .lock()
             .unwrap()
             .values()
             .find_map(|n| n.presence.get(&user_id).cloned())
+    }
+
+    /// What someone is doing right now: their clients' activities (games, streams) and any the
+    /// server adds (Spotify). Empty when they're offline or invisible.
+    pub fn activities_of(&self, user_id: u64) -> Vec<Value> {
+        if self.status_of(user_id) == "offline" {
+            return Vec::new();
+        }
+        let local = {
+            let map = self.presence.lock().unwrap();
+            map.get(&user_id)
+                .filter(|p| p.connections > 0)
+                .map(|p| p.activities.clone())
+        };
+        let mut out = local
+            .or_else(|| self.remote_presence_of(user_id).map(|p| p.activities))
+            .unwrap_or_default();
+        if let Some(extra) = self.server_activities.lock().unwrap().get(&user_id) {
+            let mut sources: Vec<_> = extra.iter().collect();
+            sources.sort_by(|a, b| a.0.cmp(b.0));
+            out.extend(sources.into_iter().map(|(_, v)| v.clone()));
+        }
+        out
+    }
+
+    /// Set or clear an activity that the server manages for someone (e.g. "spotify").
+    /// Returns true if it changed.
+    pub fn set_server_activity(&self, user_id: u64, source: &str, activity: Option<Value>) -> bool {
+        let changed = self.apply_server_activity(user_id, source, activity.clone());
+        if changed {
+            self.publish(crate::cluster::BusMsg::ServerActivity {
+                user_id,
+                source: source.to_owned(),
+                activity,
+            });
+        }
+        changed
+    }
+
+    pub(crate) fn apply_server_activity(
+        &self,
+        user_id: u64,
+        source: &str,
+        activity: Option<Value>,
+    ) -> bool {
+        let mut map = self.server_activities.lock().unwrap();
+        let entry = map.entry(user_id).or_default();
+        let changed = match &activity {
+            Some(a) => entry.get(source) != Some(a),
+            None => entry.contains_key(source),
+        };
+        match activity {
+            Some(a) => {
+                entry.insert(source.to_owned(), a);
+            }
+            None => {
+                entry.remove(source);
+            }
+        }
+        if entry.is_empty() {
+            map.remove(&user_id);
+        }
+        changed
+    }
+
+    /// People the server manages activities for, with their sources.
+    pub fn server_activity_users(&self, source: &str) -> Vec<u64> {
+        self.server_activities
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, m)| m.contains_key(source))
+            .map(|(u, _)| *u)
+            .collect()
     }
 
     pub fn is_connected(&self, user_id: u64) -> bool {
@@ -298,21 +390,30 @@ impl Gateway {
 
     /// Returns the visible status if the user just came online (on any node).
     fn connect(&self, user_id: u64) -> Option<String> {
-        let elsewhere = self.remote_status(user_id);
+        let elsewhere = self.remote_presence_of(user_id);
         let mut map = self.presence.lock().unwrap();
         let p = map.entry(user_id).or_insert_with(|| Presence {
             // Keep the status they already have on another node (Do Not Disturb, Invisible...).
-            status: elsewhere.clone().unwrap_or_else(|| "online".into()),
+            status: elsewhere
+                .as_ref()
+                .map(|e| e.status.clone())
+                .unwrap_or_else(|| "online".into()),
             connections: 0,
+            activities: elsewhere
+                .as_ref()
+                .map(|e| e.activities.clone())
+                .unwrap_or_default(),
         });
         p.connections += 1;
         let first = p.connections == 1;
         let status = p.status.clone();
+        let activities = p.activities.clone();
         drop(map);
         if first {
             self.publish(crate::cluster::BusMsg::Presence {
                 user_id,
                 status: Some(status.clone()),
+                activities,
             });
         }
         (first && elsewhere.is_none() && status != "invisible").then_some(status)
@@ -334,6 +435,7 @@ impl Gateway {
         self.publish(crate::cluster::BusMsg::Presence {
             user_id,
             status: None,
+            activities: Vec::new(),
         });
         if !was_visible {
             return false;
@@ -347,32 +449,59 @@ impl Gateway {
         true
     }
 
-    fn set_status(&self, user_id: u64, status: &str) -> String {
+    /// Change someone's status, and their activities when given. Returns the visible status.
+    fn set_status(&self, user_id: u64, status: &str, activities: Option<Vec<Value>>) -> String {
         let mut map = self.presence.lock().unwrap();
+        let mut current = Vec::new();
         if let Some(p) = map.get_mut(&user_id) {
             p.status = status.into();
+            if let Some(a) = activities {
+                p.activities = a;
+            }
+            current = p.activities.clone();
         }
         drop(map);
         self.publish(crate::cluster::BusMsg::Presence {
             user_id,
             status: Some(status.into()),
+            activities: current,
         });
         self.status_of(user_id)
     }
 
     /// Everyone connected to this node and their status, for heartbeats to other nodes.
-    pub(crate) fn local_presence(&self) -> Vec<(u64, String)> {
+    pub(crate) fn local_presence(&self) -> Vec<(u64, RemotePresence)> {
         self.presence
             .lock()
             .unwrap()
             .iter()
             .filter(|(_, p)| p.connections > 0)
-            .map(|(id, p)| (*id, p.status.clone()))
+            .map(|(id, p)| {
+                (
+                    *id,
+                    RemotePresence {
+                        status: p.status.clone(),
+                        activities: p.activities.clone(),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Server-managed activities, for a node that just joined.
+    pub(crate) fn server_activity_snapshot(&self) -> Vec<(u64, String, Value)> {
+        let map = self.server_activities.lock().unwrap();
+        map.iter()
+            .flat_map(|(u, m)| m.iter().map(move |(s, v)| (*u, s.clone(), v.clone())))
             .collect()
     }
 
     /// Another node said it's alive (and, with a snapshot, exactly who is connected there).
-    pub(crate) fn remote_heartbeat(&self, node: u16, snapshot: Option<Vec<(u64, String)>>) {
+    pub(crate) fn remote_heartbeat(
+        &self,
+        node: u16,
+        snapshot: Option<Vec<(u64, RemotePresence)>>,
+    ) {
         let mut remote = self.remote.lock().unwrap();
         let n = remote.entry(node).or_insert_with(|| RemoteNode {
             last_seen: Instant::now(),
@@ -386,7 +515,13 @@ impl Gateway {
 
     /// Another node's user connected, disconnected or changed status. Returns true when this
     /// node should announce them offline.
-    pub(crate) fn remote_presence(&self, node: u16, user_id: u64, status: Option<String>) -> bool {
+    pub(crate) fn remote_presence(
+        &self,
+        node: u16,
+        user_id: u64,
+        status: Option<String>,
+        activities: Vec<Value>,
+    ) -> bool {
         let gone = status.is_none();
         {
             let mut remote = self.remote.lock().unwrap();
@@ -397,7 +532,13 @@ impl Gateway {
             n.last_seen = Instant::now();
             match &status {
                 Some(s) => {
-                    n.presence.insert(user_id, s.clone());
+                    n.presence.insert(
+                        user_id,
+                        RemotePresence {
+                            status: s.clone(),
+                            activities: activities.clone(),
+                        },
+                    );
                 }
                 None => {
                     n.presence.remove(&user_id);
@@ -408,6 +549,7 @@ impl Gateway {
         if let Some(s) = status {
             if let Some(p) = self.presence.lock().unwrap().get_mut(&user_id) {
                 p.status = s;
+                p.activities = activities;
             }
         }
         if !gone {
@@ -450,8 +592,8 @@ impl Gateway {
         };
         let mut gone = Vec::new();
         for n in dead {
-            for (uid, status) in n.presence {
-                if status != "invisible" && !self.is_connected(uid) {
+            for (uid, p) in n.presence {
+                if p.status != "invisible" && !self.is_connected(uid) {
                     gone.push(uid);
                 }
             }
@@ -462,10 +604,15 @@ impl Gateway {
 
 pub async fn broadcast_presence(state: &AppState, user_id: u64, status: &str) {
     if let Ok(audience) = models::presence_audience(&state.db, user_id).await {
+        let activities = if status == "offline" {
+            Vec::new()
+        } else {
+            state.gateway.activities_of(user_id)
+        };
         state.gateway.dispatch(
             Target::Users(audience),
             "PRESENCE_UPDATE",
-            json!({ "user_id": user_id.to_string(), "status": status }),
+            json!({ "user_id": user_id.to_string(), "status": status, "activities": activities }),
         );
     }
 }
@@ -600,9 +747,13 @@ async fn run(socket: WebSocket, state: AppState) {
                                 }
                             }
                             "presence_update" => {
-                                let status = f.d.get("status").and_then(Value::as_str).unwrap_or("online");
-                                if ["online", "idle", "dnd", "invisible"].contains(&status) {
-                                    let visible = state.gateway.set_status(user.id, status);
+                                let current = state.gateway.status_of(user.id);
+                                let status = f.d.get("status").and_then(Value::as_str)
+                                    .unwrap_or(if current == "offline" { "online" } else { current.as_str() })
+                                    .to_owned();
+                                let activities = f.d.get("activities").map(crate::activity::sanitize_all);
+                                if ["online", "idle", "dnd", "invisible"].contains(&status.as_str()) {
+                                    let visible = state.gateway.set_status(user.id, &status, activities);
                                     broadcast_presence(&state, user.id, &visible).await;
                                 }
                             }
@@ -838,7 +989,11 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
     let presences: Vec<Value> = audience
         .into_iter()
         .filter(|id| *id != user.id)
-        .map(|id| json!({ "user_id": id.to_string(), "status": state.gateway.status_of(id) }))
+        .map(|id| json!({
+            "user_id": id.to_string(),
+            "status": state.gateway.status_of(id),
+            "activities": state.gateway.activities_of(id),
+        }))
         .filter(|p| p["status"] != "offline")
         .collect();
     Ok(json!({

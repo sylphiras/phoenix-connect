@@ -82,6 +82,18 @@ gb.ws.send(JSON.stringify({ op: "presence_update", d: { status: "dnd" } }));
 const p = await ga.next("PRESENCE_UPDATE", (d) => d.user_id === b.user.id && d.status === "dnd");
 check(p.status === "dnd", "a status change on node B reaches node A");
 
+// Rich presence: a game set on node B shows on node A.
+gb.ws.send(JSON.stringify({ op: "presence_update", d: { activities: [{ type: 0, name: "Factorio", details: "Building a base", timestamps: { start: Date.now() }, junk: 1 }] } }));
+const pa = await ga.next("PRESENCE_UPDATE", (d) => d.user_id === b.user.id && d.activities?.length === 1);
+check(pa.activities[0].name === "Factorio" && pa.status === "dnd" && !("junk" in pa.activities[0]), "rich presence crosses nodes, cleaned, and keeps the status");
+const withGame = await call(A_BASE, "GET", `/users/${b.user.id}/profile`, a.token);
+check(withGame.activities?.[0]?.name === "Factorio" && Array.isArray(withGame.connections), "profiles show activities and connections");
+const games = await call(A_BASE, "GET", "/applications/detectable");
+check(games.length > 50 && games.every((g) => g.executables.length), "detectable games list");
+const providers = await call(A_BASE, "GET", "/connections");
+check(Array.isArray(providers), "connection services list");
+check((await call(A_BASE, "GET", "/users/@me/connections", a.token)).length === 0, "no connections yet");
+
 // A second device on node A follows bob's status.
 const gb2 = await gateway(A_BASE, b.token);
 const me2 = await call(A_BASE, "GET", `/users/${b.user.id}/profile`, a.token).catch(() => null);
