@@ -103,12 +103,14 @@ export function SoundboardEffects() {
   const { state } = useApp();
   const { settings } = useSettings();
   const voice = useVoice();
-  const live = useRef({ deaf: voice.deafened, volume: userVolume(settings.soundboard?.volume) });
-  live.current = { deaf: voice.deafened, volume: userVolume(settings.soundboard?.volume) };
+  // Only the device that's actually in the call plays sounds, not your other tabs or devices.
+  const here = () => ({ deaf: voice.deafened, volume: userVolume(settings.soundboard?.volume), channel: voice.room ? voice.channelId : null });
+  const live = useRef(here());
+  live.current = here();
   useEffect(() => {
     const on = (e: Event) => {
       const { t, d } = (e as CustomEvent<{ t: string; d: { sound_id: string; sound_volume: number; sound_url?: string | null; user_id: string; emoji?: string | null; sound_name?: string; channel_id: string } }>).detail;
-      if (t !== "VOICE_CHANNEL_EFFECT_SEND" || live.current.deaf) return;
+      if (t !== "VOICE_CHANNEL_EFFECT_SEND" || live.current.deaf || live.current.channel !== d.channel_id) return;
       playSound(d.sound_id, d.sound_volume * live.current.volume, d.sound_url);
       window.dispatchEvent(new CustomEvent("phoenix:sound", { detail: d }));
     };

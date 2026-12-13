@@ -306,7 +306,7 @@ pub async fn update_settings(
                 .bind(sid)
                 .fetch_all(&state.db)
                 .await?;
-        sqlx::query("UPDATE members SET pending = FALSE WHERE server_id = ?")
+        sqlx::query("UPDATE members SET rules_accepted = TRUE, pending = NOT onboarded WHERE server_id = ?")
             .bind(sid)
             .execute(&state.db)
             .await?;
@@ -317,7 +317,7 @@ pub async fn update_settings(
     Ok(())
 }
 
-async fn member_changed(state: &AppState, sid: u64, uid: u64) {
+pub async fn member_changed(state: &AppState, sid: u64, uid: u64) {
     if let Ok(Some(m)) = models::load_member(&state.db, sid, uid).await {
         state
             .gateway
@@ -370,7 +370,7 @@ pub async fn accept_screening(
 ) -> ApiResult<Json<Value>> {
     let sid = id(&server_id)?;
     let changed = sqlx::query(
-        "UPDATE members SET pending = FALSE WHERE server_id = ? AND user_id = ? AND pending",
+        "UPDATE members SET rules_accepted = TRUE, pending = NOT onboarded WHERE server_id = ? AND user_id = ? AND NOT rules_accepted",
     )
     .bind(sid)
     .bind(user.id)

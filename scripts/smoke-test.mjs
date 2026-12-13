@@ -584,6 +584,95 @@ const history = await call("GET", `/channels/${general.id}/messages?limit=20`, b
 check(history.some((m) => m.id === hookMsg.id && m.author.username === "CI Bot"), "webhook posts stay after the webhook is deleted");
 }
 
+
+// ---------- Round 2: super reactions, profiles, onboarding, following ----------
+{
+const fail = async (p) => { try { await p; return null; } catch (e) { return String(e.message); } };
+// Super reactions
+const target = await call("POST", `/channels/${general.id}/messages`, a.token, { content: "react to me" });
+await call("PUT", `/channels/${general.id}/messages/${target.id}/reactions/${encodeURIComponent("🔥")}/@me?type=1`, b.token);
+const burst = await ga.next("REACTION_ADD", (d) => d.message_id === target.id);
+check(burst.burst === true, "super reactions arrive marked as burst");
+await call("PUT", `/channels/${general.id}/messages/${target.id}/reactions/${encodeURIComponent("🔥")}/@me`, a.token);
+let got = await call("GET", `/channels/${general.id}/messages/${target.id}`, b.token);
+let fire = got.reactions.find((r) => r.emoji === "🔥");
+check(fire && fire.count === 1 && fire.burst_count === 1 && fire.me_burst === true && fire.me === false, "normal and super reactions are counted separately");
+await call("DELETE", `/channels/${general.id}/messages/${target.id}/reactions/${encodeURIComponent("🔥")}/@me?type=1`, b.token);
+got = await call("GET", `/channels/${general.id}/messages/${target.id}`, b.token);
+fire = got.reactions.find((r) => r.emoji === "🔥");
+check(fire && fire.burst_count === 0 && fire.count === 1, "super reactions can be removed on their own");
+
+// Per-server profiles and cosmetics
+const sp = await call("PATCH", `/servers/${server.id}/members/@me`, b.token, { bio: "Here for the memes", pronouns: "they/them" });
+check(sp.bio === "Here for the memes" && sp.pronouns === "they/them", "per-server bio and pronouns save");
+check(!!(await fail(call("PATCH", `/servers/${server.id}/members/@me`, b.token, { avatar_url: "https://evil.example/x.png" }))), "per-server avatars must be uploads");
+const cos = await call("PATCH", "/users/@me", b.token, { avatar_decoration: "phoenix_wings", profile_effect: "embers", nameplate: "lava", theme_primary: 0x221133, theme_accent: 0xff6a00 });
+check(cos.avatar_decoration === "phoenix_wings" && cos.profile_effect === "embers" && cos.nameplate === "lava" && cos.theme_accent === 0xff6a00, "cosmetics and profile theme save");
+check(!!(await fail(call("PATCH", "/users/@me", b.token, { avatar_decoration: "nope" }))), "unknown cosmetics are refused");
+const members = await call("GET", `/servers/${server.id}/members`, a.token);
+const bm = members.find((m) => m.user.id === b.user.id);
+check(bm.bio === "Here for the memes" && bm.user.nameplate === "lava", "the member list carries server profiles and nameplates");
+const cleared = await call("PATCH", "/users/@me", b.token, { profile_effect: null });
+check(cleared.profile_effect === null && cleared.nameplate === "lava", "a cosmetic can be taken off on its own");
+
+// Onboarding with requirements
+const gamers = await call("POST", `/servers/${server.id}/roles`, a.token, { name: "Gamers" });
+const modsRole = await call("POST", `/servers/${server.id}/roles`, a.token, { name: "Helpers", permissions: String(1 << 13) });
+check(!!(await fail(call("PUT", `/servers/${server.id}/onboarding`, a.token, { enabled: true, prompts: [{ title: "x", options: [{ title: "y", role_ids: [modsRole.id] }] }] }))), "onboarding can't hand out moderator roles");
+check(!!(await fail(call("PUT", `/servers/${server.id}/onboarding`, b.token, { enabled: true, prompts: [] }))), "only managers can change onboarding");
+const ob = await call("PUT", `/servers/${server.id}/onboarding`, a.token, {
+  enabled: true,
+  requirements: { account_age_days: 3, require_avatar: false, require_2fa: false },
+  default_channel_id: general.id,
+  prompts: [{ title: "What do you play?", required: true, single_select: false, options: [{ title: "Games", emoji: "🎮", role_ids: [gamers.id] }, { title: "Just chatting" }] }],
+});
+check(ob.prompts[0].id && ob.prompts[0].options[0].id, "onboarding questions get ids");
+const c = await call("POST", "/auth/register", null, { username: `obie_${tag}`, email: `obie_${tag}@example.com`, password: "correct horse battery" });
+const inv2 = await call("POST", `/channels/${general.id}/invites`, a.token, {});
+await call("POST", `/invites/${inv2.code}`, c.token);
+const mine = await call("GET", `/servers/${server.id}/onboarding/@me`, c.token);
+check(mine.onboarded === false && mine.requirements.some((r) => r.key === "account_age" && !r.met), "new members see onboarding and unmet requirements");
+check(!!(await fail(call("POST", `/channels/${general.id}/messages`, c.token, { content: "hi" }))), "members can't talk before onboarding");
+const answers = { [ob.prompts[0].id]: [ob.prompts[0].options[0].id] };
+const blocked = await fail(call("PUT", `/servers/${server.id}/members/@me/onboarding`, c.token, { answers }));
+check(blocked && blocked.includes("403"), "requirements block finishing onboarding");
+await call("PUT", `/servers/${server.id}/onboarding`, a.token, { ...ob, requirements: { account_age_days: 0, require_avatar: false, require_2fa: false } });
+check(!!(await fail(call("PUT", `/servers/${server.id}/members/@me/onboarding`, c.token, { answers: {} }))), "required questions must be answered");
+const done = await call("PUT", `/servers/${server.id}/members/@me/onboarding`, c.token, { answers });
+check(done.member.onboarded === true && done.member.pending === true && done.member.roles.includes(gamers.id), "finishing onboarding gives roles; the rules still need accepting");
+await call("PUT", `/servers/${server.id}/screening/@me`, c.token);
+const after = (await call("GET", `/servers/${server.id}/members`, a.token)).find((m) => m.user.id === c.user.id);
+check(after.pending === false && after.rules_accepted === true, "rules plus onboarding lets you talk");
+check(done.default_channel_id === general.id, "onboarding says where to land");
+await call("POST", `/channels/${general.id}/messages`, c.token, { content: "hi all" });
+check(true, "onboarded members can talk");
+const redo = await call("PUT", `/servers/${server.id}/members/@me/onboarding`, c.token, { answers: { [ob.prompts[0].id]: [ob.prompts[0].options[1].id] } });
+check(!redo.member.roles.includes(gamers.id), "changing answers later takes roles back");
+const d = await call("POST", "/auth/register", null, { username: `late_${tag}`, email: `late_${tag}@example.com`, password: "correct horse battery" });
+await call("POST", `/invites/${inv2.code}`, d.token);
+await call("PUT", `/servers/${server.id}/onboarding`, a.token, { ...ob, enabled: false });
+const dm2 = (await call("GET", `/servers/${server.id}/members`, a.token)).find((m) => m.user.id === d.user.id);
+check(dm2.pending === true && dm2.onboarded === true && dm2.rules_accepted === false, "turning onboarding off skips it, but rules still apply");
+
+// Announcement channel following
+const news = await call("POST", `/servers/${server.id}/channels`, a.token, { name: "news", type: 5 });
+const fan = await call("POST", "/servers", a.token, { name: `Fans ${tag}` });
+const fanGeneral = fan.channels.find((ch) => ch.name === "general");
+check(!!(await fail(call("POST", `/channels/${general.id}/followers`, a.token, { webhook_channel_id: fanGeneral.id }))), "only announcement channels can be followed");
+check(!!(await fail(call("POST", `/channels/${news.id}/followers`, b.token, { webhook_channel_id: fanGeneral.id }))), "you need Manage Webhooks where the posts go");
+const follower = await call("POST", `/channels/${news.id}/followers`, a.token, { webhook_channel_id: fanGeneral.id });
+check(follower.type === 2 && follower.source_channel.id === news.id && !follower.token, "following makes a follower webhook without a token");
+const post = await call("POST", `/channels/${news.id}/messages`, a.token, { content: "Patch 1.2 is out!" });
+check(!!(await fail(call("POST", `/channels/${news.id}/messages/${post.id}/crosspost`, b.token))), "others can't publish your posts without Manage Messages");
+const pub = await call("POST", `/channels/${news.id}/messages/${post.id}/crosspost`, a.token);
+check((pub.flags & 1) === 1, "published posts are marked");
+const fanMsgs = await call("GET", `/channels/${fanGeneral.id}/messages?limit=5`, a.token);
+const copy = fanMsgs.find((m) => m.content === "Patch 1.2 is out!");
+check(copy && (copy.flags & 2) === 2 && copy.author.bot === true && copy.author.username.includes("#news"), "published posts are copied into following channels");
+check(!!(await fail(call("POST", `/channels/${news.id}/messages/${post.id}/crosspost`, a.token))), "a post can only be published once");
+await call("DELETE", `/servers/${fan.id}`, a.token);
+}
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");

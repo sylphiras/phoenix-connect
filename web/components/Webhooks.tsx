@@ -6,7 +6,10 @@ import { useT } from "@/lib/i18n";
 import { uploadMedia } from "@/lib/settings";
 import { ChannelType, type Channel, type Server, type User, type Webhook } from "@/lib/types";
 import { Avatar } from "./Avatar";
-import { Check, ChevronDown, ChevronRight, Copy, RefreshCw, Trash2, Webhook as WebhookIcon } from "lucide-react";
+import { Modal } from "./Modal";
+import { useApp } from "./AppContext";
+import { has, Perm } from "@/lib/types";
+import { Check, ChevronDown, ChevronRight, Copy, RefreshCw, Trash2, Rss, Webhook as WebhookIcon } from "lucide-react";
 
 const asUser = (h: Webhook) => ({ id: h.id, username: h.name, display_name: null, avatar_url: h.avatar_url, bot: true }) as unknown as User;
 const postable = (c: Channel) => c.type === ChannelType.TEXT || c.type === ChannelType.ANNOUNCEMENT;
@@ -118,6 +121,9 @@ function WebhookItem({
         <span className="stack-tight">
           <strong className="truncate">{hook.name}</strong>
           <span className="muted small truncate">
+            {hook.type === 2 && hook.source_channel
+              ? `${t("common.follow.follows", { channel: hook.source_channel.name, server: hook.source_guild?.name ?? "?" })} · `
+              : ""}
             {t("common.webhooks.posts_in", { channel: channel?.name ?? "?" })}
             {hook.user ? ` · ${t("common.webhooks.made_by", { name: hook.user.display_name || hook.user.username })}` : ""}
           </span>
@@ -162,6 +168,7 @@ function WebhookItem({
             </label>
             {error && <p className="error small" role="alert">{error}</p>}
             <div className="row wrap">
+              {hook.type !== 2 && <>
               <button
                 onClick={() => {
                   navigator.clipboard?.writeText(fullUrl).catch(() => {});
@@ -174,6 +181,7 @@ function WebhookItem({
               <button onClick={() => confirm(t("common.webhooks.reset_confirm")) && patch({ reset_token: true })}>
                 <RefreshCw aria-hidden="true" /> {t("common.webhooks.reset")}
               </button>
+              </>}
               <button
                 className="danger"
                 onClick={async () => {
@@ -189,10 +197,86 @@ function WebhookItem({
                 <Trash2 aria-hidden="true" /> {t("common.webhooks.delete")}
               </button>
             </div>
-            <p className="muted small">{t("common.webhooks.compat")}</p>
+            <p className="muted small">{t(hook.type === 2 ? "common.follow.hint" : "common.webhooks.compat")}</p>
           </div>
         </div>
       )}
     </li>
+  );
+}
+
+/** Header button on announcement channels: copy its published posts into a channel you manage. */
+export function FollowButton({ channel }: { channel: Channel }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="icon-button" onClick={() => setOpen(true)} title={t("common.follow.button")} aria-label={t("common.follow.button")}>
+        <Rss />
+      </button>
+      {open && <FollowModal channel={channel} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function FollowModal({ channel, onClose }: { channel: Channel; onClose: () => void }) {
+  const { t } = useT();
+  const { state } = useApp();
+  const servers = Object.values(state.servers).filter((s) => has(s.permissions, Perm.MANAGE_WEBHOOKS) && s.channels.some(postable));
+  const [serverId, setServerId] = useState(servers[0]?.id ?? "");
+  const server = servers.find((s) => s.id === serverId);
+  const targets = (server?.channels ?? []).filter((c) => postable(c) && c.id !== channel.id);
+  const [target, setTarget] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  useEffect(() => setTarget(targets[0]?.id ?? ""), [serverId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const follow = async () => {
+    setError("");
+    try {
+      await api("POST", `/channels/${channel.id}/followers`, { webhook_channel_id: target });
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+  return (
+    <Modal title={t("common.follow.title", { channel: channel.name ?? "" })} onClose={onClose}>
+      <div className="stack">
+        <p className="muted">{t("common.follow.intro")}</p>
+        {servers.length === 0 ? (
+          <p className="muted">{t("common.follow.no_servers")}</p>
+        ) : done ? (
+          <p>{t("common.follow.done", { channel: targets.find((c) => c.id === target)?.name ?? "" })}</p>
+        ) : (
+          <>
+            <label>
+              {t("common.follow.server")}
+              <select value={serverId} onChange={(e) => setServerId(e.target.value)}>
+                {servers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("common.follow.channel")}
+              <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                {targets.map((c) => (
+                  <option key={c.id} value={c.id}>#{c.name}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row end">
+          <button onClick={onClose}>{t(done ? "common.follow.close" : "common.chat.cancel")}</button>
+          {!done && servers.length > 0 && (
+            <button className="primary" disabled={!target} onClick={follow}>
+              {t("common.follow.follow")}
+            </button>
+          )}
+        </div>
+      </div>
+    </Modal>
   );
 }

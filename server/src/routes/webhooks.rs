@@ -34,9 +34,11 @@ struct Row {
     avatar_url: Option<String>,
     token: String,
     creator_id: u64,
+    /// Set for a channel-follower webhook: the announcement channel it copies posts from.
+    source_channel_id: Option<u64>,
 }
 
-const COLS: &str = "id, server_id, channel_id, name, avatar_url, token, creator_id";
+const COLS: &str = "id, server_id, channel_id, name, avatar_url, token, creator_id, source_channel_id";
 
 #[derive(Serialize)]
 pub struct Webhook {
@@ -55,19 +57,41 @@ pub struct Webhook {
     url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     user: Option<models::User>,
+    /// For followers (type 2): the announcement channel and its server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_channel: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_guild: Option<serde_json::Value>,
 }
 
 async fn to_json(state: &AppState, r: Row, with_token: bool) -> ApiResult<Webhook> {
+    let follower = r.source_channel_id.is_some();
+    // Followers can't be posted to, so their token stays hidden.
+    let with_token = with_token && !follower;
+    let (mut source_channel, mut source_guild) = (None, None);
+    if let Some(src) = r.source_channel_id {
+        if let Some(c) = models::load_channel(&state.db, src).await? {
+            source_channel = Some(json!({ "id": c.id.to_string(), "name": c.name }));
+            if let Some(s) = match c.server_id {
+                Some(sid) => models::load_server(&state.db, sid).await?,
+                None => None,
+            } {
+                source_guild = Some(json!({ "id": s.id.to_string(), "name": s.name, "icon_url": s.icon_url }));
+            }
+        }
+    }
     Ok(Webhook {
+        source_channel,
+        source_guild,
         id: r.id.to_string(),
-        kind: 1,
+        kind: if follower { 2 } else { 1 },
         guild_id: r.server_id.to_string(),
         channel_id: r.channel_id.to_string(),
         name: r.name,
         avatar_url: r.avatar_url,
         url: with_token.then(|| format!("/api/v1/webhooks/{}/{}", r.id, r.token)),
         token: with_token.then_some(r.token),
-        user: if with_token { models::load_user(&state.db, r.creator_id).await? } else { None },
+        user: if with_token || follower { models::load_user(&state.db, r.creator_id).await? } else { None },
     })
 }
 
@@ -286,6 +310,9 @@ async fn by_token(state: &AppState, wid: &str, token: &str) -> ApiResult<Row> {
     if a.len() != b.len() || a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) != 0 {
         return Err(ApiError::NotFound("Webhook"));
     }
+    if r.source_channel_id.is_some() {
+        return Err(ApiError::NotFound("Webhook"));
+    }
     Ok(r)
 }
 
@@ -467,6 +494,160 @@ pub async fn execute(
     } else {
         StatusCode::NO_CONTENT.into_response()
     })
+}
+
+// ---------- Announcement channel following ----------
+
+/// Message flags, as in Discord.
+pub const FLAG_CROSSPOSTED: u32 = 1;
+pub const FLAG_IS_CROSSPOST: u32 = 2;
+
+#[derive(Deserialize)]
+pub struct Follow {
+    webhook_channel_id: String,
+}
+
+/// POST /channels/{id}/followers: copy this announcement channel's published posts into a
+/// channel of another (or the same) server you manage.
+pub async fn follow(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(channel_id): Path<String>,
+    Json(body): Json<Follow>,
+) -> ApiResult<Json<Webhook>> {
+    let src_id = id(&channel_id)?;
+    let (src, _) = visible_channel(&state, src_id, user.id).await?;
+    if src.kind != channel_type::ANNOUNCEMENT {
+        return Err(ApiError::bad("Only announcement channels can be followed."));
+    }
+    let target_id = id(&body.webhook_channel_id)?;
+    if target_id == src_id {
+        return Err(ApiError::bad("A channel can't follow itself."));
+    }
+    let target = managed_channel(&state, target_id, user.id).await?;
+    if !matches!(target.kind, channel_type::TEXT | channel_type::ANNOUNCEMENT) {
+        return Err(ApiError::bad("Pick a text channel to post into."));
+    }
+    let existing: Option<Row> = sqlx::query_as(&format!(
+        "SELECT {COLS} FROM webhooks WHERE channel_id = ? AND source_channel_id = ?"
+    ))
+    .bind(target_id)
+    .bind(src_id)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(r) = existing {
+        return Ok(Json(to_json(&state, r, false).await?));
+    }
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM webhooks WHERE channel_id = ?")
+        .bind(target_id)
+        .fetch_one(&state.db)
+        .await?;
+    if count >= MAX_PER_CHANNEL {
+        return Err(ApiError::bad(format!("A channel can have up to {MAX_PER_CHANNEL} webhooks.")));
+    }
+    let src_server = models::load_server(&state.db, src.server_id.unwrap_or(0))
+        .await?
+        .ok_or(ApiError::NotFound("Server"))?;
+    let name: String = format!("{} #{}", src_server.name, src.name.as_deref().unwrap_or("announcements")).chars().take(80).collect();
+    let sid = target.server_id.unwrap();
+    let wid = state.id();
+    sqlx::query("INSERT INTO webhooks (id, server_id, channel_id, name, avatar_url, token, creator_id, source_channel_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(wid)
+        .bind(sid)
+        .bind(target_id)
+        .bind(&name)
+        .bind(&src_server.icon_url)
+        .bind(new_token())
+        .bind(user.id)
+        .bind(src_id)
+        .execute(&state.db)
+        .await?;
+    crate::audit::log(&state, sid, Some(user.id), "channel_follow", Some(wid), None, json!({ "name": name, "channel_id": target_id.to_string() })).await;
+    changed(&state, sid, target_id).await;
+    Ok(Json(to_json(&state, load(&state, wid).await?, false).await?))
+}
+
+/// POST /channels/{c}/messages/{m}/crosspost: publish an announcement to every following channel.
+pub async fn crosspost(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((channel_id, message_id)): Path<(String, String)>,
+) -> ApiResult<Json<models::Message>> {
+    let cid = id(&channel_id)?;
+    let mid = id(&message_id)?;
+    let (ch, p) = visible_channel(&state, cid, user.id).await?;
+    if ch.kind != channel_type::ANNOUNCEMENT {
+        return Err(ApiError::bad("Only posts in announcement channels can be published."));
+    }
+    let msg = models::load_message(&state, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    let own = msg.author_id == user.id && msg.webhook_id.is_none();
+    if own {
+        perms::require(p, perms::SEND_MESSAGES, "publish posts")?;
+    } else {
+        perms::require(p, perms::MANAGE_MESSAGES, "publish other people's posts")?;
+    }
+    if msg.flags & FLAG_CROSSPOSTED != 0 {
+        return Err(ApiError::bad("This post was already published."));
+    }
+    if msg.flags & FLAG_IS_CROSSPOST != 0 {
+        return Err(ApiError::bad("This post came from another server."));
+    }
+    sqlx::query("UPDATE messages SET flags = flags | ? WHERE id = ?")
+        .bind(FLAG_CROSSPOSTED)
+        .bind(mid)
+        .execute(&state.db)
+        .await?;
+    let mut updated = models::load_message(&state, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?;
+    updated.server_id = ch.server_id.map(|s| s.to_string());
+    let target = target_for(&state, &ch).await?;
+    state.gateway.dispatch(target, "MESSAGE_UPDATE", &updated);
+
+    // Copy it out. Files are linked, since followers can't see this channel.
+    let mut content = msg.content.clone();
+    for a in &msg.attachments {
+        if !content.is_empty() {
+            content.push('\n');
+        }
+        content.push_str(&a.url);
+    }
+    let embeds_json = msg.embeds_json.clone();
+    let followers: Vec<Row> = sqlx::query_as(&format!("SELECT {COLS} FROM webhooks WHERE source_channel_id = ?"))
+        .bind(cid)
+        .fetch_all(&state.db)
+        .await?;
+    for w in followers {
+        let Some(dest) = models::load_channel(&state.db, w.channel_id).await? else { continue };
+        let copy = state.id();
+        sqlx::query(
+            "INSERT INTO messages (id, channel_id, author_id, content, embeds, flags, webhook_id, webhook_author) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(copy)
+        .bind(dest.id)
+        .bind(w.creator_id)
+        .bind(&content)
+        .bind(&embeds_json)
+        .bind(FLAG_IS_CROSSPOST)
+        .bind(w.id)
+        .bind(json!({ "name": w.name, "avatar_url": w.avatar_url }).to_string())
+        .execute(&state.db)
+        .await?;
+        sqlx::query("UPDATE channels SET last_message_id = ? WHERE id = ?")
+            .bind(copy)
+            .bind(dest.id)
+            .execute(&state.db)
+            .await?;
+        if let Some(mut m) = models::load_message(&state, dest.id, copy, 0).await? {
+            m.server_id = dest.server_id.map(|s| s.to_string());
+            let t = target_for(&state, &dest).await?;
+            state.gateway.dispatch(t, "MESSAGE_CREATE", &m);
+        }
+        super::reading::after_send(state.clone(), dest, copy, w.creator_id, Default::default());
+    }
+    Ok(Json(updated))
 }
 
 /// DELETE /webhooks/{id}/{token}: delete the webhook with its own token.
