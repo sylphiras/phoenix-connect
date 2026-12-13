@@ -2,6 +2,7 @@
 //! in one binary, plus the admin commands the `phoenix` CLI calls.
 
 mod admin;
+mod antispam;
 mod audit;
 mod auth;
 mod automod;
@@ -13,6 +14,8 @@ mod gifs;
 mod i18n;
 mod ids;
 mod models;
+mod official;
+mod passkeys;
 mod perms;
 mod routes;
 mod sign;
@@ -203,10 +206,12 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
         gateway: Arc::new(gateway::Gateway::new()),
         secret: Arc::new(secret),
         blocked_hashes: Arc::new(blocked),
+        antispam: Arc::new(antispam::AntiSpam::new()),
     };
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
+    tokio::spawn(antispam::voice_loop(state.clone()));
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))

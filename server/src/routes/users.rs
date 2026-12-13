@@ -171,6 +171,7 @@ pub async fn open_dm(
         if models::load_user(&state.db, *o).await?.is_none() {
             return Err(ApiError::NotFound("User"));
         }
+        crate::official::refuse_contact(&state, *o).await?;
         if relationship(&state, *o, user.id).await? == Some(rel::BLOCKED)
             || relationship(&state, user.id, *o).await? == Some(rel::BLOCKED)
         {
@@ -341,6 +342,7 @@ async fn befriend(state: &AppState, me: u64, other: u64) -> ApiResult<Json<Value
     if other == me {
         return Err(ApiError::bad("You can't add yourself."));
     }
+    crate::official::refuse_contact(state, other).await?;
     if relationship(state, other, me).await? == Some(rel::BLOCKED) {
         // Don't reveal the block; just pretend it went through.
         return Ok(Json(json!({ "type": rel::OUTGOING })));
@@ -389,6 +391,7 @@ pub async fn put_relationship(
     if models::load_user(&state.db, other).await?.is_none() {
         return Err(ApiError::NotFound("User"));
     }
+    crate::official::refuse_contact(&state, other).await?;
     if let Some(nick) = body.nickname {
         let nick: String = nick.trim().chars().take(64).collect();
         sqlx::query("UPDATE relationships SET nickname = ? WHERE user_id = ? AND other_id = ?")

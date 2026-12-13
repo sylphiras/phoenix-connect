@@ -25,6 +25,17 @@ export interface State {
   reminder: ScheduledEvent | null;
   /** What I've read in each channel, and unread mentions there. */
   readStates: Record<string, ReadState>;
+  /** Notes only I can see (spam cooldowns, being disconnected from an empty call). Not saved. */
+  ephemeral: EphemeralNote[];
+  /** Channels where automatic anti-spam slowmode is on, until ends_at. */
+  autoSlowmode: Record<string, { seconds: number; ends_at: string }>;
+}
+
+export interface EphemeralNote {
+  id: string;
+  kind: string;
+  content: string;
+  created_at: string;
 }
 
 export const initialState: State = {
@@ -46,6 +57,8 @@ export const initialState: State = {
   events: {},
   reminder: null,
   readStates: {},
+  ephemeral: [],
+  autoSlowmode: {},
 };
 
 export type Action =
@@ -57,6 +70,7 @@ export type Action =
   | { type: "optimistic"; message: Message }
   | { type: "failed"; channelId: string; nonce: string }
   | { type: "typing_expire" }
+  | { type: "dismiss_ephemeral"; id: string }
   | { type: "me"; me: Me };
 
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
@@ -191,6 +205,8 @@ export function reducer(state: State, action: Action): State {
           [action.channelId]: (state.messages[action.channelId] ?? []).filter((m) => m.nonce !== action.nonce),
         },
       };
+    case "dismiss_ephemeral":
+      return { ...state, ephemeral: state.ephemeral.filter((n) => n.id !== action.id) };
     case "me":
       return { ...updateUserEverywhere(state, action.me), me: action.me };
     case "typing_expire": {
@@ -317,6 +333,10 @@ function applyDispatch(state: State, t: string, d: any): State {
         members: { ...state.members, [sid]: state.members[sid].filter((m) => m.user.id !== d.user.id) },
       };
     }
+    case "EPHEMERAL_MESSAGE":
+      return { ...state, ephemeral: [...state.ephemeral.slice(-4), d as EphemeralNote] };
+    case "CHANNEL_AUTO_SLOWMODE":
+      return { ...state, autoSlowmode: { ...state.autoSlowmode, [d.channel_id]: { seconds: d.seconds, ends_at: d.ends_at } } };
     case "MESSAGE_CREATE":
       return trackUnread(onMessageCreate(state, d as Message), d as Message);
     case "MESSAGE_ACK":

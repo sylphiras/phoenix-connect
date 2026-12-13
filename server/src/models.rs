@@ -35,10 +35,13 @@ pub struct User {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bot: bool,
+    /// The instance's official account (see official.rs).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub official: bool,
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color";
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, official";
 
 pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
     let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
@@ -677,6 +680,7 @@ pub async fn hydrate_messages(
                 accent_color: None,
                 badges: Vec::new(),
                 bot: true,
+                official: false,
             });
         }
         if let Some(raw) = &m.sticker_json {

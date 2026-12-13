@@ -146,6 +146,11 @@ pub async fn update_account(
                 "Usernames are 2 to 32 characters: lowercase letters, numbers, _ and . only.",
             ));
         }
+        if crate::official::reserved_username(&u) {
+            return Err(ApiError::Conflict(
+                "That username is reserved. Try another one.".into(),
+            ));
+        }
         let taken: Option<(u64,)> =
             sqlx::query_as("SELECT id FROM users WHERE username = ? AND id <> ?")
                 .bind(&u)

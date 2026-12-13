@@ -10,11 +10,12 @@ import { displayName, type Me, type Session } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
+import { addPasskey, guessDeviceName, passkeyError, passkeysSupported, type Passkey } from "@/lib/passkeys";
 import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, KeyRound, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
@@ -241,6 +242,8 @@ function AccountSection() {
         </div>
       </Group>
 
+      <PasskeysGroup />
+
       <Group title={t("common.usettings.delete_title")}>
         <p className="muted small">{t("common.usettings.delete_hint")}</p>
         <div>
@@ -254,6 +257,111 @@ function AccountSection() {
       {edit === "delete" && <DeleteAccount onClose={() => setEdit(null)} />}
       {edit === "mfa" && <MfaModal enabled={me.mfa_enabled} onClose={() => setEdit(null)} />}
     </div>
+  );
+}
+
+function PasskeysGroup() {
+  const { t } = useT();
+  const [keys, setKeys] = useState<Passkey[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
+  const load = () => api<Passkey[]>("GET", "/users/@me/passkeys").then(setKeys).catch(() => setKeys([]));
+  useEffect(() => {
+    load();
+  }, []);
+  const remove = async (k: Passkey) => {
+    if (!confirm(t("common.passkeys.remove_confirm", { name: k.name }))) return;
+    try {
+      await api("DELETE", `/users/@me/passkeys/${k.id}`);
+      load();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  return (
+    <Group title={t("common.passkeys.title")}>
+      <p className="muted small">{t("common.passkeys.hint")}</p>
+      {keys && keys.length > 0 && (
+        <ul className="settings-list">
+          {keys.map((k) => (
+            <li key={k.id}>
+              <KeyRound aria-hidden="true" />
+              <span className="grow truncate">
+                <strong>{k.name}</strong>{" "}
+                <span className="muted small">
+                  {k.last_used_at
+                    ? t("common.passkeys.last_used", { date: new Date(k.last_used_at).toLocaleDateString() })
+                    : t("common.passkeys.added", { date: new Date(k.created_at).toLocaleDateString() })}
+                </span>
+              </span>
+              <button className="danger" onClick={() => remove(k)}>
+                {t("common.passkeys.remove")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="error small" role="alert">{error}</p>}
+      <div>
+        {passkeysSupported() ? (
+          <button className="primary" onClick={() => setAdding(true)}>
+            <KeyRound aria-hidden="true" /> {t("common.passkeys.add")}
+          </button>
+        ) : (
+          <p className="muted small">{t("common.passkeys.unsupported")}</p>
+        )}
+      </div>
+      {adding && (
+        <AddPasskeyModal
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            setAdding(false);
+            load();
+          }}
+        />
+      )}
+    </Group>
+  );
+}
+
+function AddPasskeyModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const { t } = useT();
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState(() => guessDeviceName());
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (await addPasskey(password, name)) onAdded();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : passkeyError(err);
+      if (msg) setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={t("common.passkeys.add")} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <p className="muted small">{t("common.passkeys.add_hint")}</p>
+        <label>
+          {t("common.passkeys.name")}
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required />
+        </label>
+        <label>
+          {t("common.auth.password")}
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required autoFocus />
+        </label>
+        {error && <p className="error small" role="alert">{error}</p>}
+        <div className="row end">
+          <button type="button" onClick={onClose}>{t("common.chat.cancel")}</button>
+          <button className="primary" disabled={busy}>{t("common.passkeys.continue")}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
