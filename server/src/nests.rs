@@ -272,6 +272,29 @@ pub async fn create(
     if count >= MAX_NESTS_PER_USER {
         return Err(ApiError::bad("You've made a lot of Nests. Delete one you don't use first."));
     }
+    // Check everyone can be added before making anything.
+    let mut invitees = Vec::new();
+    for m in body.member_ids.iter().take(MAX_MEMBERS as usize - 1) {
+        let uid = id(m)?;
+        if uid == user.id || invitees.contains(&uid) {
+            continue;
+        }
+        if let Some(sid) = server_id {
+            if perms::server_perms(&state.db, sid, uid).await?.is_none() {
+                return Err(ApiError::bad("Only members of this server can join its Nests."));
+            }
+        } else {
+            let r: Option<(u8,)> = sqlx::query_as("SELECT type FROM relationships WHERE user_id = ? AND other_id = ?")
+                .bind(user.id)
+                .bind(uid)
+                .fetch_optional(&state.db)
+                .await?;
+            if r.map(|r| r.0) != Some(rel::FRIEND) {
+                return Err(ApiError::forbidden("You can add your friends to a Nest."));
+            }
+        }
+        invitees.push(uid);
+    }
     let (nid, chat, voice) = (state.id(), state.id(), state.id());
     let mut tx = state.db.begin().await?;
     for (cid, kind) in [(chat, NEST_TEXT), (voice, NEST_VOICE)] {
@@ -299,12 +322,7 @@ pub async fn create(
     tx.commit().await?;
     let row = load_row(&state, nid).await?;
     add_member(&state, &row, user.id).await?;
-    for m in body.member_ids.iter().take(MAX_MEMBERS as usize) {
-        let uid = id(m)?;
-        if uid == user.id {
-            continue;
-        }
-        may_add(&state, &row, user.id, uid).await?;
+    for uid in invitees {
         add_member(&state, &row, uid).await?;
     }
     broadcast(&state, &row, "NEST_CREATE", &[]).await?;

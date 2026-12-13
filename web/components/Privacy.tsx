@@ -306,7 +306,8 @@ export function E2eeEffects() {
       const ev = (e as CustomEvent<{ t: string; d: any }>).detail;
       if (!me) return;
       if (ev.t === "USER_DEVICES_UPDATE") devicesChanged();
-      if (ev.t === "DEVICE_ADDED" && ev.d.id !== myDeviceId()) setAdded({ id: ev.d.id, name: ev.d.name });
+      // Wait for our own registration, so this device's own announcement isn't mistaken for a new one.
+      if (ev.t === "DEVICE_ADDED") ensureDevice(me).then((d) => d && ev.d.id !== d.deviceId && setAdded({ id: ev.d.id, name: ev.d.name }));
       if (ev.t === "DEVICE_REMOVED" && ev.d.id === myDeviceId()) {
         forgetDevice(me).then(() => ensureDevice(me));
       }
