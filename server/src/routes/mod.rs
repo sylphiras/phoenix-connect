@@ -7,6 +7,7 @@ pub mod invites;
 pub mod messages;
 pub mod misc;
 pub mod moderation;
+pub mod profile;
 pub mod servers;
 pub mod threads;
 pub mod users;
@@ -29,7 +30,21 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/auth/mfa/enable", post(auth::mfa_enable))
         .route("/auth/mfa/disable", post(auth::mfa_disable))
         // Users, friends, DMs
-        .route("/users/@me", get(users::me).patch(users::update_me))
+        .route(
+            "/users/@me",
+            get(users::me)
+                .patch(users::update_me)
+                .delete(profile::delete_account),
+        )
+        .route("/users/@me/settings", patch(profile::update_settings))
+        .route("/users/@me/account", patch(profile::update_account))
+        .route("/users/@me/sessions", get(profile::sessions))
+        .route(
+            "/users/@me/sessions/{session_id}",
+            delete(profile::revoke_session),
+        )
+        .route("/users/@me/notes/{user_id}", put(profile::put_note))
+        .route("/users/{user_id}/profile", get(profile::profile))
         .route("/users/@me/servers", get(users::my_servers))
         .route(
             "/users/@me/channels",
@@ -183,6 +198,11 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route(
             "/channels/{channel_id}/attachments",
             post(attachments::upload).layer(axum::extract::DefaultBodyLimit::max(upload_limit)),
+        )
+        .route(
+            "/media",
+            post(attachments::upload_media)
+                .layer(axum::extract::DefaultBodyLimit::max(9 * 1024 * 1024)),
         )
         .route(
             "/attachments/{attachment_id}/{filename}",

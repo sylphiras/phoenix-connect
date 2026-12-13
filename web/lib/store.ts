@@ -47,7 +47,8 @@ export type Action =
   | { type: "dismiss_reminder" }
   | { type: "optimistic"; message: Message }
   | { type: "failed"; channelId: string; nonce: string }
-  | { type: "typing_expire" };
+  | { type: "typing_expire" }
+  | { type: "me"; me: Me };
 
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
   const i = list.findIndex((x) => x.id === m.id || (m.nonce && x.nonce === m.nonce));
@@ -67,7 +68,12 @@ function updateUserEverywhere(state: State, u: User): State {
   const messages: State["messages"] = {};
   for (const [k, v] of Object.entries(state.messages)) messages[k] = v.map(fix);
   const me = state.me?.id === u.id ? { ...state.me, ...u } : state.me;
-  return { ...state, messages, me };
+  const members: State["members"] = {};
+  for (const [k, v] of Object.entries(state.members)) members[k] = v.map((m) => (m.user.id === u.id ? { ...m, user: { ...m.user, ...u } } : m));
+  const dms: State["dms"] = {};
+  for (const [k, c] of Object.entries(state.dms))
+    dms[k] = c.recipients?.some((r) => r.id === u.id) ? { ...c, recipients: c.recipients.map((r) => (r.id === u.id ? { ...r, ...u } : r)) } : c;
+  return { ...state, messages, me, members, dms };
 }
 
 export function reducer(state: State, action: Action): State {
@@ -103,6 +109,8 @@ export function reducer(state: State, action: Action): State {
           [action.channelId]: (state.messages[action.channelId] ?? []).filter((m) => m.nonce !== action.nonce),
         },
       };
+    case "me":
+      return { ...updateUserEverywhere(state, action.me), me: action.me };
     case "typing_expire": {
       const now = Date.now();
       let changed = false;
@@ -332,6 +340,8 @@ function applyDispatch(state: State, t: string, d: any): State {
       return { ...state, presences: { ...state.presences, [d.user_id]: d.status } };
     case "USER_UPDATE":
       return updateUserEverywhere(state, d as User);
+    case "USER_SETTINGS_UPDATE":
+      return state.me ? { ...state, me: { ...state.me, settings: d } } : state;
     case "RELATIONSHIP_ADD":
       return { ...state, relationships: { ...state.relationships, [d.id]: d } };
     case "SCHEDULED_EVENT_CREATE":

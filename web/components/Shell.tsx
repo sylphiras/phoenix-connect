@@ -9,10 +9,14 @@ import { AppProvider, useApp } from "./AppContext";
 import { ChatView } from "./ChatView";
 import { MembersToggle, NavButton } from "./HeaderControls";
 import { CommunityGate, DiscoverView } from "./Community";
+import { Effects } from "./Effects";
 import { EventReminder } from "./Events";
 import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
+import { MobileTabs } from "./MobileTabs";
+import { ProfileProvider } from "./Profile";
 import { ServerRail } from "./ServerRail";
+import { UserSettings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
@@ -22,7 +26,9 @@ export function Shell() {
     <AppProvider>
       <VoiceProvider>
         <UiProvider>
-          <Layout />
+          <ProfileProvider>
+            <Layout />
+          </ProfileProvider>
         </UiProvider>
       </VoiceProvider>
     </AppProvider>
@@ -141,8 +147,11 @@ function Layout() {
         </div>
       )}
       <div className="nav-panel">
-        <ServerRail />
-        <Sidebar />
+        <div className="nav-columns">
+          <ServerRail />
+          <Sidebar />
+        </div>
+        <MobileTabs />
       </div>
       <main id="main" className="main">
         {main}
@@ -158,6 +167,8 @@ function Layout() {
       />
       {gate}
       <EventReminder />
+      <Effects />
+      {ui.settings && <UserSettings />}
     </div>
   );
 }

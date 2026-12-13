@@ -46,7 +46,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {}
     const client = new GatewayClient(
       token,
-      (e) => dispatch({ type: "dispatch", t: e.t, d: e.d }),
+      (e) => {
+        dispatch({ type: "dispatch", t: e.t, d: e.d });
+        // Side effects like desktop notifications listen here, outside the reducer.
+        window.dispatchEvent(new CustomEvent("phoenix:event", { detail: e }));
+      },
       setConnection,
       () => {
         setToken(null);

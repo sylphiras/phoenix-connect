@@ -36,6 +36,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |
 | `VOICE_STATE_UPDATE` on a Stage | Also carries `suppress` (true while in the audience) and `request_to_speak_timestamp` (a raised hand) |
 | `USER_UPDATE` | A profile you can see changed |
+| `USER_SETTINGS_UPDATE` | Your synced settings changed (sent only to you, on every device). The payload is the whole settings object |
 | `RELATIONSHIP_ADD` / `RELATIONSHIP_REMOVE` | Friend requests, friends, blocks |
 
 Ids are strings (64-bit snowflakes). Permission bit values match Discord's public layout, which keeps the

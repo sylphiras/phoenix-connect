@@ -339,6 +339,47 @@ await call("DELETE", `/servers/${server.id}/events/${soon.id}`, a.token);
 await gb.next("SCHEDULED_EVENT_DELETE", (x) => x.id === soon.id);
 check(true, "deleting an event reaches members");
 
+// Profiles and settings
+const mediaForm = new FormData();
+mediaForm.append("file", new Blob([png], { type: "image/png" }), "me.png");
+const mediaRes = await fetch(`${API}/media`, { method: "POST", headers: { authorization: `Bearer ${b.token}` }, body: mediaForm });
+const pfp = await mediaRes.json();
+check(mediaRes.ok && pfp.url.startsWith("/api/v1/attachments/"), "profile pictures upload without a channel");
+const textForm = new FormData();
+textForm.append("file", new Blob(["hi"], { type: "text/plain" }), "a.txt");
+check((await fetch(`${API}/media`, { method: "POST", headers: { authorization: `Bearer ${b.token}` }, body: textForm })).status === 400, "only images are accepted as profile media");
+const meB = await call("PATCH", "/users/@me", b.token, { avatar_url: pfp.url, bio: "Hi, I'm Bob", pronouns: "they/them", accent_color: 0x3366ff });
+const meUpd = await ga.next("USER_UPDATE", (u) => u.id === b.user.id && u.accent_color === 0x3366ff);
+check(meB.bio === "Hi, I'm Bob" && meUpd.avatar_url === pfp.url, "profile edits reach people who can see you");
+const cleared = await call("PATCH", "/users/@me", b.token, { accent_color: null });
+check(cleared.accent_color === null, "accent color can be cleared");
+let badUrl = false;
+try { await call("PATCH", "/users/@me", b.token, { avatar_url: "https://tracker.example/x.png" }); } catch { badUrl = true; }
+check(badUrl, "outside picture links are refused");
+await call("PATCH", "/users/@me/settings", b.token, { theme: "light", locale: "en" });
+const setEv = await gb.next("USER_SETTINGS_UPDATE", (d) => d.theme === "light");
+const set2 = await call("PATCH", "/users/@me/settings", b.token, { locale: null });
+check(setEv.locale === "en" && set2.theme === "light" && !("locale" in set2), "settings sync and merge across devices");
+await call("PUT", `/users/@me/notes/${a.user.id}`, b.token, { note: "Runs the test server" });
+const prof = await call("GET", `/users/${a.user.id}/profile?server_id=${server.id}`, b.token);
+check(prof.note === "Runs the test server" && prof.mutual_servers.some((s) => s.id === server.id) && prof.member, "full profiles show notes, mutual servers, and membership");
+const sess = await call("GET", "/users/@me/sessions", a.token);
+check(sess.length >= 2 && sess.some((s) => s.current), "you can see your signed-in devices");
+for (const other of sess.filter((s) => !s.current)) await call("DELETE", `/users/@me/sessions/${other.id}`, a.token);
+check((await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${login.token}` } })).status === 401, "signing out a device revokes its token");
+let wrongPw = false;
+try { await call("PATCH", "/users/@me/account", b.token, { password: "nope", username: `bobby_${tag}` }); } catch { wrongPw = true; }
+const renamed = await call("PATCH", "/users/@me/account", b.token, { password: "correct horse battery", username: `bobby_${tag}` });
+check(wrongPw && renamed.username === `bobby_${tag}`, "account changes need your password");
+
+const dana = await call("POST", "/auth/register", null, { username: `dana_${tag}`, email: `dana_${tag}@example.com`, password: "correct horse battery" });
+await call("PATCH", "/users/@me/settings", dana.token, { friend_requests: { everyone: false, mutual_friends: false, mutual_servers: false } });
+const refused = async (fn) => { try { await fn(); return false; } catch (e) { return / 40[03] /.test(e.message); } };
+check(await refused(() => call("POST", "/users/@me/relationships", a.token, { username: `dana_${tag}` })), "people can turn off friend requests");
+check(await refused(() => call("POST", "/users/@me/channels", a.token, { recipient_ids: [dana.user.id] })), "strangers with no shared server can't DM you");
+check(await refused(() => call("DELETE", "/users/@me", dana.token, { password: "wrong" })), "deleting your account needs your password");
+await call("DELETE", "/users/@me", dana.token, { password: "correct horse battery" });
+check((await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${dana.token}` } })).status === 401, "deleting your account signs you out everywhere");
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");

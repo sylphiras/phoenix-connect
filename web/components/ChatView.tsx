@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { ChannelType, displayName, has, MessageType, Perm, timedOut, type Attachment, type Channel, type Message } from "@/lib/types";
+import { ChannelType, displayName, has, MessageType, Perm, timedOut, type Attachment, type Channel, type Message, type Server } from "@/lib/types";
+import { formatClock, formatDateTime, hexColor, useSettings } from "@/lib/settings";
+import { useProfile } from "./Profile";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
@@ -195,6 +197,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
             all={messages}
             mine={m.author?.id === state.me?.id}
             canManage={canManage}
+            server={server}
             onReply={() => setReplyTo(m)}
             onThread={canThread && !m.thread ? () => setThreadFrom(m) : undefined}
             onOpenThread={openThread}
@@ -250,9 +253,7 @@ function sameGroup(a: Message | undefined, b: Message) {
 function formatTime(iso: string) {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
-  return today
-    ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-    : d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+  return today ? formatClock(d) : formatDateTime(d);
 }
 
 function MessageRow({
@@ -261,6 +262,7 @@ function MessageRow({
   all,
   mine,
   canManage,
+  server,
   onReply,
   onThread,
   onOpenThread,
@@ -273,6 +275,7 @@ function MessageRow({
   all: Message[];
   mine: boolean;
   canManage: boolean;
+  server?: Server | null;
   onReply: () => void;
   onThread?: () => void;
   onOpenThread?: (id: string) => void;
@@ -285,7 +288,13 @@ function MessageRow({
   const [draft, setDraft] = useState(m.content);
   const [picker, setPicker] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const grouped = sameGroup(previous, m);
+  const { state } = useApp();
+  const { settings } = useSettings();
+  const { openProfile } = useProfile();
+  const grouped = !settings.compact && sameGroup(previous, m);
+  const member = server && m.author ? state.members[server.id]?.find((x) => x.user.id === m.author!.id) : undefined;
+  const topRole = server && member ? server.roles.filter((r) => member.roles.includes(r.id) && r.color).sort((a, b) => b.position - a.position)[0] : undefined;
+  const showProfile = (e: React.MouseEvent) => m.author && openProfile(m.author, e, server ?? undefined);
   const replied = m.reply_to_id ? all.find((x) => x.id === m.reply_to_id) : undefined;
 
   const react = (emoji: string, on: boolean) =>
@@ -333,11 +342,17 @@ function MessageRow({
           ↳ {replied ? <><strong>{displayName(replied.author)}</strong> {replied.content.slice(0, 100)}</> : "…"}
         </div>
       )}
-      {!grouped && <Avatar user={m.author} size={40} />}
+      {!grouped && (
+        <button className="avatar-button" onClick={showProfile} aria-label={displayName(m.author)} tabIndex={-1}>
+          <Avatar user={m.author} size={40} />
+        </button>
+      )}
       <div className="message-body">
         {!grouped && (
           <div className="message-meta">
-            <strong>{displayName(m.author)}</strong>
+            <button className="author" onClick={showProfile} style={{ color: hexColor(topRole?.color) }}>
+              {member?.nickname || displayName(m.author)}
+            </button>
             {m.author?.badges.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}>🔥</span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}

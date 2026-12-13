@@ -27,6 +27,10 @@ interface UiCtx {
   toggleMembers: () => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  /** The user settings screen, open at a section, or null when closed. */
+  settings: string | null;
+  openSettings: (section?: string) => void;
+  closeSettings: () => void;
 }
 
 const Ctx = createContext<UiCtx | null>(null);
@@ -38,6 +42,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [sideOpen, setSideOpen] = useState(false);
   const [showMembers, setShowMembers] = useState(true);
   const [theme, setThemeState] = useState<Theme>("dark");
+  const [settings, setSettings] = useState<string | null>(null);
+  const openSettings = useCallback((section?: string) => setSettings(section ?? "account"), []);
+  const closeSettings = useCallback(() => setSettings(null), []);
   useEffect(() => {
     setShowMembers(localStorage.getItem(MEMBERS_KEY) !== "0");
     const saved = (localStorage.getItem(THEME_KEY) as Theme) || "dark";
@@ -66,7 +73,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   return (
-    <Ctx.Provider value={{ navOpen, setNavOpen, sideOpen, setSideOpen, showMembers, toggleMembers, theme, setTheme }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ navOpen, setNavOpen, sideOpen, setSideOpen, showMembers, toggleMembers, theme, setTheme, settings, openSettings, closeSettings }}>{children}</Ctx.Provider>
   );
 }
 

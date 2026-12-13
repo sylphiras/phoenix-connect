@@ -27,12 +27,14 @@ pub struct User {
     pub status_text: Option<String>,
     pub staff_rank: Option<String>,
     pub created_at: DateTime<Utc>,
+    /// Profile color, as 0xRRGGBB.
+    pub accent_color: Option<u32>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at";
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color";
 
 pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
     let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
@@ -71,14 +73,16 @@ pub struct Me {
     pub user: User,
     pub email: String,
     pub mfa_enabled: bool,
+    /// Settings synced across devices (theme, privacy, notifications, and so on).
+    pub settings: serde_json::Value,
 }
 
 pub async fn load_me(db: &MySqlPool, id: u64) -> ApiResult<Me> {
     let user = load_user(db, id)
         .await?
         .ok_or(crate::error::ApiError::NotFound("User"))?;
-    let (email, mfa_enabled): (String, bool) =
-        sqlx::query_as("SELECT email, totp_enabled FROM users WHERE id = ?")
+    let (email, mfa_enabled, settings): (String, bool, Option<String>) =
+        sqlx::query_as("SELECT email, totp_enabled, settings FROM users WHERE id = ?")
             .bind(id)
             .fetch_one(db)
             .await?;
@@ -86,6 +90,9 @@ pub async fn load_me(db: &MySqlPool, id: u64) -> ApiResult<Me> {
         user,
         email,
         mfa_enabled,
+        settings: settings
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({})),
     })
 }
 
@@ -654,4 +661,13 @@ pub async fn presence_audience(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<u6
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().map(|r| r.0).collect())
+}
+
+/// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
+pub fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    serde::Deserialize::deserialize(d).map(Some)
 }

@@ -13,6 +13,7 @@ import { SidebarThreads } from "./Threads";
 import { EventsButton } from "./Events";
 import { useVoice } from "@/lib/voice";
 import { THEMES, useUi } from "@/lib/ui";
+import { useSettings } from "@/lib/settings";
 
 export function Sidebar() {
   const { view } = useApp();
@@ -313,7 +314,9 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
 function UserBar() {
   const { state, status, setStatus, logout, connection } = useApp();
   const { t, locale, locales, setLocale } = useT();
-  const { theme, setTheme } = useUi();
+  const { theme, setTheme, openSettings } = useUi();
+  const { update } = useSettings();
+  const voice = useVoice();
   const [menu, setMenu] = useState(false);
   const me = state.me;
   if (!me) return null;
@@ -332,8 +335,34 @@ function UserBar() {
           </span>
         </span>
       </button>
+      {voice.room && (
+        <>
+          {voice.canSpeak && (
+          <button className={`icon-button ${voice.muted ? "off" : ""}`} onClick={voice.toggleMute} aria-pressed={voice.muted} aria-label={t("common.voice.mute")} title={t("common.voice.mute")}>
+            {voice.muted ? "🔇" : "🎙️"}
+          </button>
+          )}
+          <button className={`icon-button ${voice.deafened ? "off" : ""}`} onClick={voice.toggleDeafen} aria-pressed={voice.deafened} aria-label={t("common.voice.deafen")} title={t("common.voice.deafen")}>
+            {voice.deafened ? "🔕" : "🎧"}
+          </button>
+        </>
+      )}
+      <button className="icon-button settings-gear" onClick={() => openSettings()} aria-label={t("common.usettings.title")} title={t("common.usettings.title")}>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.07.63-.07.94s.03.63.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+          />
+        </svg>
+      </button>
       {menu && (
         <ul className="user-menu" role="menu">
+          <li role="none">
+            <button role="menuitem" onClick={pick(() => openSettings("profile"))}>
+              ✏️ {t("common.profile.edit")}
+            </button>
+          </li>
+          <hr />
           {["online", "idle", "dnd", "invisible"].map((s) => (
             <li key={s} role="none">
               <button role="menuitemradio" aria-checked={status === s} onClick={pick(() => setStatus(s))}>
@@ -344,7 +373,10 @@ function UserBar() {
           <hr />
           {THEMES.map((th) => (
             <li key={th} role="none">
-              <button role="menuitemradio" aria-checked={theme === th} onClick={pick(() => setTheme(th))}>
+              <button role="menuitemradio" aria-checked={theme === th} onClick={pick(() => {
+                  setTheme(th);
+                  update({ theme: th });
+                })}>
                 🎨 {t(`common.theme.${th}`)} {theme === th && "✓"}
               </button>
             </li>
@@ -354,7 +386,10 @@ function UserBar() {
               <hr />
               {locales.map((l) => (
                 <li key={l.code} role="none">
-                  <button role="menuitemradio" aria-checked={locale === l.code} onClick={pick(() => setLocale(l.code))}>
+                  <button role="menuitemradio" aria-checked={locale === l.code} onClick={pick(() => {
+                      setLocale(l.code);
+                      update({ locale: l.code });
+                    })}>
                     🌐 {l.code} {locale === l.code && "✓"}
                   </button>
                 </li>

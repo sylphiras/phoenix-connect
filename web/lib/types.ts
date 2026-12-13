@@ -18,11 +18,48 @@ export interface User {
   staff_rank: string | null;
   created_at: string;
   badges: Badge[];
+  accent_color?: number | null;
 }
 
 export interface Me extends User {
   email: string;
   mfa_enabled: boolean;
+  settings: UserSettings;
+}
+
+/** Settings synced across your devices. Every key is optional; see lib/settings.ts for defaults. */
+export interface UserSettings {
+  theme?: string;
+  locale?: string;
+  compact?: boolean;
+  font_size?: number;
+  time_24h?: boolean;
+  reduced_motion?: boolean;
+  autoplay_gifs?: boolean;
+  show_embeds?: boolean;
+  dm_from_server_members?: boolean;
+  friend_requests?: { everyone?: boolean; mutual_friends?: boolean; mutual_servers?: boolean };
+  notifications?: { desktop?: boolean; sounds?: boolean; mentions_only?: boolean };
+  voice?: { input_device?: string; output_device?: string; noise_suppression?: boolean; echo_cancellation?: boolean; auto_gain?: boolean };
+}
+
+export interface Session {
+  id: string;
+  user_agent: string | null;
+  created_at: string;
+  last_used_at: string;
+  current: boolean;
+}
+
+export interface Profile {
+  user: User;
+  mutual_servers: { id: Id; name: string; icon_url: string | null }[];
+  mutual_friends: User[];
+  note: string | null;
+  relationship: number | null;
+  member: Member | null;
+  status: string;
+  is_friend: boolean;
 }
 
 export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;

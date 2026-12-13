@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
-import { MemberModal } from "./Moderation";
+import { useProfile } from "./Profile";
 
 export function MemberList({ server }: { server: Server }) {
   const { state, dispatch } = useApp();
   const { t } = useT();
   const members = state.members[server.id];
-  const [open, setOpen] = useState<Member | null>(null);
+  const { openProfile } = useProfile();
 
   useEffect(() => {
     api<Member[]>("GET", `/servers/${server.id}/members?limit=1000`)
@@ -53,7 +53,7 @@ export function MemberList({ server }: { server: Server }) {
           <ul>
             {g.items.map((m) => (
               <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""}`}>
-                <button className="member-button" onClick={() => setOpen(m)}>
+                <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
                 <Avatar user={m.user} size={32} status={g.status(m)} />
                 <span className="truncate" style={{ color: roleColor(m) }}>
                   {m.nickname || displayName(m.user)}
@@ -74,7 +74,6 @@ export function MemberList({ server }: { server: Server }) {
           </ul>
         </section>
       ))}
-      {open && <MemberModal server={server} member={open} onClose={() => setOpen(null)} />}
     </aside>
   );
 }
