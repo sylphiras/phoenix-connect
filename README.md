@@ -410,7 +410,7 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Streamer mode (hide personal info while streaming)
 - Language and region settings (see [Languages](#languages-easy-to-add-and-edit))
 - Full accessibility plan in [Accessibility](#accessibility)
-- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android)
+- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android). See [apps/README.md](apps/README.md) to build them and publish them to stores
 - Cross-device sync of settings and read state
 
 ---
@@ -906,9 +906,9 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Creator marketplace payouts and revenue share
 
 ### Phase 7: Apps and scale
-- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android)
-- Game overlay, rich presence, and connected accounts
-- Horizontal scaling: sharded gateway, database replication, CDN
+- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android), one Tauri codebase in [`apps/`](apps/README.md)
+- Game overlay, game detection, rich presence (Discord-compatible local RPC), and connected accounts (GitHub, Twitch, Spotify, Reddit, YouTube, Steam; see [docs/connections.md](docs/connections.md))
+- Horizontal scaling: multi-node cluster over Valkey, sharded gateway, database read replicas, CDN (see [docs/scaling.md](docs/scaling.md))
 - Accessibility audit and localization
 
 ### Phase 8: Revenue
@@ -931,7 +931,8 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 | `install.sh` | Build-from-source installer |
 | `scripts/phoenix` | The `phoenix` command |
 | `scripts/smoke-test.mjs` | End-to-end check against a running server |
-| `docs/` | Self-hosting, development, and gateway protocol docs |
+| `docs/` | Self-hosting, development, scaling, connected accounts, and gateway protocol docs |
+| `apps/` | Desktop and mobile apps (Tauri) |
 
 ## Contributing
 

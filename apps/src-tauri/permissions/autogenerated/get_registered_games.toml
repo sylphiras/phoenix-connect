@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-registered-games"
+description = "Enables the get_registered_games command without any pre-configured scope."
+commands.allow = ["get_registered_games"]
+
+[[permission]]
+identifier = "deny-get-registered-games"
+description = "Denies the get_registered_games command without any pre-configured scope."
+commands.deny = ["get_registered_games"]
