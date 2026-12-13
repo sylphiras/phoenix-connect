@@ -467,6 +467,7 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
         "relationships": relationships,
         "presences": presences,
         "voice_states": crate::voice::visible_states(state, user.id).await,
+        "read_states": crate::routes::reading::read_states(state, user.id).await?,
         "voice_enabled": state.cfg.voice.enabled,
         "instance": { "name": state.cfg.server.instance_name, "version": env!("CARGO_PKG_VERSION") },
     }))
@@ -516,5 +517,6 @@ pub async fn server_payload(
         .collect::<Vec<_>>());
     v["member"] = serde_json::to_value(member).unwrap();
     v["permissions"] = json!(my_perms.to_string());
+    v["emojis"] = serde_json::to_value(crate::routes::expression::load_emojis(db, server_id).await?).unwrap();
     Ok(Some(v))
 }

@@ -3,10 +3,13 @@ pub mod auth;
 pub mod channels;
 pub mod community;
 pub mod events;
+pub mod expression;
 pub mod invites;
 pub mod messages;
 pub mod misc;
 pub mod moderation;
+pub mod profile;
+pub mod reading;
 pub mod servers;
 pub mod threads;
 pub mod users;
@@ -29,7 +32,21 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/auth/mfa/enable", post(auth::mfa_enable))
         .route("/auth/mfa/disable", post(auth::mfa_disable))
         // Users, friends, DMs
-        .route("/users/@me", get(users::me).patch(users::update_me))
+        .route(
+            "/users/@me",
+            get(users::me)
+                .patch(users::update_me)
+                .delete(profile::delete_account),
+        )
+        .route("/users/@me/settings", patch(profile::update_settings))
+        .route("/users/@me/account", patch(profile::update_account))
+        .route("/users/@me/sessions", get(profile::sessions))
+        .route(
+            "/users/@me/sessions/{session_id}",
+            delete(profile::revoke_session),
+        )
+        .route("/users/@me/notes/{user_id}", put(profile::put_note))
+        .route("/users/{user_id}/profile", get(profile::profile))
         .route("/users/@me/servers", get(users::my_servers))
         .route(
             "/users/@me/channels",
@@ -180,15 +197,58 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(messages::react).delete(messages::unreact),
         )
         // Files and link previews
+        // Read states, pins, and search
+        .route(
+            "/channels/{channel_id}/messages/{message_id}/ack",
+            post(reading::ack),
+        )
+        .route("/servers/{server_id}/ack", post(reading::ack_server))
+        .route("/channels/{channel_id}/pins", get(reading::pins))
+        .route(
+            "/channels/{channel_id}/pins/{message_id}",
+            put(reading::pin).delete(reading::unpin),
+        )
+        .route(
+            "/channels/{channel_id}/messages/search",
+            get(reading::search_channel),
+        )
+        .route(
+            "/servers/{server_id}/messages/search",
+            get(reading::search_server),
+        )
         .route(
             "/channels/{channel_id}/attachments",
             post(attachments::upload).layer(axum::extract::DefaultBodyLimit::max(upload_limit)),
+        )
+        .route(
+            "/media",
+            post(attachments::upload_media)
+                .layer(axum::extract::DefaultBodyLimit::max(9 * 1024 * 1024)),
         )
         .route(
             "/attachments/{attachment_id}/{filename}",
             get(attachments::serve),
         )
         .route("/media-proxy", get(crate::embeds::media_proxy))
+        // Polls, custom emoji, and the mentions inbox
+        .route(
+            "/channels/{channel_id}/polls/{message_id}/answers/@me",
+            put(expression::vote),
+        )
+        .route(
+            "/channels/{channel_id}/polls/{message_id}/expire",
+            post(expression::end_poll),
+        )
+        .route(
+            "/servers/{server_id}/emojis",
+            get(expression::list_emojis).post(expression::create_emoji),
+        )
+        .route(
+            "/servers/{server_id}/emojis/{emoji_id}",
+            patch(expression::rename_emoji).delete(expression::delete_emoji),
+        )
+        .route("/emojis/{emoji_id}", get(expression::emoji_image))
+        .route("/users/@me/mentions", get(expression::mentions_inbox))
         // Invites
         .route(
             "/invites/{code}",

@@ -18,8 +18,10 @@ import {
 } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { CommunityTab } from "./Community";
-import { Avatar } from "./Avatar";
+import { Avatar, ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
+import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
+import { uploadMedia } from "@/lib/settings";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -285,13 +287,16 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "roles" | "emoji" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
   const p = server.permissions;
   const tabs: Tab[] = [];
-  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview", "community", "safety", "automod");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview");
+  if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
+  if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
   const [tab, setTab] = useState<Tab>(tabs[0] ?? "overview");
@@ -307,6 +312,9 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         </nav>
         <div className="settings-pane">
           {tab === "overview" && <OverviewTab server={server} />}
+          {tab === "roles" && <RolesTab server={server} />}
+          {tab === "emoji" && <EmojiTab server={server} />}
+          {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}
           {tab === "automod" && <AutoModTab server={server} />}
@@ -339,6 +347,18 @@ function OverviewTab({ server }: { server: Server }) {
   const [name, setName] = useState(server.name);
   const [description, setDescription] = useState(server.description ?? "");
   const { error, saved, save } = useSave(server);
+  const [uploadError, setUploadError] = useState("");
+  const pickIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    try {
+      save({ icon_url: await uploadMedia(file) });
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : String(err));
+    }
+  };
   return (
     <form
       className="stack"
@@ -347,6 +367,24 @@ function OverviewTab({ server }: { server: Server }) {
         save({ name, description });
       }}
     >
+      <div className="row server-icon-edit">
+        <span className="server-icon-preview">
+          <ServerIcon name={server.name} icon={server.icon_url} size={80} />
+        </span>
+        <div className="stack">
+          <label className="button-like">
+            {t("common.settings.icon_upload")}
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={pickIcon} hidden />
+          </label>
+          {server.icon_url && (
+            <button type="button" onClick={() => save({ icon_url: "" })}>
+              {t("common.settings.icon_remove")}
+            </button>
+          )}
+          <p className="muted small">{t("common.settings.icon_hint")}</p>
+        </div>
+      </div>
+      {uploadError && <p className="error">{uploadError}</p>}
       <label>
         {t("common.settings.name")}
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />

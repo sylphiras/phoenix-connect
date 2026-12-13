@@ -1,15 +1,24 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useT } from "@/lib/i18n";
+import { isPhone, UiProvider, useUi } from "@/lib/ui";
 import { VoiceProvider } from "@/lib/voice";
 import { ChannelType } from "@/lib/types";
 import { AppProvider, useApp } from "./AppContext";
 import { ChatView } from "./ChatView";
+import { MembersToggle, NavButton } from "./HeaderControls";
 import { CommunityGate, DiscoverView } from "./Community";
+import { Effects } from "./Effects";
 import { EventReminder } from "./Events";
 import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
+import { MobileTabs } from "./MobileTabs";
+import { ProfileProvider } from "./Profile";
 import { ServerRail } from "./ServerRail";
+import { UserSettings } from "./Settings";
+import { SearchPanel } from "./Search";
+import { QuickSwitcher } from "./QuickSwitcher";
 import { Sidebar } from "./Sidebar";
 import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
@@ -18,7 +27,11 @@ export function Shell() {
   return (
     <AppProvider>
       <VoiceProvider>
-        <Layout />
+        <UiProvider>
+          <ProfileProvider>
+            <Layout />
+          </ProfileProvider>
+        </UiProvider>
       </VoiceProvider>
     </AppProvider>
   );
@@ -27,6 +40,41 @@ export function Shell() {
 function Layout() {
   const { state, view, setView, connection } = useApp();
   const { t } = useT();
+  const ui = useUi();
+  const viewKey = JSON.stringify(view);
+  const threadId = view.kind === "server" ? view.threadId : undefined;
+  // On phones, picking a channel closes the drawer, and opening a thread slides it in.
+  useEffect(() => {
+    // Choosing a server or Home keeps the drawer open so you can pick a channel or DM next.
+    const picked = view.kind === "discover" || (view.kind === "home" && !!view.dmId) || (view.kind === "server" && !!view.channelId);
+    if (picked) ui.setNavOpen(false);
+    if (!threadId) ui.setSideOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
+  useEffect(() => {
+    if (threadId && isPhone()) ui.setSideOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId]);
+  // Swipe right for channels, left for members, like the phone apps people know.
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const p = e.touches[0];
+    touch.current = { x: p.clientX, y: p.clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || !isPhone()) return;
+    const p = e.changedTouches[0];
+    const dx = p.clientX - start.x;
+    const dy = p.clientY - start.y;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    if (dx > 0) {
+      if (ui.sideOpen) ui.setSideOpen(false);
+      else ui.setNavOpen(true);
+    } else if (ui.navOpen) ui.setNavOpen(false);
+    else if (view.kind === "server") ui.setSideOpen(true);
+  };
 
   if (!state.me) {
     return (
@@ -56,9 +104,11 @@ function Layout() {
       ) : channel.type === ChannelType.VOICE || channel.type === ChannelType.STAGE ? (
         <section className="chat" aria-label={channel.name ?? ""}>
           <header className="chat-header">
+            <NavButton />
             <h1>
               <span aria-hidden="true" className="muted">{channel.type === ChannelType.STAGE ? "📡" : "🔊"}</span> {channel.name}
             </h1>
+            <MembersToggle />
           </header>
           <VoiceView channel={channel} title={channel.name ?? ""} />
         </section>
@@ -73,7 +123,10 @@ function Layout() {
           key={view.threadId}
           server={server}
           threadId={view.threadId}
-          onClose={() => setView({ kind: "server", serverId: server.id, channelId: channel?.id })}
+          onClose={() => {
+            ui.setSideOpen(false);
+            setView({ kind: "server", serverId: server.id, channelId: channel?.id });
+          }}
         />
       ) : (
         <MemberList server={server} />
@@ -81,8 +134,14 @@ function Layout() {
     }
   }
 
+  if (ui.search && view.kind !== "discover") members = <SearchPanel key={JSON.stringify(ui.search)} search={ui.search} />;
+
   return (
-    <div className="app">
+    <div
+      className={`app ${ui.navOpen ? "nav-open" : ""} ${ui.sideOpen ? "side-open" : ""} ${members && !threadId && !ui.search && !ui.showMembers ? "hide-members" : ""} ${members ? "" : "no-side"}`}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <a href="#main" className="skip-link">
         Skip to messages
       </a>
@@ -91,14 +150,30 @@ function Layout() {
           {t("common.connection.reconnecting")}
         </div>
       )}
-      <ServerRail />
-      <Sidebar />
+      <div className="nav-panel">
+        <div className="nav-columns">
+          <ServerRail />
+          <Sidebar />
+        </div>
+        <MobileTabs />
+      </div>
       <main id="main" className="main">
         {main}
       </main>
-      {members}
+      {members && <div className="side-panel">{members}</div>}
+      <div
+        className="scrim"
+        aria-hidden="true"
+        onClick={() => {
+          ui.setNavOpen(false);
+          ui.setSideOpen(false);
+        }}
+      />
       {gate}
       <EventReminder />
+      <Effects />
+      {ui.settings && <UserSettings />}
+      {ui.switcher && <QuickSwitcher onClose={() => ui.setSwitcher(false)} />}
     </div>
   );
 }

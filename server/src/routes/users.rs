@@ -28,6 +28,8 @@ pub struct UpdateMe {
     bio: Option<String>,
     pronouns: Option<String>,
     status_text: Option<String>,
+    #[serde(default, deserialize_with = "crate::models::double_option")]
+    accent_color: Option<Option<u32>>,
 }
 
 fn clean(v: Option<String>, max: usize) -> Option<Option<String>> {
@@ -42,6 +44,12 @@ pub async fn update_me(
     user: AuthUser,
     Json(b): Json<UpdateMe>,
 ) -> ApiResult<Json<models::Me>> {
+    for url in [&b.avatar_url, &b.banner_url].into_iter().flatten() {
+        let url = url.trim();
+        if !url.is_empty() && !url.starts_with("/api/v1/attachments/") {
+            return Err(ApiError::bad("Upload the picture to this server first."));
+        }
+    }
     let fields = [
         ("display_name", clean(b.display_name, 64)),
         ("avatar_url", clean(b.avatar_url, 512)),
@@ -59,6 +67,16 @@ pub async fn update_me(
                 .execute(&state.db)
                 .await?;
         }
+    }
+    if let Some(color) = b.accent_color {
+        if color.is_some_and(|c| c > 0xFF_FFFF) {
+            return Err(ApiError::bad("accent_color must be a 24-bit color"));
+        }
+        sqlx::query("UPDATE users SET accent_color = ? WHERE id = ?")
+            .bind(color)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
     }
     let me = models::load_me(&state.db, user.id).await?;
     let audience = models::presence_audience(&state.db, user.id).await?;
@@ -161,6 +179,15 @@ pub async fn open_dm(
         if others.len() > 1 && relationship(&state, user.id, *o).await? != Some(rel::FRIEND) {
             return Err(ApiError::forbidden(
                 "Group DMs can only include your friends.",
+            ));
+        }
+        if others.len() == 1
+            && relationship(&state, user.id, *o).await? != Some(rel::FRIEND)
+            && !(super::profile::share_server(&state, user.id, *o).await?
+                && super::profile::allows_server_dms(&state, *o).await?)
+        {
+            return Err(ApiError::forbidden(
+                "This person only accepts messages from friends.",
             ));
         }
     }
@@ -326,6 +353,11 @@ async fn befriend(state: &AppState, me: u64, other: u64) -> ApiResult<Json<Value
             rel::FRIEND
         }
         _ => {
+            if !super::profile::accepts_friend_request(state, me, other).await? {
+                return Err(ApiError::forbidden(
+                    "This person isn't accepting friend requests from you.",
+                ));
+            }
             set_rel(state, me, other, rel::OUTGOING).await?;
             set_rel(state, other, me, rel::INCOMING).await?;
             rel::OUTGOING

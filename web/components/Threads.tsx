@@ -20,6 +20,7 @@ import { Avatar } from "./Avatar";
 import { ChatView } from "./ChatView";
 import { formatSize } from "./MessageExtras";
 import { Modal } from "./Modal";
+import { MembersToggle, NavButton } from "./HeaderControls";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -343,6 +344,7 @@ export function ForumView({ server, channel }: { server: Server; channel: Channe
   return (
     <section className="chat forum" aria-label={channel.name ?? ""}>
       <header className="chat-header">
+        <NavButton />
         <h1>
           <span aria-hidden="true" className="muted">
             {media ? "🖼️" : "💬"}
@@ -354,6 +356,7 @@ export function ForumView({ server, channel }: { server: Server; channel: Channe
             ⚙️
           </button>
         )}
+        <MembersToggle />
       </header>
       <div className="forum-body">
         {channel.topic && (

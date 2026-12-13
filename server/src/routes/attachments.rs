@@ -65,7 +65,7 @@ pub async fn upload(
     State(state): State<AppState>,
     user: AuthUser,
     Path(channel_id): Path<String>,
-    mut form: Multipart,
+    form: Multipart,
 ) -> ApiResult<Json<Attachment>> {
     let cid = id(&channel_id)?;
     let (_, p) = visible_channel(&state, cid, user.id).await?;
@@ -74,12 +74,55 @@ pub async fn upload(
         perms::ATTACH_FILES | perms::SEND_MESSAGES,
         "upload files here",
     )?;
-    let max = state.cfg.storage.max_upload_mb * 1024 * 1024;
+    let aid = store(&state, &user, cid, form, state.cfg.storage.max_upload_mb).await?;
+    let att = models::load_attachments_by_ids(&state, &[aid])
+        .await?
+        .pop()
+        .ok_or(ApiError::NotFound("Attachment"))?;
+    Ok(Json(att))
+}
+
+/// Profile pictures, banners, and server icons: images only, up to 8 MB, kept until replaced.
+pub const MEDIA_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// POST /media: upload an image for a profile or server. Returns the attachment with its URL.
+pub async fn upload_media(
+    State(state): State<AppState>,
+    user: AuthUser,
+    form: Multipart,
+) -> ApiResult<Json<Attachment>> {
+    let max = state.cfg.storage.max_upload_mb.min(8);
+    let aid = store(&state, &user, 0, form, max).await?;
+    let att = models::load_attachments_by_ids(&state, &[aid])
+        .await?
+        .pop()
+        .ok_or(ApiError::NotFound("Attachment"))?;
+    if !MEDIA_TYPES.contains(&att.content_type.as_str()) {
+        delete_files(&state, &[aid]).await;
+        return Err(ApiError::bad("Use a PNG, JPEG, GIF, or WebP image."));
+    }
+    // message_id 0 marks profile and server media, which the unused-upload cleanup leaves alone.
+    sqlx::query("UPDATE attachments SET message_id = 0 WHERE id = ?")
+        .bind(aid)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(att))
+}
+
+/// Save one uploaded file and record it. Returns its id.
+async fn store(
+    state: &AppState,
+    user: &AuthUser,
+    cid: u64,
+    mut form: Multipart,
+    max_mb: u64,
+) -> ApiResult<u64> {
+    let max = max_mb * 1024 * 1024;
     let aid = state.id();
     tokio::fs::create_dir_all(&state.cfg.storage.path)
         .await
         .map_err(anyhow::Error::from)?;
-    let final_path = file_path(&state, aid);
+    let final_path = file_path(state, aid);
     let tmp_path = final_path.with_extension("part");
 
     let mut description: Option<String> = None;
@@ -114,10 +157,7 @@ pub async fn upload(
                     if size > max {
                         drop(out);
                         let _ = tokio::fs::remove_file(&tmp_path).await;
-                        return Err(ApiError::bad(format!(
-                            "Files can be up to {} MB.",
-                            state.cfg.storage.max_upload_mb
-                        )));
+                        return Err(ApiError::bad(format!("Files can be up to {max_mb} MB.")));
                     }
                     if head.len() < 8192 {
                         let take = (8192 - head.len()).min(chunk.len());
@@ -199,11 +239,7 @@ pub async fn upload(
     .bind(&sha256)
     .execute(&state.db)
     .await?;
-    let att = models::load_attachments_by_ids(&state, &[aid])
-        .await?
-        .pop()
-        .ok_or(ApiError::NotFound("Attachment"))?;
-    Ok(Json(att))
+    Ok(aid)
 }
 
 #[derive(Deserialize)]

@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 pub struct ListQuery {
     before: Option<String>,
     after: Option<String>,
+    /// Load messages on both sides of this one (for jumping to a message).
+    around: Option<String>,
     limit: Option<u32>,
 }
 
@@ -28,7 +30,29 @@ pub async fn list(
     perms::require(p, perms::READ_MESSAGE_HISTORY, "read message history")?;
     let limit = q.limit.unwrap_or(50).clamp(1, 100);
     let cols = models::MESSAGE_COLS;
-    let mut msgs: Vec<models::Message> = if let Some(after) = q.after.as_deref() {
+    let mut msgs: Vec<models::Message> = if let Some(around) = q.around.as_deref() {
+        let mid = id(around)?;
+        let half = (limit / 2).max(1);
+        let mut older: Vec<models::Message> = sqlx::query_as(&format!(
+            "SELECT {cols} FROM messages WHERE channel_id = ? AND id <= ? ORDER BY id DESC LIMIT ?"
+        ))
+        .bind(cid)
+        .bind(mid)
+        .bind(half + 1)
+        .fetch_all(&state.db)
+        .await?;
+        older.reverse();
+        let newer: Vec<models::Message> = sqlx::query_as(&format!(
+            "SELECT {cols} FROM messages WHERE channel_id = ? AND id > ? ORDER BY id ASC LIMIT ?"
+        ))
+        .bind(cid)
+        .bind(mid)
+        .bind(half)
+        .fetch_all(&state.db)
+        .await?;
+        older.extend(newer);
+        older
+    } else if let Some(after) = q.after.as_deref() {
         sqlx::query_as(&format!(
             "SELECT {cols} FROM messages WHERE channel_id = ? AND id > ? ORDER BY id ASC LIMIT ?"
         ))
@@ -77,8 +101,14 @@ pub struct CreateMessage {
     #[serde(default)]
     attachment_ids: Vec<String>,
     reply_to_id: Option<String>,
+    /// Whether replying pings the person you reply to (default true).
+    mention_reply: Option<bool>,
     /// Client-generated value echoed back so the sender can match its optimistic message.
     nonce: Option<String>,
+    /// Attach a poll to the message.
+    poll: Option<super::expression::PollInput>,
+    /// Forward another message you can read.
+    forward: Option<super::expression::ForwardInput>,
 }
 
 pub async fn create(
@@ -110,7 +140,12 @@ pub async fn create(
         .iter()
         .map(|s| id(s))
         .collect::<Result<_, _>>()?;
-    if content.trim().is_empty() && attachment_ids.is_empty() {
+    let poll = body.poll.map(super::expression::check_poll).transpose()?;
+    let forward = match &body.forward {
+        Some(f) => Some(super::expression::forward_snapshot(&state, user.id, f).await?),
+        None => None,
+    };
+    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
     for aid in &attachment_ids {
@@ -172,25 +207,35 @@ pub async fn create(
     }
     crate::automod::check(&state, &ch, user.id, &content).await?;
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
+    let mut reply_author = None;
     if let Some(r) = reply_to {
-        if models::load_message(&state, cid, r, user.id)
-            .await?
-            .is_none()
-        {
+        let Some(replied) = models::load_message(&state, cid, r, user.id).await? else {
             return Err(ApiError::bad(
                 "The message you're replying to doesn't exist.",
             ));
+        };
+        if body.mention_reply.unwrap_or(true) {
+            reply_author = Some(replied.author_id);
         }
     }
+    let mentions =
+        super::reading::parse(&state, &ch, p, user.id, &content, reply_author).await?;
+    let mentions_json =
+        (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id) VALUES (?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
         .bind(&content)
         .bind(reply_to)
+        .bind(mentions_json)
+        .bind(forward)
         .execute(&state.db)
         .await?;
+    if let Some(p) = &poll {
+        super::expression::store_poll(&state, mid, p).await?;
+    }
     for aid in &attachment_ids {
         sqlx::query("UPDATE attachments SET message_id = ? WHERE id = ?")
             .bind(mid)
@@ -217,6 +262,7 @@ pub async fn create(
         .gateway
         .dispatch(target.clone(), "MESSAGE_CREATE", &payload);
     crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    super::reading::after_send(state.clone(), ch, mid, user.id, mentions);
     Ok(Json(payload))
 }
 
@@ -253,8 +299,23 @@ pub async fn edit(
         )));
     }
     crate::automod::check(&state, &ch, user.id, &content).await?;
-    sqlx::query("UPDATE messages SET content = ?, embeds = NULL, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
+    // Edits update who's mentioned (for highlights and search) but don't notify anyone again.
+    let mut mentions = super::reading::parse(&state, &ch, p, user.id, &content, None).await?;
+    if let Some(old) = msg.mentions_json.as_deref().and_then(|j| serde_json::from_str::<models::Mentions>(j).ok()) {
+        if let Some(r) = msg.reply_to_id {
+            // Keep the reply ping if the original had one.
+            if let Ok(Some(replied)) = models::load_message(&state, cid, r, user.id).await {
+                if old.users.contains(&replied.author_id) && !mentions.users.contains(&replied.author_id) {
+                    mentions.users.push(replied.author_id);
+                }
+            }
+        }
+    }
+    let mentions_json =
+        (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
+    sqlx::query("UPDATE messages SET content = ?, mentions = ?, embeds = NULL, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
         .bind(&content)
+        .bind(mentions_json)
         .bind(mid)
         .execute(&state.db)
         .await?;
@@ -314,7 +375,7 @@ pub async fn remove(
 fn valid_emoji(e: &str) -> bool {
     // Unicode emoji (short, no spaces) or a custom emoji written as name:id.
     !e.is_empty()
-        && e.chars().count() <= 32
+        && e.chars().count() <= 64
         && !e.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
@@ -335,7 +396,7 @@ async fn reaction_change(
     )?;
     // Axum already percent-decoded the path segment.
     let emoji = emoji.to_owned();
-    if !valid_emoji(&emoji) {
+    if !valid_emoji(&emoji) || (add && !super::expression::custom_emoji_exists(state, &emoji).await?) {
         return Err(ApiError::bad("Bad emoji."));
     }
     models::load_message(&state, cid, mid, user.id)

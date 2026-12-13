@@ -18,12 +18,17 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 
 | Event | When |
 |---|---|
-| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance` |
+| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance`, and `read_states` (`channel_id`, `last_read_id`, `mention_count`) |
 | `SERVER_CREATE` / `SERVER_UPDATE` / `SERVER_DELETE` | You created or joined a server, it changed, or you left / were removed / it was deleted |
 | `CHANNEL_CREATE` / `CHANNEL_UPDATE` / `CHANNEL_DELETE` | Server channels you can see, and your DMs |
 | `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_DELETE` | Roles in your servers |
 | `MEMBER_ADD` / `MEMBER_UPDATE` / `MEMBER_REMOVE` | Membership changes in your servers |
 | `MESSAGE_CREATE` / `MESSAGE_UPDATE` / `MESSAGE_DELETE` | Messages in channels you can see. `MESSAGE_CREATE` echoes the sender's `nonce` |
+| `MESSAGE_ACK` | You read a channel up to a message, on any device (sent only to you) |
+| `CHANNEL_PINS_UPDATE` | A message in a channel was pinned or unpinned |
+| `MESSAGE_POLL_VOTE` | Someone voted in a poll: new counts, the voter, and their answers |
+| `MESSAGE_POLL_END` | A poll was ended early |
+| `SERVER_EMOJIS_UPDATE` | A server's custom emoji changed (the full list) |
 | `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
 | `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |
 | `SCHEDULED_EVENT_CREATE` / `SCHEDULED_EVENT_UPDATE` / `SCHEDULED_EVENT_DELETE` | Events in your servers (only those in channels you can see) |
@@ -36,6 +41,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |
 | `VOICE_STATE_UPDATE` on a Stage | Also carries `suppress` (true while in the audience) and `request_to_speak_timestamp` (a raised hand) |
 | `USER_UPDATE` | A profile you can see changed |
+| `USER_SETTINGS_UPDATE` | Your synced settings changed (sent only to you, on every device). The payload is the whole settings object |
 | `RELATIONSHIP_ADD` / `RELATIONSHIP_REMOVE` | Friend requests, friends, blocks |
 
 Ids are strings (64-bit snowflakes). Permission bit values match Discord's public layout, which keeps the

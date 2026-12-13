@@ -18,11 +18,67 @@ export interface User {
   staff_rank: string | null;
   created_at: string;
   badges: Badge[];
+  accent_color?: number | null;
 }
 
 export interface Me extends User {
   email: string;
   mfa_enabled: boolean;
+  settings: UserSettings;
+}
+
+/** Settings synced across your devices. Every key is optional; see lib/settings.ts for defaults. */
+export interface UserSettings {
+  theme?: string;
+  locale?: string;
+  compact?: boolean;
+  font_size?: number;
+  time_24h?: boolean;
+  reduced_motion?: boolean;
+  autoplay_gifs?: boolean;
+  show_embeds?: boolean;
+  dm_from_server_members?: boolean;
+  friend_requests?: { everyone?: boolean; mutual_friends?: boolean; mutual_servers?: boolean };
+  notifications?: { desktop?: boolean; sounds?: boolean; mentions_only?: boolean };
+  /** Per-server and per-channel notification choices, keyed by server or channel id. */
+  notification_overrides?: Record<string, NotifyOverride>;
+  /** Server rail order and folders. A folder with id null is a server on its own. */
+  server_folders?: ServerFolder[];
+  voice?: { input_device?: string; output_device?: string; noise_suppression?: boolean; echo_cancellation?: boolean; auto_gain?: boolean };
+}
+
+export type NotifyLevel = "all" | "mentions" | "none";
+export interface NotifyOverride {
+  /** Unset on a channel means "use the server's setting". */
+  level?: NotifyLevel | null;
+  muted?: boolean;
+  suppress_everyone?: boolean;
+}
+
+export interface ServerFolder {
+  id: string | null;
+  name?: string | null;
+  color?: number | null;
+  server_ids: Id[];
+}
+
+export interface Session {
+  id: string;
+  user_agent: string | null;
+  created_at: string;
+  last_used_at: string;
+  current: boolean;
+}
+
+export interface Profile {
+  user: User;
+  mutual_servers: { id: Id; name: string; icon_url: string | null }[];
+  mutual_friends: User[];
+  note: string | null;
+  relationship: number | null;
+  member: Member | null;
+  status: string;
+  is_friend: boolean;
 }
 
 export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;
@@ -38,6 +94,7 @@ export interface Channel {
   slowmode_seconds: number;
   owner_id: Id | null;
   last_message_id: Id | null;
+  permission_overwrites?: { id: Id; type: number; allow: string; deny: string }[];
   recipients?: User[];
   available_tags?: ForumTag[];
   default_sort?: number;
@@ -102,6 +159,7 @@ export interface Server {
   created_at: string;
   channels: Channel[];
   roles: Role[];
+  emojis?: CustomEmoji[];
   member: Member | null;
   permissions: string;
   threads?: Channel[];
@@ -201,7 +259,7 @@ export interface Embed {
   image?: string;
 }
 
-export const MessageType = { DEFAULT: 0, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
+export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
 
 export interface Message {
   id: Id;
@@ -219,6 +277,56 @@ export interface Message {
   thread?: { id: Id; name: string; message_count: number; archived: boolean };
   nonce?: string | null;
   pending?: boolean;
+  pinned?: boolean;
+  mentions?: Id[];
+  mention_roles?: Id[];
+  mention_everyone?: boolean;
+  poll?: Poll;
+  forwarded?: ForwardSnapshot;
+}
+
+export interface PollAnswer {
+  id: number;
+  text: string;
+  emoji?: string | null;
+  count: number;
+  me: boolean;
+}
+
+export interface Poll {
+  question: string;
+  answers: PollAnswer[];
+  allow_multiselect: boolean;
+  expires_at: string;
+  total: number;
+}
+
+/** A copy of a forwarded message, taken when it was forwarded. */
+export interface ForwardSnapshot {
+  message_id: Id;
+  channel_id: Id;
+  server_id: Id | null;
+  channel_name: string | null;
+  content: string;
+  author: Pick<User, "id" | "username" | "display_name" | "avatar_url"> | null;
+  attachments: Attachment[];
+  embeds: Embed[];
+  poll_question?: string | null;
+  created_at: string;
+}
+
+export interface CustomEmoji {
+  id: Id;
+  server_id: Id;
+  name: string;
+  url: string;
+  animated: boolean;
+  creator_id: Id | null;
+}
+
+export interface ReadState {
+  last_read_id: Id;
+  mention_count: number;
 }
 
 export interface Relationship {
@@ -250,6 +358,7 @@ export interface Ready {
   voice_states: VoiceState[];
   voice_enabled: boolean;
   instance: { name: string; version: string };
+  read_states?: ({ channel_id: Id } & ReadState)[];
 }
 
 export const Perm = {
@@ -276,6 +385,10 @@ export const Perm = {
   SEND_MESSAGES: 1n << 11n,
   MANAGE_MESSAGES: 1n << 13n,
   MANAGE_ROLES: 1n << 28n,
+  MANAGE_EXPRESSIONS: 1n << 30n,
+  MENTION_EVERYONE: 1n << 17n,
+  CHANGE_NICKNAME: 1n << 26n,
+  MANAGE_NICKNAMES: 1n << 27n,
 } as const;
 
 export function has(perms: string | undefined, bit: bigint): boolean {

@@ -301,6 +301,19 @@ export function VoiceChannelMembers({ channelId }: { channelId: string }) {
 
 function VoiceSettingsModal({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  return (
+    <Modal title={t("common.voice.settings")} onClose={onClose}>
+      <VoiceSettingsPanel />
+      <button className="primary" onClick={onClose}>
+        OK
+      </button>
+    </Modal>
+  );
+}
+
+/** Microphone, speaker, and stream settings. These stay on this device, since devices differ. */
+export function VoiceSettingsPanel() {
+  const { t } = useT();
   const v = useVoice();
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
@@ -329,7 +342,6 @@ function VoiceSettingsModal({ onClose }: { onClose: () => void }) {
 
   const s = v.settings;
   return (
-    <Modal title={t("common.voice.settings")} onClose={onClose}>
       <div className="stack">
         <label>
           {t("common.voice.input")}
@@ -388,10 +400,6 @@ function VoiceSettingsModal({ onClose }: { onClose: () => void }) {
             <small className="muted">{t("common.voice.ptt_hint")}</small>
           </div>
         )}
-        <button className="primary" onClick={onClose}>
-          OK
-        </button>
       </div>
-    </Modal>
   );
 }

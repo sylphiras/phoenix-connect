@@ -9,9 +9,15 @@ import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
 import { ServerSettings } from "./Moderation";
+import { ChannelSettings } from "./ServerAdmin";
 import { SidebarThreads } from "./Threads";
 import { EventsButton } from "./Events";
+import { NicknameModal, ServerNotifyModal } from "./Notify";
+import { channelPrefs } from "@/lib/notify";
 import { useVoice } from "@/lib/voice";
+import { THEMES, useUi } from "@/lib/ui";
+import { useSettings } from "@/lib/settings";
+import { isUnread, mentionCount } from "@/lib/store";
 
 export function Sidebar() {
   const { view } = useApp();
@@ -32,6 +38,7 @@ export function dmName(c: Channel, meId: string | undefined): string {
 
 function HomeSidebar() {
   const { state, view, setView } = useApp();
+  const { setNavOpen: closeNav, setSwitcher } = useUi();
   const { t } = useT();
   const dms = useMemo(
     () =>
@@ -44,12 +51,17 @@ function HomeSidebar() {
   return (
     <>
       <header className="sidebar-header">
-        <h2>{state.instanceName}</h2>
+        <button className="find-button" onClick={() => setSwitcher(true)}>
+          {t("common.switcher.find")}
+        </button>
       </header>
       <nav className="channel-list" aria-label={t("common.nav.direct_messages")}>
         <button
           className={`channel ${view.kind === "home" && !view.dmId ? "active" : ""}`}
-          onClick={() => setView({ kind: "home" })}
+          onClick={() => {
+            setView({ kind: "home" });
+            closeNav(false);
+          }}
         >
           <span aria-hidden="true">👥</span> {t("common.nav.friends")}
         </button>
@@ -61,12 +73,16 @@ function HomeSidebar() {
             return (
               <li key={c.id}>
                 <button
-                  className={`channel dm ${active ? "active" : ""}`}
-                  onClick={() => setView({ kind: "home", dmId: c.id })}
+                  className={`channel dm ${active ? "active" : ""} ${!active && isUnread(state, c) ? "unread" : ""}`}
+                  onClick={() => {
+                    setView({ kind: "home", dmId: c.id });
+                    closeNav(false);
+                  }}
                   aria-current={active ? "page" : undefined}
                 >
                   <Avatar user={other} size={28} status={other ? state.presences[other.id] ?? "offline" : undefined} />
                   <span className="truncate">{dmName(c, meId)}</span>
+                  <MentionBadge count={mentionCount(state, c.id)} />
                 </button>
               </li>
             );
@@ -79,11 +95,14 @@ function HomeSidebar() {
 
 function ServerSidebar({ serverId }: { serverId: string }) {
   const { state, view, setView } = useApp();
+  const { setNavOpen: closeNav } = useUi();
   const { t } = useT();
   const voiceCtx = useVoice();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
-  const [modal, setModal] = useState<"invite" | "channel" | "settings" | null>(null);
+  const [modal, setModal] = useState<"invite" | "channel" | "settings" | "notify" | "nick" | null>(null);
+  const [editing, setEditing] = useState<Channel | null>(null);
+  const canManageChannels = !!server && has(server.permissions, Perm.MANAGE_CHANNELS);
 
   const groups = useMemo(() => {
     if (!server) return [];
@@ -121,7 +140,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 </button>
               </li>
             )}
-            {(has(perms, Perm.MANAGE_SERVER) || has(perms, Perm.VIEW_AUDIT_LOG) || has(perms, Perm.BAN_MEMBERS)) && (
+            {(has(perms, Perm.MANAGE_SERVER) || has(perms, Perm.MANAGE_ROLES) || has(perms, Perm.MANAGE_EXPRESSIONS) || has(perms, Perm.VIEW_AUDIT_LOG) || has(perms, Perm.BAN_MEMBERS)) && (
               <li role="none">
                 <button role="menuitem" onClick={() => setModal("settings")}>
                   {t("common.settings.open")}
@@ -132,6 +151,23 @@ function ServerSidebar({ serverId }: { serverId: string }) {
               <li role="none">
                 <button role="menuitem" onClick={() => setModal("channel")}>
                   {t("common.server.create_channel")}
+                </button>
+              </li>
+            )}
+            <li role="none">
+              <button role="menuitem" onClick={() => api("POST", `/servers/${server.id}/ack`).catch(() => {})}>
+                {t("common.notify.mark_read")}
+              </button>
+            </li>
+            <li role="none">
+              <button role="menuitem" onClick={() => setModal("notify")}>
+                {t("common.notify.menu")}
+              </button>
+            </li>
+            {has(perms, Perm.CHANGE_NICKNAME) && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("nick")}>
+                  {t("common.notify.server_profile")}
                 </button>
               </li>
             )}
@@ -149,17 +185,28 @@ function ServerSidebar({ serverId }: { serverId: string }) {
         <EventsButton server={server} />
         {groups.map(({ cat, items }) => (
           <div key={cat?.id ?? "loose"}>
-            {cat && <h3 className="category">{cat.name}</h3>}
+            {cat && (
+              <h3 className="category">
+                <span className="truncate">{cat.name}</span>
+                {canManageChannels && (
+                  <button className="icon-button channel-gear" onClick={() => setEditing(cat)} aria-label={t("common.channel.edit", { name: cat.name ?? "" })} title={t("common.channel.edit", { name: cat.name ?? "" })}>
+                    ⚙
+                  </button>
+                )}
+              </h3>
+            )}
             <ul>
               {items.map((c) => {
                 const active = view.kind === "server" && view.channelId === c.id;
                 const voice = c.type === ChannelType.VOICE || c.type === ChannelType.STAGE;
+                const pref = channelPrefs(state, c.id, serverId);
                 return (
                   <li key={c.id}>
                     <button
-                      className={`channel ${active ? "active" : ""}`}
+                      className={`channel ${active ? "active" : ""} ${pref.muted ? "muted" : ""} ${!voice && !active && !pref.muted && isUnread(state, c) ? "unread" : ""}`}
                       onClick={() => {
                         setView({ kind: "server", serverId, channelId: c.id });
+                        closeNav(false);
                         if (voice && state.voiceEnabled && voiceCtx.channelId !== c.id) voiceCtx.join(c.id);
                       }}
                       aria-current={active ? "page" : undefined}
@@ -169,7 +216,13 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                         {CHANNEL_ICONS[c.type] ?? "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
+                      <MentionBadge count={pref.level === "none" ? 0 : mentionCount(state, c.id)} />
                     </button>
+                    {canManageChannels && (
+                      <button className="icon-button channel-gear" onClick={() => setEditing(c)} aria-label={t("common.channel.edit", { name: c.name ?? "" })} title={t("common.channel.edit", { name: c.name ?? "" })}>
+                        ⚙
+                      </button>
+                    )}
                     {voice && <VoiceChannelMembers channelId={c.id} />}
                     <SidebarThreads server={server} channel={c} />
                   </li>
@@ -182,6 +235,9 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
       {modal === "settings" && <ServerSettings server={server} onClose={() => setModal(null)} />}
+      {modal === "notify" && <ServerNotifyModal server={server} onClose={() => setModal(null)} />}
+      {modal === "nick" && <NicknameModal server={server} onClose={() => setModal(null)} />}
+      {editing && <ChannelSettings server={server} channel={server.channels.find((c) => c.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -300,39 +356,109 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
   );
 }
 
+export function MentionBadge({ count }: { count: number }) {
+  const { t } = useT();
+  if (!count) return null;
+  return (
+    <span className="mention-badge" aria-label={t("common.unread.mentions", { count })}>
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 function UserBar() {
   const { state, status, setStatus, logout, connection } = useApp();
   const { t, locale, locales, setLocale } = useT();
+  const { theme, setTheme, openSettings } = useUi();
+  const { update } = useSettings();
+  const voice = useVoice();
+  const [menu, setMenu] = useState(false);
   const me = state.me;
   if (!me) return null;
+  const pick = (fn: () => void) => () => {
+    fn();
+    setMenu(false);
+  };
   return (
     <footer className="user-bar">
-      <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
-      <div className="user-bar-name">
-        <strong className="truncate">{displayName(me)}</strong>
-        <span className="muted truncate">
-          {connection === "ready" ? me.username : t(`common.connection.${connection === "connecting" ? "connecting" : "reconnecting"}`)}
+      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("common.nav.you")}>
+        <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
+        <span className="user-bar-name">
+          <strong className="truncate">{displayName(me)}</strong>
+          <span className="muted truncate">
+            {connection === "ready" ? t(`common.status.${status}`) : t(`common.connection.${connection === "connecting" ? "connecting" : "reconnecting"}`)}
+          </span>
         </span>
-      </div>
-      <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-        {["online", "idle", "dnd", "invisible"].map((s) => (
-          <option key={s} value={s}>
-            {t(`common.status.${s}`)}
-          </option>
-        ))}
-      </select>
-      {locales.length > 1 && (
-        <select value={locale} onChange={(e) => setLocale(e.target.value)} aria-label="Language">
-          {locales.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.code}
-            </option>
-          ))}
-        </select>
-      )}
-      <button className="icon-button" onClick={logout} title={t("common.nav.log_out")} aria-label={t("common.nav.log_out")}>
-        ⎋
       </button>
+      {voice.room && (
+        <>
+          {voice.canSpeak && (
+          <button className={`icon-button ${voice.muted ? "off" : ""}`} onClick={voice.toggleMute} aria-pressed={voice.muted} aria-label={t("common.voice.mute")} title={t("common.voice.mute")}>
+            {voice.muted ? "🔇" : "🎙️"}
+          </button>
+          )}
+          <button className={`icon-button ${voice.deafened ? "off" : ""}`} onClick={voice.toggleDeafen} aria-pressed={voice.deafened} aria-label={t("common.voice.deafen")} title={t("common.voice.deafen")}>
+            {voice.deafened ? "🔕" : "🎧"}
+          </button>
+        </>
+      )}
+      <button className="icon-button settings-gear" onClick={() => openSettings()} aria-label={t("common.usettings.title")} title={t("common.usettings.title")}>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.07.63-.07.94s.03.63.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+          />
+        </svg>
+      </button>
+      {menu && (
+        <ul className="user-menu" role="menu">
+          <li role="none">
+            <button role="menuitem" onClick={pick(() => openSettings("profile"))}>
+              ✏️ {t("common.profile.edit")}
+            </button>
+          </li>
+          <hr />
+          {["online", "idle", "dnd", "invisible"].map((s) => (
+            <li key={s} role="none">
+              <button role="menuitemradio" aria-checked={status === s} onClick={pick(() => setStatus(s))}>
+                <span className={`presence-dot ${s}`} aria-hidden="true" /> {t(`common.status.${s}`)} {status === s && "✓"}
+              </button>
+            </li>
+          ))}
+          <hr />
+          {THEMES.map((th) => (
+            <li key={th} role="none">
+              <button role="menuitemradio" aria-checked={theme === th} onClick={pick(() => {
+                  setTheme(th);
+                  update({ theme: th });
+                })}>
+                🎨 {t(`common.theme.${th}`)} {theme === th && "✓"}
+              </button>
+            </li>
+          ))}
+          {locales.length > 1 && (
+            <>
+              <hr />
+              {locales.map((l) => (
+                <li key={l.code} role="none">
+                  <button role="menuitemradio" aria-checked={locale === l.code} onClick={pick(() => {
+                      setLocale(l.code);
+                      update({ locale: l.code });
+                    })}>
+                    🌐 {l.code} {locale === l.code && "✓"}
+                  </button>
+                </li>
+              ))}
+            </>
+          )}
+          <hr />
+          <li role="none">
+            <button role="menuitem" className="danger" onClick={pick(logout)}>
+              ⎋ {t("common.nav.log_out")}
+            </button>
+          </li>
+        </ul>
+      )}
     </footer>
   );
 }

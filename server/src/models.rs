@@ -4,7 +4,7 @@ use crate::error::ApiResult;
 use crate::ids::{as_string, opt_string};
 use crate::state::AppState;
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, MySqlPool};
 
 #[derive(Debug, Clone, Serialize)]
@@ -27,12 +27,14 @@ pub struct User {
     pub status_text: Option<String>,
     pub staff_rank: Option<String>,
     pub created_at: DateTime<Utc>,
+    /// Profile color, as 0xRRGGBB.
+    pub accent_color: Option<u32>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at";
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color";
 
 pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
     let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
@@ -71,14 +73,16 @@ pub struct Me {
     pub user: User,
     pub email: String,
     pub mfa_enabled: bool,
+    /// Settings synced across devices (theme, privacy, notifications, and so on).
+    pub settings: serde_json::Value,
 }
 
 pub async fn load_me(db: &MySqlPool, id: u64) -> ApiResult<Me> {
     let user = load_user(db, id)
         .await?
         .ok_or(crate::error::ApiError::NotFound("User"))?;
-    let (email, mfa_enabled): (String, bool) =
-        sqlx::query_as("SELECT email, totp_enabled FROM users WHERE id = ?")
+    let (email, mfa_enabled, settings): (String, bool, Option<String>) =
+        sqlx::query_as("SELECT email, totp_enabled, settings FROM users WHERE id = ?")
             .bind(id)
             .fetch_one(db)
             .await?;
@@ -86,6 +90,9 @@ pub async fn load_me(db: &MySqlPool, id: u64) -> ApiResult<Me> {
         user,
         email,
         mfa_enabled,
+        settings: settings
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({})),
     })
 }
 
@@ -519,10 +526,42 @@ pub struct Message {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<serde_json::Value>,
+    pub pinned: bool,
+    /// Mentions as stored (JSON); clients get `mentions`, `mention_roles`, and `mention_everyone`.
+    #[serde(skip)]
+    #[sqlx(rename = "mentions")]
+    pub mentions_json: Option<String>,
+    #[sqlx(skip)]
+    pub mentions: Vec<String>,
+    #[sqlx(skip)]
+    pub mention_roles: Vec<String>,
+    #[sqlx(skip)]
+    pub mention_everyone: bool,
+    /// Snapshot of a forwarded message, as stored (JSON); clients get `forwarded`.
+    #[serde(skip)]
+    #[sqlx(rename = "forward")]
+    pub forward_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forwarded: Option<serde_json::Value>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll: Option<serde_json::Value>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward";
+
+/// Who a message mentions, as stored in `messages.mentions`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct Mentions {
+    #[serde(default)]
+    pub users: Vec<u64>,
+    #[serde(default)]
+    pub roles: Vec<u64>,
+    #[serde(default)]
+    pub everyone: bool,
+}
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Attachment {
@@ -609,6 +648,17 @@ pub async fn hydrate_messages(
         }
         m.attachments = atts;
         m.embeds = crate::embeds::for_client(state, &m.embeds_json);
+        if let Some(raw) = &m.mentions_json {
+            let parsed: Mentions = serde_json::from_str(raw).unwrap_or_default();
+            m.mentions = parsed.users.iter().map(u64::to_string).collect();
+            m.mention_roles = parsed.roles.iter().map(u64::to_string).collect();
+            m.mention_everyone = parsed.everyone;
+        }
+        m.forwarded = m
+            .forward_json
+            .as_deref()
+            .and_then(|f| serde_json::from_str(f).ok());
+        m.poll = crate::routes::expression::poll_payload(state, m.id, viewer).await?;
         let thread: Option<(String, u32, bool)> = sqlx::query_as(
             "SELECT c.name, t.message_count, t.archived FROM channels c JOIN threads t ON t.channel_id = c.id \
              WHERE c.id = ? AND c.type = 11",
@@ -654,4 +704,13 @@ pub async fn presence_audience(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<u6
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().map(|r| r.0).collect())
+}
+
+/// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
+pub fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    serde::Deserialize::deserialize(d).map(Some)
 }

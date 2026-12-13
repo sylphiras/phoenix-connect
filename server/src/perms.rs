@@ -19,7 +19,6 @@ pub const MANAGE_MESSAGES: u64 = 1 << 13;
 pub const EMBED_LINKS: u64 = 1 << 14;
 pub const ATTACH_FILES: u64 = 1 << 15;
 pub const READ_MESSAGE_HISTORY: u64 = 1 << 16;
-#[allow(dead_code)] // used once mentions land
 pub const MENTION_EVERYONE: u64 = 1 << 17;
 pub const CONNECT: u64 = 1 << 20;
 pub const SPEAK: u64 = 1 << 21;
@@ -28,6 +27,8 @@ pub const MOVE_MEMBERS: u64 = 1 << 24;
 pub const CHANGE_NICKNAME: u64 = 1 << 26;
 pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
+/// Add, rename, and remove custom emoji.
+pub const MANAGE_EXPRESSIONS: u64 = 1 << 30;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
 pub const MANAGE_THREADS: u64 = 1 << 34;
 pub const MANAGE_EVENTS: u64 = 1 << 33;
@@ -46,6 +47,7 @@ pub const ELEVATED: u64 = KICK_MEMBERS
     | MANAGE_SERVER
     | MANAGE_MESSAGES
     | MANAGE_ROLES
+    | MANAGE_EXPRESSIONS
     | MODERATE_MEMBERS
     | MANAGE_THREADS;
 
