@@ -126,6 +126,8 @@ async fn store(
     let tmp_path = final_path.with_extension("part");
 
     let mut description: Option<String> = None;
+    let mut duration: Option<f32> = None;
+    let mut waveform: Option<String> = None;
     let mut saved: Option<(String, u64, Vec<u8>, Vec<u8>, Vec<u8>)> = None; // name, size, sha256, md5, head
     while let Some(mut field) = form
         .next_field()
@@ -139,6 +141,16 @@ async fn store(
                     .await
                     .map_err(|e| ApiError::bad(e.to_string()))?;
                 description = Some(t.chars().take(1024).collect());
+            }
+            // Voice messages: length in seconds, and loudness samples (base64) for the waveform.
+            Some("duration_secs") => {
+                let t = field.text().await.map_err(|e| ApiError::bad(e.to_string()))?;
+                duration = t.trim().parse::<f32>().ok().filter(|d| d.is_finite() && *d > 0.0 && *d < 86_400.0);
+            }
+            Some("waveform") => {
+                let t = field.text().await.map_err(|e| ApiError::bad(e.to_string()))?;
+                let ok = t.len() <= 400 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b));
+                waveform = ok.then_some(t);
             }
             Some("file") if saved.is_none() => {
                 let name = clean_filename(field.file_name().unwrap_or("file"));
@@ -220,12 +232,14 @@ async fn store(
     } else {
         (None, None)
     };
+    let audio = content_type.starts_with("audio/") || content_type == "video/webm" || content_type == "video/mp4";
+    let (duration, waveform) = if audio { (duration, waveform) } else { (None, None) };
     tokio::fs::rename(&tmp_path, &final_path)
         .await
         .map_err(anyhow::Error::from)?;
     sqlx::query(
-        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, description, sha256) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, description, sha256, duration_secs, waveform) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(aid)
     .bind(cid)
@@ -237,6 +251,8 @@ async fn store(
     .bind(height)
     .bind(description.filter(|d| !d.trim().is_empty()))
     .bind(&sha256)
+    .bind(duration)
+    .bind(waveform)
     .execute(&state.db)
     .await?;
     Ok(aid)

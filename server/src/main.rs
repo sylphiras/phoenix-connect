@@ -16,6 +16,7 @@ mod perms;
 mod routes;
 mod sign;
 mod state;
+mod transcribe;
 mod voice;
 
 use anyhow::Context;

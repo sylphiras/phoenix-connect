@@ -13,6 +13,7 @@ pub mod reading;
 pub mod servers;
 pub mod threads;
 pub mod users;
+pub mod voicemsg;
 
 use crate::state::AppState;
 use axum::routing::{delete, get, patch, post, put};
@@ -249,6 +250,15 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         )
         .route("/emojis/{emoji_id}", get(expression::emoji_image))
         .route("/users/@me/mentions", get(expression::mentions_inbox))
+        // Voice message transcripts and live captions
+        .route(
+            "/channels/{channel_id}/messages/{message_id}/transcribe",
+            post(voicemsg::retranscribe),
+        )
+        .route(
+            "/channels/{channel_id}/voice/captions",
+            post(voicemsg::caption).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)),
+        )
         // Invites
         .route(
             "/invites/{code}",

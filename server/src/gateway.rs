@@ -113,6 +113,17 @@ impl Gateway {
         (previous, next)
     }
 
+    /// Everyone connected to one voice channel.
+    pub fn voice_states_in(&self, channel_id: &str) -> Vec<crate::voice::VoiceState> {
+        self.voice
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|v| v.channel_id == channel_id)
+            .cloned()
+            .collect()
+    }
+
     pub fn all_voice_states(&self) -> Vec<crate::voice::VoiceState> {
         self.voice.lock().unwrap().values().cloned().collect()
     }
@@ -336,6 +347,7 @@ async fn run(socket: WebSocket, state: AppState) {
                     self_deaf: false,
                     self_video: false,
                     self_stream: false,
+                    self_captions: false,
                 },
             )
             .await;
@@ -469,6 +481,10 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
         "voice_states": crate::voice::visible_states(state, user.id).await,
         "read_states": crate::routes::reading::read_states(state, user.id).await?,
         "voice_enabled": state.cfg.voice.enabled,
+        "transcription": {
+            "enabled": state.cfg.transcription.enabled,
+            "live_captions": state.cfg.transcription.enabled && state.cfg.transcription.live_captions,
+        },
         "instance": { "name": state.cfg.server.instance_name, "version": env!("CARGO_PKG_VERSION") },
     }))
 }

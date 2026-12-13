@@ -9,7 +9,7 @@ Connect a WebSocket to `/gateway`. Every frame is JSON: `{ "op": string, "d": an
 | client → server | `heartbeat` | none; send every `heartbeat_interval` |
 | server → client | `heartbeat_ack` | none |
 | client → server | `presence_update` | `{ status: "online" \| "idle" \| "dnd" \| "invisible" }` |
-| client → server | `voice_state_update` | `{ channel_id, self_mute, self_deaf, self_video, self_stream }`; `channel_id: null` to leave. Join with `POST /channels/{id}/voice` first; it returns the LiveKit `url` and `token` |
+| client → server | `voice_state_update` | `{ channel_id, self_mute, self_deaf, self_video, self_stream, self_captions }`; `channel_id: null` to leave. Join with `POST /channels/{id}/voice` first; it returns the LiveKit `url` and `token` |
 | server → client | `dispatch` | event name in `t`, sequence in `s`, data in `d` |
 
 A bad token closes the socket with code `4004`. Missing two heartbeats closes the connection.
@@ -18,7 +18,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 
 | Event | When |
 |---|---|
-| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `instance`, and `read_states` (`channel_id`, `last_read_id`, `mention_count`) |
+| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `transcription` (`{ enabled, live_captions }`), `instance`, and `read_states` (`channel_id`, `last_read_id`, `mention_count`) |
 | `SERVER_CREATE` / `SERVER_UPDATE` / `SERVER_DELETE` | You created or joined a server, it changed, or you left / were removed / it was deleted |
 | `CHANNEL_CREATE` / `CHANNEL_UPDATE` / `CHANNEL_DELETE` | Server channels you can see, and your DMs |
 | `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_DELETE` | Roles in your servers |
@@ -39,6 +39,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
 | `PRESENCE_UPDATE` | A friend or server-mate's status changed |
 | `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |
+| `VOICE_CAPTION` | A live caption in a voice channel you are in: `channel_id`, `user_id`, `text`, `at`. Sent only while someone in the channel has `self_captions` on |
 | `VOICE_STATE_UPDATE` on a Stage | Also carries `suppress` (true while in the audience) and `request_to_speak_timestamp` (a raised hand) |
 | `USER_UPDATE` | A profile you can see changed |
 | `USER_SETTINGS_UPDATE` | Your synced settings changed (sent only to you, on every device). The payload is the whole settings object |
@@ -132,3 +133,20 @@ Join messages are messages with `type: 7`, authored by the person who joined.
 
 Events somewhere else start on their own at their start time. Live events end at `end_at`, and scheduled
 events that nobody started end a day later. When a recurring event ends, it moves to its next date instead.
+
+## Voice messages and transcription
+
+A voice message is a message with flag `1 << 13`, no text, and exactly one audio attachment. Upload the
+recording to `POST /channels/{id}/attachments` with extra form fields `duration_secs` and `waveform`
+(base64, one byte per bar, up to 400 characters), then send the message with `flags: 8192`. Voice
+messages can't be edited.
+
+When the server has `[transcription] enabled = true`, it sends each voice message to the local
+whisper.cpp server and fills in the attachment's `transcript`. `transcript_status` goes `pending`, then
+`done` or `failed`, and every change arrives as `MESSAGE_UPDATE`. `POST /channels/{c}/messages/{m}/transcribe`
+retries a failed one.
+
+Live captions: anyone in a voice channel can set `self_captions: true` in `voice_state_update`. While at
+least one listener has captions on, each speaker's app cuts short clips when they talk and posts them to
+`POST /channels/{id}/voice/captions` (up to 512 KB each). The server transcribes the clip on this machine
+and sends `VOICE_CAPTION` to everyone in the channel. Audio is never stored, and it never leaves the server.

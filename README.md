@@ -8,7 +8,7 @@ Phoenix Connect is **fully self-hosted**: you build it from source and run every
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
-> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is done: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels are in too, with speakers, an audience, raised hands, and moderators. Phase 3 has started with moderation: bans and softbans, timeouts, bulk delete, an audit log, AutoMod, raid protection, verification levels, and mod notes. Threads (public and private), forum channels with tags and guidelines, and media gallery channels are in too. So are Community servers, with rules screening, a welcome screen, join messages, server discovery with search and categories, and scheduled events with reminders and repeats. The web app has a Discord-style layout in Phoenix colors with dark, midnight, and light themes, works on phones (slide-out panels and a bottom tab bar), and has profile cards, full profiles with notes and mutual servers, profile editing (avatar, banner, bio, pronouns, color), and full user settings (account, privacy, devices, appearance, accessibility, notifications, voice, keybinds, language) that sync across your devices. Chat has @mentions with suggestions, unread markers and mention badges, pins, message search with filters, a full emoji picker, a Ctrl+K quick switcher, and server folders; server admins get a role editor, per-channel permissions, and an invites list. There are also polls, message forwarding, custom server emoji (usable everywhere, free), a mentions inbox, per-server and per-channel notification settings, server nicknames, and server icon uploads. The rest of Phase 3 and everything after are still to come. See the [roadmap](#roadmap).
+> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is done: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels are in too, with speakers, an audience, raised hands, and moderators. Phase 3 has started with moderation: bans and softbans, timeouts, bulk delete, an audit log, AutoMod, raid protection, verification levels, and mod notes. Threads (public and private), forum channels with tags and guidelines, and media gallery channels are in too. So are Community servers, with rules screening, a welcome screen, join messages, server discovery with search and categories, and scheduled events with reminders and repeats. The web app has a Discord-style layout in Phoenix colors with dark, midnight, and light themes, works on phones (slide-out panels and a bottom tab bar), and has profile cards, full profiles with notes and mutual servers, profile editing (avatar, banner, bio, pronouns, color), and full user settings (account, privacy, devices, appearance, accessibility, notifications, voice, keybinds, language) that sync across your devices. Chat has @mentions with suggestions, unread markers and mention badges, pins, message search with filters, a full emoji picker, a Ctrl+K quick switcher, and server folders; server admins get a role editor, per-channel permissions, and an invites list. There are also polls, message forwarding, custom server emoji (usable everywhere, free), a mentions inbox, per-server and per-channel notification settings, server nicknames, and server icon uploads. Voice messages are in, with waveforms and playback speed, and they are transcribed for free on your own server by whisper.cpp, which `install.sh` builds for you. Voice channels and Stages have free live captions too. The rest of Phase 3 and everything after are still to come. See the [roadmap](#roadmap).
 
 ---
 
@@ -156,7 +156,7 @@ phoenix logs gateway    # follow the gateway's logs
 | `phoenix install` | Install and build Phoenix (the same thing `install.sh` runs) |
 | `phoenix start` / `stop` / `restart` | Start, stop, or restart every service (or one: `phoenix restart api`) |
 | `phoenix status` | Show which services are running, versions, and health |
-| `phoenix logs [service]` | Follow logs for everything or one service (`api`, `gateway`, `web`, `voice`, `db`) |
+| `phoenix logs [service]` | Follow logs for everything or one service (`api`, `gateway`, `web`, `voice`, `whisper`, `db`) |
 | `phoenix update [version]` | Download and build a version from source (latest if none given), with an automatic backup first |
 | `phoenix rollback` | Go back to the previous build |
 | `phoenix version` | Show the installed version and the source commit it was built from |
@@ -183,6 +183,8 @@ phoenix logs gateway    # follow the gateway's logs
 | `--prefix <path>` | Install location (default `/opt/phoenix`) |
 | `--no-voice` | Skip voice and video (LiveKit) for small servers |
 | `--no-search` | Skip Meilisearch and use basic database search |
+| `--no-transcription` | Skip local speech-to-text (whisper.cpp) for voice message transcripts and live captions |
+| `--whisper-model <name>` | Whisper model to download (default `base`; `tiny` is lightest, `small` and `medium` are more accurate) |
 | `--storage <disk or s3>` | Where uploads are stored |
 | `--dry-run` | Show what would happen without changing anything |
 
@@ -198,6 +200,7 @@ phoenix logs gateway    # follow the gateway's logs
 ### Minimum hardware (small community, up to ~500 users)
 - 2 CPU cores, 4 GB RAM, 40 GB SSD
 - Voice and video need more bandwidth and CPU as calls grow
+- Transcription with the default `base` model uses about 400 MB of RAM and one CPU core while it runs
 
 ---
 
@@ -280,7 +283,8 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - File and media uploads with previews, galleries, and alt text (25 MB free; up to 500 MB with **Plus**)
 - Messages up to 2,000 characters (4,000 with **Plus**)
 - Link embeds and rich previews
-- Voice messages
+- Voice messages with waveforms, seeking, and 1x / 1.5x / 2x playback
+- Free voice message transcripts, made on your own server (no paid speech API)
 - GIF search and picker
 - Stickers
 - Typing indicators and read state ("new messages" markers)
@@ -302,6 +306,7 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Video and voice in DMs and group DMs
 - Krisp-style noise suppression
 - Voice channel status (set what the channel is doing)
+- Free live captions in voice channels and Stages, transcribed on your own server
 - End-to-end encrypted voice and video calls (DMs first, then servers)
 
 ### Roles and permissions

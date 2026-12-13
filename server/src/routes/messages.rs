@@ -109,6 +109,9 @@ pub struct CreateMessage {
     poll: Option<super::expression::PollInput>,
     /// Forward another message you can read.
     forward: Option<super::expression::ForwardInput>,
+    /// 8192 sends a voice message: one audio attachment and no text.
+    #[serde(default)]
+    flags: u32,
 }
 
 pub async fn create(
@@ -145,6 +148,23 @@ pub async fn create(
         Some(f) => Some(super::expression::forward_snapshot(&state, user.id, f).await?),
         None => None,
     };
+    let flags = body.flags & crate::transcribe::VOICE_MESSAGE;
+    if flags != 0 {
+        if !content.trim().is_empty() || attachment_ids.len() != 1 || poll.is_some() || forward.is_some() {
+            return Err(ApiError::bad("A voice message is one recording and nothing else."));
+        }
+        let audio: Option<(String, Option<f32>)> = sqlx::query_as(
+            "SELECT content_type, duration_secs FROM attachments WHERE id = ? AND uploader_id = ?",
+        )
+        .bind(attachment_ids[0])
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await?;
+        match audio {
+            Some((ct, Some(_))) if ct.starts_with("audio/") || ct == "video/webm" || ct == "video/mp4" => {}
+            _ => return Err(ApiError::bad("Record the voice message again: the audio is missing its length.")),
+        }
+    }
     if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
@@ -223,7 +243,7 @@ pub async fn create(
     let mentions_json =
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
@@ -231,6 +251,7 @@ pub async fn create(
         .bind(reply_to)
         .bind(mentions_json)
         .bind(forward)
+        .bind(flags)
         .execute(&state.db)
         .await?;
     if let Some(p) = &poll {
@@ -261,6 +282,9 @@ pub async fn create(
     state
         .gateway
         .dispatch(target.clone(), "MESSAGE_CREATE", &payload);
+    if flags != 0 {
+        crate::transcribe::spawn_voice_message(state.clone(), cid, mid, attachment_ids[0], target.clone());
+    }
     crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
     super::reading::after_send(state.clone(), ch, mid, user.id, mentions);
     Ok(Json(payload))
@@ -284,6 +308,9 @@ pub async fn edit(
         .ok_or(ApiError::NotFound("Message"))?;
     if msg.author_id != user.id {
         return Err(ApiError::forbidden("You can only edit your own messages."));
+    }
+    if msg.flags & crate::transcribe::VOICE_MESSAGE != 0 {
+        return Err(ApiError::bad("Voice messages can't be edited."));
     }
     perms::require(p, perms::SEND_MESSAGES, "edit messages here")?;
     let content = body.content.trim_end().to_owned();

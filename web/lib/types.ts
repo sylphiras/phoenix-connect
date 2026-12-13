@@ -247,6 +247,11 @@ export interface Attachment {
   height: number | null;
   description: string | null;
   url: string;
+  /** Voice messages: length in seconds and loudness samples (base64, 0-255 each). */
+  duration_secs?: number;
+  waveform?: string;
+  transcript?: string;
+  transcript_status?: "none" | "pending" | "done" | "failed";
 }
 
 export interface Embed {
@@ -283,6 +288,17 @@ export interface Message {
   mention_everyone?: boolean;
   poll?: Poll;
   forwarded?: ForwardSnapshot;
+  /** Bit flags: MessageFlag.VOICE marks a voice message. */
+  flags?: number;
+}
+
+export const MessageFlag = { VOICE: 1 << 13 } as const;
+
+export interface Caption {
+  channel_id: Id;
+  user_id: Id;
+  text: string;
+  at: string;
 }
 
 export interface PollAnswer {
@@ -345,6 +361,7 @@ export interface VoiceState {
   self_deaf: boolean;
   self_video: boolean;
   self_stream: boolean;
+  self_captions?: boolean;
   suppress?: boolean;
   request_to_speak_timestamp?: string | null;
 }
@@ -357,6 +374,7 @@ export interface Ready {
   presences: { user_id: Id; status: string }[];
   voice_states: VoiceState[];
   voice_enabled: boolean;
+  transcription?: { enabled: boolean; live_captions: boolean };
   instance: { name: string; version: string };
   read_states?: ({ channel_id: Id } & ReadState)[];
 }
