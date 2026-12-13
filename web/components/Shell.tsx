@@ -10,6 +10,9 @@ import { ChatView } from "./ChatView";
 import { MembersToggle, NavButton } from "./HeaderControls";
 import { CommunityGate, DiscoverView } from "./Community";
 import { Effects } from "./Effects";
+import { SoundboardEffects } from "./Expressions";
+import { ShortcutsModal } from "./Shortcuts";
+import { Tooltips } from "./Tooltips";
 import { EventReminder } from "./Events";
 import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
@@ -174,6 +177,9 @@ function Layout() {
       {gate}
       <EventReminder />
       <Effects />
+      <SoundboardEffects />
+      <ShortcutsModal />
+      <Tooltips />
       {ui.settings && <UserSettings />}
       {ui.switcher && <QuickSwitcher onClose={() => ui.setSwitcher(false)} />}
     </div>

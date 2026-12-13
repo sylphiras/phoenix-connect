@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { ChannelMention, RoleMention, UserMention } from "./Mention";
 import { emojiUrl } from "@/lib/customEmoji";
 
@@ -10,6 +10,7 @@ export function CustomEmojiImg({ name, id, size }: { name: string; id: string; s
 // A small, safe Markdown subset for chat. It builds React elements (never raw HTML),
 // so message content can't inject markup or scripts.
 //   **bold**  *italic*  __underline__  ~~strike~~  ||spoiler||  `code`  ```blocks```  > quotes  links
+//   # headings  -# subtext  - lists  1. numbered lists  <t:unix:R> timestamps
 
 const INLINE: [RegExp, (m: RegExpExecArray, key: number) => ReactNode][] = [
   [/`([^`\n]+)`/, (m, k) => <code key={k}>{m[1]}</code>],
@@ -17,6 +18,7 @@ const INLINE: [RegExp, (m: RegExpExecArray, key: number) => ReactNode][] = [
   [/<@&(\d+)>/, (m, k) => <RoleMention key={k} id={m[1]} />],
   [/<#(\d+)>/, (m, k) => <ChannelMention key={k} id={m[1]} />],
   [/<a?:(\w{2,32}):(\d+)>/, (m, k) => <CustomEmojiImg key={k} name={m[1]} id={m[2]} />],
+  [/<t:(-?\d{1,13})(?::([tTdDfFR]))?>/, (m, k) => <Timestamp key={k} unix={Number(m[1])} style={m[2] ?? "f"} />],
   [/@(everyone|here)\b/, (m, k) => <span key={k} className="mention">{m[0]}</span>],
   [/\*\*([\s\S]+?)\*\*/, (m, k) => <strong key={k}>{inline(m[1])}</strong>],
   [/__([\s\S]+?)__/, (m, k) => <u key={k}>{inline(m[1])}</u>],
@@ -40,6 +42,56 @@ const INLINE: [RegExp, (m: RegExpExecArray, key: number) => ReactNode][] = [
     ),
   ],
 ];
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 31536000],
+  ["month", 2592000],
+  ["week", 604800],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+  ["second", 1],
+];
+
+export function formatTimestamp(unix: number, style: string, now = Date.now()): string {
+  const d = new Date(unix * 1000);
+  if (Number.isNaN(d.getTime())) return String(unix);
+  switch (style) {
+    case "t":
+      return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    case "T":
+      return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    case "d":
+      return d.toLocaleDateString(undefined, { dateStyle: "short" });
+    case "D":
+      return d.toLocaleDateString(undefined, { dateStyle: "long" });
+    case "F":
+      return d.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+    case "R": {
+      const diff = Math.round((d.getTime() - now) / 1000);
+      const [unit, secs] = UNITS.find(([, s]) => Math.abs(diff) >= s) ?? ["second", 1];
+      return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(diff / secs), unit);
+    }
+    default:
+      return d.toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+  }
+}
+
+/** `<t:1700000000:R>`: a time shown in each reader's own time zone, like Discord timestamps. */
+function Timestamp({ unix, style }: { unix: number; style: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (style !== "R") return;
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [style]);
+  const d = new Date(unix * 1000);
+  return (
+    <time className="md-timestamp" dateTime={Number.isNaN(d.getTime()) ? undefined : d.toISOString()} title={formatTimestamp(unix, "F")}>
+      {formatTimestamp(unix, style, now)}
+    </time>
+  );
+}
 
 function Spoiler({ children }: { children: ReactNode }) {
   return (
@@ -88,10 +140,28 @@ export function Markdown({ text, jumbo = false }: { text: string; jumbo?: boolea
     const plain = parts[i];
     if (plain) {
       const lines = plain.split("\n");
+      let list: { ordered: boolean; start: number; items: ReactNode[] } | null = null;
+      const flush = (key: string) => {
+        if (!list) return;
+        blocks.push(list.ordered ? <ol key={key} start={list.start}>{list.items}</ol> : <ul key={key}>{list.items}</ul>);
+        list = null;
+      };
       lines.forEach((line, j) => {
         const quote = /^> ?(.*)$/.exec(line);
         const heading = /^(#{1,3}) (.+)$/.exec(line);
-        if (quote) blocks.push(<blockquote key={`${i}-${j}`}>{inline(quote[1])}</blockquote>);
+        const subtext = /^-# (.+)$/.exec(line);
+        const bullet = /^\s*[-*] (.+)$/.exec(line);
+        const numbered = /^\s*(\d{1,9})\. (.+)$/.exec(line);
+        if ((bullet && !subtext) || numbered) {
+          const ordered = !!numbered && !bullet;
+          if (list && list.ordered !== ordered) flush(`l-${i}-${j}`);
+          list ??= { ordered, start: ordered ? Number(numbered![1]) : 1, items: [] };
+          list.items.push(<li key={j}>{inline(ordered ? numbered![2] : bullet![1])}</li>);
+          return;
+        }
+        flush(`l-${i}-${j}`);
+        if (subtext) blocks.push(<small key={`${i}-${j}`} className="subtext">{inline(subtext[1])}</small>);
+        else if (quote) blocks.push(<blockquote key={`${i}-${j}`}>{inline(quote[1])}</blockquote>);
         else if (heading) {
           const Tag = (`h${heading[1].length + 2}` as "h3" | "h4" | "h5");
           blocks.push(<Tag key={`${i}-${j}`}>{inline(heading[2])}</Tag>);
@@ -103,6 +173,7 @@ export function Markdown({ text, jumbo = false }: { text: string; jumbo?: boolea
             </Fragment>,
           );
       });
+      flush(`l-${i}-end`);
     }
     if (i + 2 < parts.length) {
       blocks.push(

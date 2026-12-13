@@ -18,7 +18,7 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 
 | Event | When |
 |---|---|
-| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `transcription` (`{ enabled, live_captions }`), `instance`, and `read_states` (`channel_id`, `last_read_id`, `mention_count`) |
+| `READY` | After identify: `user`, `servers` (with visible channels, active `threads`, `joined_threads`, roles, your member and permissions), `dms`, `relationships`, `presences`, `voice_states`, `voice_enabled`, `transcription` (`{ enabled, live_captions }`), `instance`, and `read_states`. Each server also has `emojis`, `stickers`, and `soundboard_sounds` (`channel_id`, `last_read_id`, `mention_count`) |
 | `SERVER_CREATE` / `SERVER_UPDATE` / `SERVER_DELETE` | You created or joined a server, it changed, or you left / were removed / it was deleted |
 | `CHANNEL_CREATE` / `CHANNEL_UPDATE` / `CHANNEL_DELETE` | Server channels you can see, and your DMs |
 | `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_DELETE` | Roles in your servers |
@@ -29,6 +29,10 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `MESSAGE_POLL_VOTE` | Someone voted in a poll: new counts, the voter, and their answers |
 | `MESSAGE_POLL_END` | A poll was ended early |
 | `SERVER_EMOJIS_UPDATE` | A server's custom emoji changed (the full list) |
+| `SERVER_STICKERS_UPDATE` | A server's stickers changed: `server_id`, `stickers` (the full list) |
+| `SOUNDBOARD_SOUNDS_UPDATE` | A server's soundboard sounds changed: `server_id`, `sounds` (the full list) |
+| `VOICE_CHANNEL_EFFECT_SEND` | Someone in your voice channel played a soundboard sound: `channel_id`, `guild_id`, `user_id`, `sound_id` (`default:*` for Phoenix's built-in sounds, played by the client), `sound_volume`, `sound_url`, `sound_name`, `emoji`, `entrance` |
+| `WEBHOOKS_UPDATE` | A webhook in a server was created, changed, or deleted: `guild_id`, `channel_id` |
 | `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
 | `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |
 | `SCHEDULED_EVENT_CREATE` / `SCHEDULED_EVENT_UPDATE` / `SCHEDULED_EVENT_DELETE` | Events in your servers (only those in channels you can see) |
@@ -150,3 +154,15 @@ Live captions: anyone in a voice channel can set `self_captions: true` in `voice
 least one listener has captions on, each speaker's app cuts short clips when they talk and posts them to
 `POST /channels/{id}/voice/captions` (up to 512 KB each). The server transcribes the clip on this machine
 and sends `VOICE_CAPTION` to everyone in the channel. Audio is never stored, and it never leaves the server.
+
+## Stickers, soundboard, and webhooks
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| `GET/POST /servers/{id}/stickers`, `PATCH/DELETE /servers/{id}/stickers/{sticker_id}` | Manage Expressions to change | Up to 60 stickers. Body: `name`, `description`, `tags` (an emoji), `url` (from `POST /media`) |
+| `POST /channels/{id}/messages` with `sticker_ids: [id]` | Send Messages | Send one sticker from any server you're in. Messages carry `sticker_items` |
+| `GET/POST /servers/{id}/soundboard-sounds`, `PATCH/DELETE .../{sound_id}` | Manage Expressions to change | Up to 48 sounds, 5 seconds and 512 KB each. Upload with `POST /media?kind=sound` and a `duration_secs` field |
+| `GET /soundboard-default-sounds` | none | Phoenix's built-in sounds |
+| `POST /channels/{id}/send-soundboard-sound` | Speak and Use Soundboard | Body: `sound_id`, `entrance`. You must be in the channel and unmuted (entrance sounds also play while muted). One sound every 1.5 seconds |
+| `GET/POST /channels/{id}/webhooks`, `GET /servers/{id}/webhooks`, `GET/PATCH/DELETE /webhooks/{id}` | Manage Webhooks | Create, rename, change the picture or channel, `reset_token`, delete |
+| `POST /webhooks/{id}/{token}` | the token | Discord-compatible: `content`, `username`, `avatar_url`, `embeds` (title, description, url, color, author, footer, fields, image, thumbnail, timestamp). `?wait=true` returns the message, otherwise 204. Five posts every two seconds |

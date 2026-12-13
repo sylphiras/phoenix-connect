@@ -112,6 +112,9 @@ pub struct CreateMessage {
     /// 8192 sends a voice message: one audio attachment and no text.
     #[serde(default)]
     flags: u32,
+    /// Send a sticker (one per message) from any server you're in.
+    #[serde(default)]
+    sticker_ids: Vec<String>,
 }
 
 pub async fn create(
@@ -148,9 +151,16 @@ pub async fn create(
         Some(f) => Some(super::expression::forward_snapshot(&state, user.id, f).await?),
         None => None,
     };
+    if body.sticker_ids.len() > 1 {
+        return Err(ApiError::bad("One sticker per message."));
+    }
+    let sticker = match body.sticker_ids.first() {
+        Some(s) => Some(super::stickers::sticker_snapshot(&state, user.id, s).await?),
+        None => None,
+    };
     let flags = body.flags & crate::transcribe::VOICE_MESSAGE;
     if flags != 0 {
-        if !content.trim().is_empty() || attachment_ids.len() != 1 || poll.is_some() || forward.is_some() {
+        if !content.trim().is_empty() || attachment_ids.len() != 1 || poll.is_some() || forward.is_some() || sticker.is_some() {
             return Err(ApiError::bad("A voice message is one recording and nothing else."));
         }
         let audio: Option<(String, Option<f32>)> = sqlx::query_as(
@@ -165,7 +175,7 @@ pub async fn create(
             _ => return Err(ApiError::bad("Record the voice message again: the audio is missing its length.")),
         }
     }
-    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() {
+    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() && sticker.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
     for aid in &attachment_ids {
@@ -243,7 +253,7 @@ pub async fn create(
     let mentions_json =
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, sticker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
@@ -252,6 +262,7 @@ pub async fn create(
         .bind(mentions_json)
         .bind(forward)
         .bind(flags)
+        .bind(sticker)
         .execute(&state.db)
         .await?;
     if let Some(p) = &poll {

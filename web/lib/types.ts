@@ -19,6 +19,8 @@ export interface User {
   created_at: string;
   badges: Badge[];
   accent_color?: number | null;
+  /** Webhooks and apps, not a person. */
+  bot?: boolean;
 }
 
 export interface Me extends User {
@@ -44,6 +46,8 @@ export interface UserSettings {
   notification_overrides?: Record<string, NotifyOverride>;
   /** Server rail order and folders. A folder with id null is a server on its own. */
   server_folders?: ServerFolder[];
+  /** Soundboard volume (0 to 1) and the sound that plays when you join voice. */
+  soundboard?: { volume?: number; entrance?: { sound_id: Id; name: string; emoji?: string | null } | null };
   voice?: { input_device?: string; output_device?: string; noise_suppression?: boolean; echo_cancellation?: boolean; auto_gain?: boolean };
 }
 
@@ -160,6 +164,8 @@ export interface Server {
   channels: Channel[];
   roles: Role[];
   emojis?: CustomEmoji[];
+  stickers?: Sticker[];
+  soundboard_sounds?: SoundboardSound[];
   member: Member | null;
   permissions: string;
   threads?: Channel[];
@@ -255,13 +261,22 @@ export interface Attachment {
 }
 
 export interface Embed {
-  type: "link" | "image" | "automod";
+  type: "link" | "image" | "automod" | "rich";
   url: string;
   title?: string;
   description?: string;
   site_name?: string;
   color?: string;
   image?: string;
+  /** Rich embeds, from webhooks. */
+  thumbnail?: string;
+  author_name?: string;
+  author_url?: string;
+  author_icon?: string;
+  footer_text?: string;
+  footer_icon?: string;
+  fields?: { name: string; value: string; inline: boolean }[];
+  timestamp?: string;
 }
 
 export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
@@ -290,6 +305,45 @@ export interface Message {
   forwarded?: ForwardSnapshot;
   /** Bit flags: MessageFlag.VOICE marks a voice message. */
   flags?: number;
+  sticker_items?: StickerItem[];
+  webhook_id?: Id;
+}
+
+export interface StickerItem {
+  id: Id;
+  name: string;
+  /** 1 PNG, 2 animated PNG, 4 GIF, 5 WebP. */
+  format_type: number;
+  url: string;
+}
+
+export interface Sticker extends StickerItem {
+  server_id: Id;
+  description: string | null;
+  tags: string;
+  creator_id: Id | null;
+}
+
+export interface SoundboardSound {
+  sound_id: Id;
+  guild_id?: Id;
+  name: string;
+  emoji?: string | null;
+  volume: number;
+  url?: string;
+  user_id?: Id | null;
+}
+
+export interface Webhook {
+  id: Id;
+  type: number;
+  guild_id: Id;
+  channel_id: Id;
+  name: string;
+  avatar_url: string | null;
+  token?: string;
+  url?: string;
+  user?: User | null;
 }
 
 export const MessageFlag = { VOICE: 1 << 13 } as const;
@@ -404,6 +458,8 @@ export const Perm = {
   MANAGE_MESSAGES: 1n << 13n,
   MANAGE_ROLES: 1n << 28n,
   MANAGE_EXPRESSIONS: 1n << 30n,
+  MANAGE_WEBHOOKS: 1n << 29n,
+  USE_SOUNDBOARD: 1n << 42n,
   MENTION_EVERYONE: 1n << 17n,
   CHANGE_NICKNAME: 1n << 26n,
   MANAGE_NICKNAMES: 1n << 27n,

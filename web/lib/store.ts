@@ -346,6 +346,10 @@ function applyDispatch(state: State, t: string, d: any): State {
     }
     case "SERVER_EMOJIS_UPDATE":
       return patchServer(state, d.server_id, (s) => ({ ...s, emojis: d.emojis }));
+    case "SERVER_STICKERS_UPDATE":
+      return patchServer(state, d.server_id, (s) => ({ ...s, stickers: d.stickers }));
+    case "SOUNDBOARD_SOUNDS_UPDATE":
+      return patchServer(state, d.server_id, (s) => ({ ...s, soundboard_sounds: d.sounds }));
     case "MESSAGE_POLL_VOTE":
     case "MESSAGE_POLL_END": {
       const list = state.messages[d.channel_id];

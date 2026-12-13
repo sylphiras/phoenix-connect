@@ -30,6 +30,7 @@ const INLINE_TYPES: &[&str] = &[
     "audio/mpeg",
     "audio/ogg",
     "audio/wav",
+    "audio/x-wav",
     "audio/webm",
 ];
 
@@ -82,22 +83,37 @@ pub async fn upload(
     Ok(Json(att))
 }
 
-/// Profile pictures, banners, and server icons: images only, up to 8 MB, kept until replaced.
-pub const MEDIA_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+/// Profile pictures, banners, server icons, emoji, and stickers: images only, up to 8 MB, kept until replaced.
+pub const MEDIA_TYPES: &[&str] = &["image/png", "image/apng", "image/jpeg", "image/gif", "image/webp"];
+/// Soundboard sounds.
+pub const SOUND_TYPES: &[&str] = &["audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav", "audio/webm"];
 
-/// POST /media: upload an image for a profile or server. Returns the attachment with its URL.
+#[derive(Deserialize)]
+pub struct MediaQuery {
+    /// "sound" for a soundboard clip; images otherwise.
+    kind: Option<String>,
+}
+
+/// POST /media: upload an image for a profile or server (or, with ?kind=sound, a soundboard clip).
+/// Returns the attachment with its URL.
 pub async fn upload_media(
     State(state): State<AppState>,
     user: AuthUser,
+    Query(q): Query<MediaQuery>,
     form: Multipart,
 ) -> ApiResult<Json<Attachment>> {
-    let max = state.cfg.storage.max_upload_mb.min(8);
+    let sound = q.kind.as_deref() == Some("sound");
+    let max = state.cfg.storage.max_upload_mb.min(if sound { 1 } else { 8 });
     let aid = store(&state, &user, 0, form, max).await?;
     let att = models::load_attachments_by_ids(&state, &[aid])
         .await?
         .pop()
         .ok_or(ApiError::NotFound("Attachment"))?;
-    if !MEDIA_TYPES.contains(&att.content_type.as_str()) {
+    if sound && !SOUND_TYPES.contains(&att.content_type.as_str()) {
+        delete_files(&state, &[aid]).await;
+        return Err(ApiError::bad("Use an MP3, OGG, or WAV sound."));
+    }
+    if !sound && !MEDIA_TYPES.contains(&att.content_type.as_str()) {
         delete_files(&state, &[aid]).await;
         return Err(ApiError::bad("Use a PNG, JPEG, GIF, or WebP image."));
     }

@@ -534,5 +534,7 @@ pub async fn server_payload(
     v["member"] = serde_json::to_value(member).unwrap();
     v["permissions"] = json!(my_perms.to_string());
     v["emojis"] = serde_json::to_value(crate::routes::expression::load_emojis(db, server_id).await?).unwrap();
+    v["stickers"] = serde_json::to_value(crate::routes::stickers::load_stickers(db, server_id).await?).unwrap();
+    v["soundboard_sounds"] = serde_json::to_value(crate::routes::stickers::load_sounds(db, server_id).await?).unwrap();
     Ok(Some(v))
 }

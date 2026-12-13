@@ -21,6 +21,8 @@ import { CommunityTab } from "./Community";
 import { Avatar, ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
 import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
+import { SoundsTab, StickersTab } from "./Expressions";
+import { WebhooksTab } from "./Webhooks";
 import { uploadMedia } from "@/lib/settings";
 import { ShieldCheck } from "lucide-react";
 
@@ -288,7 +290,7 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "roles" | "emoji" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
@@ -296,7 +298,8 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
   const tabs: Tab[] = [];
   if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview");
   if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
-  if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji");
+  if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji", "stickers", "soundboard");
+  if (has(p, Perm.MANAGE_WEBHOOKS)) tabs.push("integrations");
   if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
@@ -315,6 +318,9 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
           {tab === "overview" && <OverviewTab server={server} />}
           {tab === "roles" && <RolesTab server={server} />}
           {tab === "emoji" && <EmojiTab server={server} />}
+          {tab === "stickers" && <StickersTab server={server} />}
+          {tab === "soundboard" && <SoundsTab server={server} />}
+          {tab === "integrations" && <WebhooksTab server={server} />}
           {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}

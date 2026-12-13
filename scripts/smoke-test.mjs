@@ -488,6 +488,102 @@ if (ga.ready.transcription?.enabled) {
   check(await refused(() => call("POST", `/channels/${general.id}/messages/${vMsg.id}/transcribe`, a.token)), "transcription says when it isn't set up");
 }
 
+// Stickers, the soundboard, and webhooks
+{
+async function uploadMedia(token, bytes, name, type, query = "", extra = {}) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(extra)) form.append(k, v);
+  form.append("file", new Blob([bytes], { type }), name);
+  const res = await fetch(`${API}/media${query}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`media -> ${res.status} ${JSON.stringify(json)}`);
+  return json;
+}
+const stickerImg = await uploadMedia(a.token, png, "wave.png", "image/png");
+check(await refused(() => call("POST", `/servers/${server.id}/stickers`, b.token, { name: "wave", url: stickerImg.url })), "adding stickers needs Manage Expressions");
+const sticker = await call("POST", `/servers/${server.id}/stickers`, a.token, { name: "wave", url: stickerImg.url, tags: "👋", description: "Hello!" });
+check(sticker.format_type === 1 && sticker.name === "wave", "stickers can be added");
+const stUpd = await gb.next("SERVER_STICKERS_UPDATE", (d) => d.server_id === server.id);
+check(stUpd.stickers.some((x) => x.id === sticker.id), "everyone hears about new stickers");
+const stRes = await fetch(`${API}/stickers/${sticker.id}`, { redirect: "manual" });
+check(stRes.status === 302, "sticker images are public");
+const stMsg = await call("POST", `/channels/${general.id}/messages`, b.token, { sticker_ids: [sticker.id] });
+check(stMsg.sticker_items?.[0]?.id === sticker.id && stMsg.sticker_items[0].url.includes(sticker.id), "stickers can be sent");
+check(await refused(() => call("POST", `/channels/${general.id}/messages`, b.token, { sticker_ids: [sticker.id, sticker.id] })), "one sticker per message");
+const stranger = await call("POST", "/auth/register", null, { username: `sam_${tag}`, email: `sam_${tag}@example.com`, password: "correct horse battery" });
+const samHome = await call("POST", "/servers", stranger.token, { name: `Sam ${tag}` });
+check(await refused(() => call("POST", `/channels/${samHome.channels.find((c) => c.type === 0).id}/messages`, stranger.token, { sticker_ids: [sticker.id] })), "you can only send stickers from servers you're in");
+await call("PATCH", `/servers/${server.id}/stickers/${sticker.id}`, a.token, { name: "big wave" });
+check((await call("GET", `/servers/${server.id}/stickers`, b.token))[0].name === "big wave", "stickers can be renamed");
+
+// Soundboard
+const wav = (() => {
+  const samples = 800, data = Buffer.alloc(samples * 2);
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + data.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(8000, 24);
+  h.writeUInt32LE(16000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+})();
+check(await refused(() => uploadMedia(a.token, png, "x.png", "image/png", "?kind=sound")), "sound uploads must be audio");
+const clip = await uploadMedia(a.token, wav, "honk.wav", "audio/wav", "?kind=sound", { duration_secs: "0.1" });
+const longClip = await uploadMedia(a.token, wav, "long.wav", "audio/wav", "?kind=sound", { duration_secs: "9" });
+check(await refused(() => call("POST", `/servers/${server.id}/soundboard-sounds`, a.token, { name: "long", url: longClip.url })), "sounds can be up to 5 seconds");
+const sound = await call("POST", `/servers/${server.id}/soundboard-sounds`, a.token, { name: "honk", emoji: "📯", volume: 0.5, url: clip.url });
+check(sound.name === "honk" && sound.volume === 0.5, "soundboard sounds can be added");
+const sndUpd = await gb.next("SOUNDBOARD_SOUNDS_UPDATE", (d) => d.server_id === server.id);
+check(sndUpd.sounds.length === 1 && gb.ready.servers !== undefined, "everyone hears about new sounds");
+const defaults = await call("GET", "/soundboard-default-sounds", a.token);
+check(defaults.length >= 8 && defaults[0].sound_id.startsWith("default:"), "Phoenix has built-in sounds");
+check(await refused(() => call("POST", `/channels/${voiceCh.id}/send-soundboard-sound`, a.token, { sound_id: sound.sound_id })), "the soundboard needs you in the call");
+ga.ws.send(JSON.stringify({ op: "voice_state_update", d: { channel_id: voiceCh.id } }));
+gb.ws.send(JSON.stringify({ op: "voice_state_update", d: { channel_id: voiceCh.id } }));
+await gb.next("VOICE_STATE_UPDATE", (d) => d.user_id === a.user.id && d.channel_id === voiceCh.id);
+await ga.next("VOICE_STATE_UPDATE", (d) => d.user_id === b.user.id && d.channel_id === voiceCh.id);
+await call("POST", `/channels/${voiceCh.id}/send-soundboard-sound`, a.token, { sound_id: sound.sound_id });
+const fx = await gb.next("VOICE_CHANNEL_EFFECT_SEND", (d) => d.channel_id === voiceCh.id);
+check(fx.sound_id === sound.sound_id && fx.user_id === a.user.id && fx.emoji === "📯" && fx.sound_volume === 0.5, "playing a sound reaches everyone in the call");
+check(await refused(() => call("POST", `/channels/${voiceCh.id}/send-soundboard-sound`, a.token, { sound_id: "default:chime" })), "sounds are rate limited");
+await call("POST", `/channels/${voiceCh.id}/send-soundboard-sound`, b.token, { sound_id: "default:chime", entrance: true });
+check((await ga.next("VOICE_CHANNEL_EFFECT_SEND", (d) => d.user_id === b.user.id)).entrance === true, "built-in sounds and entrance sounds play");
+gb.ws.send(JSON.stringify({ op: "voice_state_update", d: { channel_id: voiceCh.id, self_mute: true } }));
+await ga.next("VOICE_STATE_UPDATE", (d) => d.user_id === b.user.id && d.self_mute);
+await new Promise((r) => setTimeout(r, 1600));
+check(await refused(() => call("POST", `/channels/${voiceCh.id}/send-soundboard-sound`, b.token, { sound_id: "default:pop" })), "muted people can't play sounds");
+ga.ws.send(JSON.stringify({ op: "voice_state_update", d: { channel_id: null } }));
+gb.ws.send(JSON.stringify({ op: "voice_state_update", d: { channel_id: null } }));
+const soundFile = await fetch(`${API}/soundboard-sounds/${sound.sound_id}`, { redirect: "manual" });
+check(soundFile.status === 302, "sound files are public for the call to play");
+
+// Webhooks
+check(await refused(() => call("POST", `/channels/${general.id}/webhooks`, b.token, { name: "Nope" })), "webhooks need Manage Webhooks");
+const hook = await call("POST", `/channels/${general.id}/webhooks`, a.token, { name: "Builds" });
+check(hook.token && hook.url === `/api/v1/webhooks/${hook.id}/${hook.token}`, "webhooks can be created");
+const execRes = await fetch(`${BASE}${hook.url}?wait=true`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ content: "Deploy finished", username: "CI Bot", embeds: [{ title: "Build #42", description: "All **green**", color: 3066993, fields: [{ name: "Branch", value: "main", inline: true }], footer: { text: "Phoenix CI" } }] }),
+});
+const hookMsg = await execRes.json();
+check(execRes.ok && hookMsg.webhook_id === hook.id && hookMsg.author.username === "CI Bot" && hookMsg.author.bot === true, "webhooks post with their own name, marked as an app");
+check(hookMsg.embeds[0].type === "rich" && hookMsg.embeds[0].fields[0].name === "Branch" && hookMsg.embeds[0].color === "#2ecc71", "webhooks can post Discord-style embeds");
+const seen = await gb.next("MESSAGE_CREATE", (m) => m.id === hookMsg.id);
+check(seen.author.username === "CI Bot", "webhook posts arrive in real time");
+const bad = await fetch(`${API}/webhooks/${hook.id}/wrong`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "hi" }) });
+check(bad.status === 404, "a wrong webhook token is refused");
+const quiet = await fetch(`${BASE}${hook.url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "no wait" }) });
+check(quiet.status === 204, "without ?wait the webhook answers 204 like Discord");
+const reset = await call("PATCH", `/webhooks/${hook.id}`, a.token, { reset_token: true, name: "Deploys" });
+check(reset.token !== hook.token && reset.name === "Deploys", "webhook URLs can be reset");
+const old = await fetch(`${BASE}${hook.url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "old" }) });
+check(old.status === 404, "the old URL stops working");
+check((await call("GET", `/servers/${server.id}/webhooks`, a.token)).length === 1, "server settings list webhooks");
+await call("DELETE", `/webhooks/${hook.id}`, a.token);
+check((await call("GET", `/channels/${general.id}/webhooks`, a.token)).length === 0, "webhooks can be deleted");
+const history = await call("GET", `/channels/${general.id}/messages?limit=20`, b.token);
+check(history.some((m) => m.id === hookMsg.id && m.author.username === "CI Bot"), "webhook posts stay after the webhook is deleted");
+}
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");
