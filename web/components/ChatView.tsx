@@ -11,6 +11,7 @@ import { Attachments, Embeds, formatSize } from "./MessageExtras";
 import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
 import { CreateThreadModal, ThreadsButton } from "./Threads";
+import { JoinMessage, openScreening } from "./Community";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
 import { useVoice } from "@/lib/voice";
@@ -238,6 +239,8 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
 
 function sameGroup(a: Message | undefined, b: Message) {
   if (!a || a.author?.id !== b.author?.id || b.reply_to_id) return false;
+  // System rows (joins, AutoMod alerts) never start a group.
+  if ((a.type ?? 0) !== MessageType.DEFAULT) return false;
   return new Date(b.created_at).getTime() - new Date(a.created_at).getTime() < 7 * 60 * 1000;
 }
 
@@ -295,6 +298,15 @@ function MessageRow({
   const remove = () => {
     if (confirm(t("common.chat.delete") + "?")) api("DELETE", `/channels/${m.channel_id}/messages/${m.id}`).catch(() => {});
   };
+
+  if (m.type === MessageType.MEMBER_JOIN) {
+    return (
+      <li className="message system">
+        {selecting && <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />}
+        <JoinMessage message={m} />
+      </li>
+    );
+  }
 
   if (m.type === MessageType.AUTOMOD_ALERT) {
     return (
@@ -564,6 +576,16 @@ function Composer({
     return <p className="composer muted">{t("common.server.voice_soon")}</p>;
   }
   const myMember = channel.server_id ? state.servers[channel.server_id]?.member : null;
+  if (myMember?.pending && channel.server_id && state.servers[channel.server_id]?.screening?.enabled) {
+    return (
+      <p className="composer muted timeout-notice" role="status">
+        📜 {t("common.community.pending_composer")}{" "}
+        <button className="link" onClick={() => openScreening(channel.server_id!)}>
+          {t("common.community.read_rules")}
+        </button>
+      </p>
+    );
+  }
   if (timedOut(myMember)) {
     return (
       <p className="composer muted timeout-notice" role="status">

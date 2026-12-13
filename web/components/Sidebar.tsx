@@ -10,13 +10,14 @@ import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
 import { ServerSettings } from "./Moderation";
 import { SidebarThreads } from "./Threads";
+import { EventsButton } from "./Events";
 import { useVoice } from "@/lib/voice";
 
 export function Sidebar() {
   const { view } = useApp();
   return (
     <aside className="sidebar">
-      {view.kind === "home" ? <HomeSidebar /> : <ServerSidebar serverId={view.serverId} />}
+      {view.kind === "server" ? <ServerSidebar serverId={view.serverId} /> : <HomeSidebar />}
       <VoiceBar />
       <UserBar />
     </aside>
@@ -145,6 +146,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
         )}
       </header>
       <nav className="channel-list" aria-label={server.name}>
+        <EventsButton server={server} />
         {groups.map(({ cat, items }) => (
           <div key={cat?.id ?? "loose"}>
             {cat && <h3 className="category">{cat.name}</h3>}

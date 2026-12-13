@@ -108,11 +108,39 @@ pub struct Server {
     #[serde(with = "opt_string")]
     pub alert_channel_id: Option<u64>,
     pub joins_paused_until: Option<DateTime<Utc>>,
+    /// Community servers get rules screening, a welcome screen, and discovery.
+    pub community: bool,
+    pub discoverable: bool,
+    pub discovery_category: Option<String>,
+    pub discovery_keywords: Option<String>,
+    #[serde(with = "opt_string")]
+    pub rules_channel_id: Option<u64>,
+    /// Where join messages go.
+    #[serde(with = "opt_string")]
+    pub system_channel_id: Option<u64>,
+    pub join_messages: bool,
+    /// `{ enabled, description, rules: [string] }`
+    #[serde(serialize_with = "raw_json")]
+    pub screening: Option<String>,
+    /// `{ enabled, description, channels: [{ channel_id, description, emoji }] }`
+    #[serde(serialize_with = "raw_json")]
+    pub welcome_screen: Option<String>,
 }
 
 pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, created_at, \
     verification_level, mfa_level, raid_protection, alert_channel_id, \
-    IF(joins_paused_until > CURRENT_TIMESTAMP(3), joins_paused_until, NULL) AS joins_paused_until";
+    IF(joins_paused_until > CURRENT_TIMESTAMP(3), joins_paused_until, NULL) AS joins_paused_until, \
+    community, discoverable, discovery_category, discovery_keywords, rules_channel_id, \
+    system_channel_id, join_messages, screening, welcome_screen";
+
+/// Serialize a JSON column stored as text as the JSON it holds (or null).
+fn raw_json<S: serde::Serializer>(v: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
+    let parsed = v
+        .as_deref()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .unwrap_or(serde_json::Value::Null);
+    parsed.serialize(s)
+}
 
 pub async fn load_server(db: &MySqlPool, id: u64) -> ApiResult<Option<Server>> {
     Ok(
@@ -406,6 +434,8 @@ pub struct Member {
     pub joined_at: DateTime<Utc>,
     /// Set while the member is timed out.
     pub communication_disabled_until: Option<DateTime<Utc>>,
+    /// True until they accept the server's rules (rules screening).
+    pub pending: bool,
 }
 
 pub async fn load_member(
@@ -413,16 +443,17 @@ pub async fn load_member(
     server_id: u64,
     user_id: u64,
 ) -> ApiResult<Option<Member>> {
-    let row: Option<(Option<String>, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+    type Row = (Option<String>, DateTime<Utc>, Option<DateTime<Utc>>, bool);
+    let row: Option<Row> = sqlx::query_as(
         "SELECT nickname, joined_at, \
-         IF(communication_disabled_until > CURRENT_TIMESTAMP(3), communication_disabled_until, NULL) \
+         IF(communication_disabled_until > CURRENT_TIMESTAMP(3), communication_disabled_until, NULL), pending \
          FROM members WHERE server_id = ? AND user_id = ?",
     )
     .bind(server_id)
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let Some((nickname, joined_at, communication_disabled_until)) = row else {
+    let Some((nickname, joined_at, communication_disabled_until, pending)) = row else {
         return Ok(None);
     };
     let Some(user) = load_user(db, user_id).await? else {
@@ -441,6 +472,7 @@ pub async fn load_member(
         roles: roles.into_iter().map(|r| r.0.to_string()).collect(),
         joined_at,
         communication_disabled_until,
+        pending,
     }))
 }
 

@@ -30,11 +30,13 @@ pub const MANAGE_NICKNAMES: u64 = 1 << 27;
 pub const MANAGE_ROLES: u64 = 1 << 28;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
 pub const MANAGE_THREADS: u64 = 1 << 34;
+pub const MANAGE_EVENTS: u64 = 1 << 33;
+pub const CREATE_EVENTS: u64 = 1 << 44;
 pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
 pub const CREATE_PRIVATE_THREADS: u64 = 1 << 36;
 pub const SEND_MESSAGES_IN_THREADS: u64 = 1 << 38;
 
-pub const ALL: u64 = (1 << 41) - 1;
+pub const ALL: u64 = (1 << 45) - 1;
 
 /// Permissions that a server's "moderators need 2FA" rule takes away from people without 2FA.
 pub const ELEVATED: u64 = KICK_MEMBERS
@@ -66,14 +68,15 @@ pub fn restrict(p: u64, is_owner: bool, timed_out: bool, missing_mfa: bool) -> u
     p
 }
 
-/// (timed_out, missing_mfa) for a member of a server; None if they aren't a member.
+/// (timed_out, missing_mfa) for a member of a server; None if they aren't a member. Members who
+/// haven't accepted the rules yet count as timed out: they can read but not talk.
 async fn member_flags(
     db: &MySqlPool,
     server_id: u64,
     user_id: u64,
 ) -> ApiResult<Option<(bool, bool)>> {
     let row: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT CAST(COALESCE(m.communication_disabled_until > CURRENT_TIMESTAMP(3), 0) AS SIGNED), \
+        "SELECT CAST(COALESCE(m.communication_disabled_until > CURRENT_TIMESTAMP(3), 0) OR m.pending AS SIGNED), \
                 CAST(s.mfa_level > 0 AND NOT u.totp_enabled AS SIGNED) \
          FROM members m JOIN servers s ON s.id = m.server_id JOIN users u ON u.id = m.user_id \
          WHERE m.server_id = ? AND m.user_id = ?",

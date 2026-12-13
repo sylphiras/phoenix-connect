@@ -5,6 +5,8 @@ import { VoiceProvider } from "@/lib/voice";
 import { ChannelType } from "@/lib/types";
 import { AppProvider, useApp } from "./AppContext";
 import { ChatView } from "./ChatView";
+import { CommunityGate, DiscoverView } from "./Community";
+import { EventReminder } from "./Events";
 import { FriendsView } from "./FriendsView";
 import { MemberList } from "./MemberList";
 import { ServerRail } from "./ServerRail";
@@ -37,7 +39,10 @@ function Layout() {
 
   let main: React.ReactNode = null;
   let members: React.ReactNode = null;
-  if (view.kind === "home") {
+  let gate: React.ReactNode = null;
+  if (view.kind === "discover") {
+    main = <DiscoverView />;
+  } else if (view.kind === "home") {
     const dm = view.dmId ? state.dms[view.dmId] : undefined;
     main = dm ? <ChatView channel={dm} /> : <FriendsView />;
   } else {
@@ -62,6 +67,7 @@ function Layout() {
       ) : (
         <ChatView channel={channel} />
       );
+      gate = <CommunityGate key={server.id} server={server} />;
       members = view.threadId ? (
         <ThreadPanel
           key={view.threadId}
@@ -91,6 +97,8 @@ function Layout() {
         {main}
       </main>
       {members}
+      {gate}
+      <EventReminder />
     </div>
   );
 }

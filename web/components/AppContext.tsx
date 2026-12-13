@@ -6,7 +6,10 @@ import { api, getToken, setToken } from "@/lib/api";
 import { GatewayClient, type GatewayState } from "@/lib/gateway";
 import { initialState, reducer, type Action, type State } from "@/lib/store";
 
-export type View = { kind: "home"; dmId?: string } | { kind: "server"; serverId: string; channelId?: string; threadId?: string };
+export type View =
+  | { kind: "home"; dmId?: string }
+  | { kind: "discover" }
+  | { kind: "server"; serverId: string; channelId?: string; threadId?: string };
 
 interface AppCtx {
   state: State;

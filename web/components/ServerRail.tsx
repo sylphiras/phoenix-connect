@@ -46,6 +46,15 @@ export function ServerRail() {
           );
         })}
       </ul>
+      <button
+        className={`rail-item discover ${view.kind === "discover" ? "active" : ""}`}
+        onClick={() => setView({ kind: "discover" })}
+        aria-label={t("common.discover.title")}
+        aria-current={view.kind === "discover" ? "page" : undefined}
+        title={t("common.discover.title")}
+      >
+        <span aria-hidden="true">🧭</span>
+      </button>
       <button className="rail-item add" onClick={() => setAdding(true)} aria-label={t("common.nav.add_server")} title={t("common.nav.add_server")}>
         <span aria-hidden="true">+</span>
       </button>

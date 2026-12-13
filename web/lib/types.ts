@@ -88,6 +88,8 @@ export interface Member {
   roles: Id[];
   joined_at: string;
   communication_disabled_until?: string | null;
+  /** True until they accept the server's rules. */
+  pending?: boolean;
   status?: string;
 }
 
@@ -109,6 +111,67 @@ export interface Server {
   raid_protection?: boolean;
   alert_channel_id?: Id | null;
   joins_paused_until?: string | null;
+  community?: boolean;
+  discoverable?: boolean;
+  discovery_category?: string | null;
+  discovery_keywords?: string | null;
+  rules_channel_id?: Id | null;
+  system_channel_id?: Id | null;
+  join_messages?: boolean;
+  screening?: Screening | null;
+  welcome_screen?: WelcomeScreen | null;
+}
+
+export interface Screening {
+  enabled: boolean;
+  description: string | null;
+  rules: string[];
+}
+
+export interface WelcomeChannel {
+  channel_id: Id;
+  description: string;
+  emoji: string | null;
+}
+
+export interface WelcomeScreen {
+  enabled: boolean;
+  description: string | null;
+  channels: WelcomeChannel[];
+}
+
+/** A server listed in discovery. */
+export interface DiscoveryServer {
+  id: Id;
+  name: string;
+  icon_url: string | null;
+  description: string | null;
+  category: string | null;
+  keywords: string[];
+  member_count: number;
+  joined: boolean;
+}
+
+export const EventType = { STAGE: 1, VOICE: 2, EXTERNAL: 3 } as const;
+export const EventStatus = { SCHEDULED: 1, ACTIVE: 2, COMPLETED: 3, CANCELED: 4 } as const;
+
+export interface ScheduledEvent {
+  id: Id;
+  server_id: Id;
+  channel_id: Id | null;
+  creator_id: Id;
+  creator?: User | null;
+  name: string;
+  description: string | null;
+  entity_type: number;
+  location: string | null;
+  start_at: string;
+  end_at: string | null;
+  status: number;
+  recurrence: number;
+  user_count: number;
+  /** You marked yourself interested. */
+  me?: boolean;
 }
 
 export interface Reaction {
@@ -138,7 +201,7 @@ export interface Embed {
   image?: string;
 }
 
-export const MessageType = { DEFAULT: 0, AUTOMOD_ALERT: 24 } as const;
+export const MessageType = { DEFAULT: 0, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
 
 export interface Message {
   id: Id;
@@ -199,6 +262,8 @@ export const Perm = {
   BAN_MEMBERS: 1n << 2n,
   VIEW_AUDIT_LOG: 1n << 7n,
   MODERATE_MEMBERS: 1n << 40n,
+  MANAGE_EVENTS: 1n << 33n,
+  CREATE_EVENTS: 1n << 44n,
   MANAGE_THREADS: 1n << 34n,
   CREATE_PUBLIC_THREADS: 1n << 35n,
   CREATE_PRIVATE_THREADS: 1n << 36n,

@@ -26,6 +26,9 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `MESSAGE_CREATE` / `MESSAGE_UPDATE` / `MESSAGE_DELETE` | Messages in channels you can see. `MESSAGE_CREATE` echoes the sender's `nonce` |
 | `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
 | `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |
+| `SCHEDULED_EVENT_CREATE` / `SCHEDULED_EVENT_UPDATE` / `SCHEDULED_EVENT_DELETE` | Events in your servers (only those in channels you can see) |
+| `SCHEDULED_EVENT_USER_ADD` / `SCHEDULED_EVENT_USER_REMOVE` | Someone marked themselves interested, or stopped: `event_id`, `server_id`, `user_id` |
+| `SCHEDULED_EVENT_REMINDER` | Sent to interested people 15 minutes before an event starts |
 | `MESSAGE_DELETE_BULK` | A moderator deleted several messages at once: `ids`, `channel_id`, `server_id` |
 | `REACTION_ADD` / `REACTION_REMOVE` | Reactions on messages you can see |
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
@@ -89,3 +92,37 @@ people with Manage Threads. Threads archive themselves after `auto_archive_minut
 Forum and media channels take `available_tags` (`[{ id?, name, emoji?, moderated }]`, up to 20; `moderated`
 tags can only be applied by people with Manage Threads) and `default_sort` (`0` activity, `1` newest) in
 `PATCH /channels/{id}`. The `topic` is shown as post guidelines.
+
+## Community servers
+
+`PATCH /servers/{id}` also takes:
+
+- `community` (turning it on needs verification level 1 or higher)
+- `rules_channel_id` and `system_channel_id` (where join messages go)
+- `join_messages`
+- `screening: { enabled, description, rules: [string] }` (up to 16 rules)
+- `welcome_screen: { enabled, description, channels: [{ channel_id, description, emoji }] }` (up to 5 channels)
+- `discovery_category`, `discovery_keywords`, and `discoverable` (needs Community, a description, and a category)
+
+While screening is on, new members join with `pending: true`. Pending members can read but can't talk
+until they call `PUT /servers/{id}/screening/@me`. Turning screening off lets everyone waiting in.
+Join messages are messages with `type: 7`, authored by the person who joined.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /discovery` | Listed servers, biggest first. Filters: `q`, `category`, `offset`, `limit`. Returns `{ servers, has_more, categories }` |
+| `POST /discovery/{server_id}/join` | Join a listed server without an invite. The usual ban, verification, and raid rules apply |
+
+## Scheduled events
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| `GET /servers/{id}/events` | member | Upcoming and live events, with `user_count` and `me` |
+| `POST /servers/{id}/events` | Create Events or Manage Events | `name`, `description`, `entity_type` (1 Stage, 2 voice, 3 somewhere else), `channel_id` or `location`, `start_at`, `end_at` (required for type 3), `recurrence` (0 none, 1 daily, 2 weekly, 3 every two weeks, 4 monthly) |
+| `PATCH /servers/{id}/events/{event_id}` | host or Manage Events | Same fields, plus `status`: 2 starts it, 3 ends it, 4 cancels it |
+| `DELETE /servers/{id}/events/{event_id}` | host or Manage Events | Delete it |
+| `PUT/DELETE /servers/{id}/events/{event_id}/users/@me` | member | Mark yourself interested, or not |
+| `GET /servers/{id}/events/{event_id}/users` | member | Who's interested |
+
+Events somewhere else start on their own at their start time. Live events end at `end_at`, and scheduled
+events that nobody started end a day later. When a recurring event ends, it moves to its next date instead.
