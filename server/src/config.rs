@@ -16,6 +16,56 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
     pub gifs: GifsConfig,
+    pub antispam: AntiSpamConfig,
+}
+
+/// Instance-wide anti-spam (see `antispam.rs`). Servers can add their own AutoMod rules on top.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AntiSpamConfig {
+    pub enabled: bool,
+    /// Each person may send this many messages...
+    pub messages_per_window: u32,
+    /// ...in this many seconds.
+    pub message_window_seconds: u64,
+    /// The same message this many times in `repeat_window_seconds` is blocked (0 turns it off).
+    pub max_repeats: u32,
+    pub repeat_window_seconds: u64,
+    /// Running into a limit this many times in a minute starts a cooldown everywhere.
+    pub strikes_for_cooldown: u32,
+    pub cooldown_seconds: u64,
+    /// When a channel gets this many messages in `channel_burst_seconds`, slowmode turns on by
+    /// itself (0 turns it off)...
+    pub channel_burst: u32,
+    pub channel_burst_seconds: u64,
+    /// ...at one message every this many seconds...
+    pub auto_slowmode_seconds: u64,
+    /// ...for this many minutes.
+    pub auto_slowmode_minutes: u64,
+    /// Count moderators' messages toward the channel burst.
+    pub count_moderators: bool,
+    /// Disconnect someone who has been alone in a call for this many minutes (0 turns it off).
+    pub voice_alone_minutes: u64,
+}
+
+impl Default for AntiSpamConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            messages_per_window: 8,
+            message_window_seconds: 5,
+            max_repeats: 3,
+            repeat_window_seconds: 30,
+            strikes_for_cooldown: 4,
+            cooldown_seconds: 60,
+            channel_burst: 40,
+            channel_burst_seconds: 10,
+            auto_slowmode_seconds: 10,
+            auto_slowmode_minutes: 5,
+            count_moderators: false,
+            voice_alone_minutes: 3,
+        }
+    }
 }
 
 /// The GIF picker. KLIPY (what Discord uses since Tenor closed) and GIPHY both give free API keys.
@@ -182,6 +232,7 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
+            antispam: AntiSpamConfig::default(),
         }
     }
 }

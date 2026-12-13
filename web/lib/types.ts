@@ -21,6 +21,8 @@ export interface User {
   accent_color?: number | null;
   /** Webhooks and apps, not a person. */
   bot?: boolean;
+  /** The instance's official account: announcements from the owner and staff. */
+  official?: boolean;
 }
 
 export interface Me extends User {

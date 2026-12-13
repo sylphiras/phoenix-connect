@@ -1270,3 +1270,17 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 4
   .settings-modal > .tabs button { white-space: nowrap; }
 }
 label .muted.small { text-transform: none; font-weight: 400; letter-spacing: 0; }
+
+/* Safety: notes only you can see, automatic slowmode, blocked people */
+.message.ephemeral { background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 3px solid var(--accent); }
+.message.ephemeral .system-avatar { display: grid; place-items: center; width: 40px; height: 40px; margin-left: 16px; border-radius: 50%; background: var(--bg-3); color: var(--accent); }
+.ephemeral-foot { display: flex; align-items: center; gap: 4px; margin: 4px 0 2px; }
+.ephemeral-foot svg { width: 14px; height: 14px; }
+.official-tag { background: var(--accent); color: #fff; }
+.auto-slowmode { display: flex; align-items: center; gap: 8px; margin: 0 16px 6px; padding: 6px 10px; border-radius: var(--radius); background: color-mix(in srgb, #f0b232 18%, transparent); color: var(--text); font-size: 13px; }
+.auto-slowmode svg { width: 16px; height: 16px; flex: none; }
+.blocked-message { display: flex; align-items: center; gap: 6px; padding: 2px 16px 2px 72px; }
+.blocked-message svg { width: 14px; height: 14px; }
+.composer-locked { display: flex; align-items: center; gap: 10px; margin: 0 16px 16px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-2); color: var(--muted); }
+.composer-locked svg { width: 18px; height: 18px; flex: none; }
+.composer-locked span { flex: 1; }

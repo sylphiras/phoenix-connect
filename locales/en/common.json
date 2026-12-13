@@ -1047,5 +1047,18 @@
     "bad_time": "That time couldn't be read. Try something like 2026-12-31 20:00.",
     "server_only": "That command works in servers.",
     "failed": "That didn't work: {reason}"
+  },
+  "safety": {
+    "system_name": "Phoenix",
+    "system_tag": "SYSTEM",
+    "only_you": "Only you can see this",
+    "dismiss": "Dismiss",
+    "auto_slowmode": "Things got busy, so slowmode turned on by itself: one message every {seconds} seconds for about {minutes, plural, one {# more minute} other {# more minutes}}.",
+    "block": "Block",
+    "unblock": "Unblock",
+    "block_confirm": "Block {name}? They won't be able to message you, and their messages will be hidden from you.",
+    "blocked_message": "Blocked message",
+    "show": "Show",
+    "you_blocked": "You blocked {name}. Unblock them to send a message."
   }
 }

@@ -236,6 +236,8 @@ pub async fn create(
         crate::routes::moderation::check_can_talk(&state, sid, user.id).await?;
     }
     crate::automod::check(&state, &ch, user.id, &content).await?;
+    let can_manage = p & perms::MANAGE_MESSAGES != 0;
+    crate::antispam::check_message(&state, &ch, user.id, can_manage, &content).await?;
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
     let mut reply_author = None;
     if let Some(r) = reply_to {
