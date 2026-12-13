@@ -243,7 +243,13 @@ pub async fn create(
     let mentions_json =
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    // A message that's only a GIF link shows the GIF right away (see embeds::instant_embeds).
+    let instant = if state.cfg.embeds.enabled {
+        crate::embeds::instant_embeds(&content)
+    } else {
+        None
+    };
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, embeds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
@@ -252,6 +258,7 @@ pub async fn create(
         .bind(mentions_json)
         .bind(forward)
         .bind(flags)
+        .bind(instant)
         .execute(&state.db)
         .await?;
     if let Some(p) = &poll {

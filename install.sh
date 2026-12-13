@@ -28,6 +28,8 @@ WITH_VOICE=1
 WITH_SEARCH=1
 WITH_TRANSCRIPTION=1
 WHISPER_MODEL="base"
+GIF_PROVIDER="klipy"
+GIF_KEY="${PHOENIX_GIF_API_KEY:-}"   # free key for the GIF picker; also settable later with `phoenix gifs key`
 DRY_RUN=0
 MODE="install"      # install | update
 SKIP_DEPS=0
@@ -96,6 +98,9 @@ Usage: install.sh [options]
   --whisper-model <name> Whisper model to download (default base). tiny is fastest; small and medium
                          are more accurate but need more memory and CPU. Add .en for English-only models.
   --storage <disk|s3>    Where uploads are stored (default disk).
+  --gif-key <key>        Free API key for the GIF picker, from https://partner.klipy.com (the GIF
+                         service Discord uses). You can also add it later: phoenix gifs key <key>
+  --gif-provider <name>  klipy (default) or giphy (key from https://developers.giphy.com).
   --skip-deps            Don't install system packages (you installed them yourself).
   --dry-run              Show what would happen without changing anything.
   --update               Used by \`phoenix update\`: rebuild an existing install at a new version.
@@ -119,6 +124,8 @@ while [ $# -gt 0 ]; do
     --no-transcription) WITH_TRANSCRIPTION=0; shift ;;
     --whisper-model) WHISPER_MODEL="${2:?--whisper-model needs a value}"; shift 2 ;;
     --storage) STORAGE="${2:?--storage needs a value}"; shift 2 ;;
+    --gif-key) GIF_KEY="${2:?--gif-key needs a value}"; shift 2 ;;
+    --gif-provider) GIF_PROVIDER="${2:?--gif-provider needs a value}"; shift 2 ;;
     --skip-deps) SKIP_DEPS=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --update) MODE="update"; shift ;;
@@ -128,6 +135,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$STORAGE" in disk|s3) ;; *) die "--storage must be disk or s3" ;; esac
+case "$GIF_PROVIDER" in klipy|giphy) ;; *) die "--gif-provider must be klipy or giphy" ;; esac
+if ! [[ "$GIF_KEY" =~ ^[A-Za-z0-9_-]*$ ]]; then die "--gif-key should be the key exactly as the GIF service shows it (letters and numbers)"; fi
 if ! [[ "$WHISPER_MODEL" =~ ^[a-z0-9.-]+$ ]]; then die "--whisper-model should be a name like base, small or base.en"; fi
 [ -n "$VERSION" ] && [ -n "$REF" ] && die "Use --version or --ref, not both."
 if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then die "--domain should look like chat.example.com"; fi
@@ -630,6 +639,18 @@ upgrade_config() {
     printf '%s\n' '' '[embeds]' \
       "# Link previews. Their images load through this server so other sites never see users' IPs." \
       'enabled = true' 'proxy_images = true' >> "$CONFIG"
+  fi
+  if ! grep -q '^\[gifs\]' "$CONFIG"; then
+    printf '%s\n' '' '[gifs]' \
+      '# The GIF picker. KLIPY is the free GIF service Discord uses (Tenor closed in 2026).' \
+      '# Get a free key at https://partner.klipy.com (API Keys > create a platform), paste it below,' \
+      '# then run `phoenix restart`. Or run: phoenix gifs key <your-key>' \
+      "provider = \"$GIF_PROVIDER\"" "api_key = \"$GIF_KEY\"" \
+      '# How strict GIF search is: off, low, medium or high.' 'content_filter = "medium"' >> "$CONFIG"
+    if [ -n "$GIF_KEY" ]; then info "Added [gifs] to $CONFIG"; else info "Added [gifs] to $CONFIG (add a free key to turn on the GIF picker: phoenix gifs key <key>)"; fi
+  elif [ -n "$GIF_KEY" ]; then
+    sed -i "/^\[gifs\]/,/^\[/ s|^api_key *=.*|api_key = \"$GIF_KEY\"|; /^\[gifs\]/,/^\[/ s|^provider *=.*|provider = \"$GIF_PROVIDER\"|" "$CONFIG"
+    info "Set the GIF picker key in $CONFIG"
   fi
   if [ "$WITH_VOICE" = 1 ] && ! grep -q '^\[voice\]' "$CONFIG"; then
     local key secret

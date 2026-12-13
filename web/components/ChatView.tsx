@@ -22,7 +22,8 @@ import { mentionsMe } from "@/lib/store";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
-import { Attachments, Embeds, formatSize } from "./MessageExtras";
+import { Attachments, Embeds, formatSize, isMediaOnly } from "./MessageExtras";
+import { GifPicker, gifInfo, type Gif } from "./GifPicker";
 import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
 import { CreateThreadModal, ThreadsButton } from "./Threads";
@@ -511,7 +512,7 @@ function MessageRow({
           </div>
         ) : (
           m.content && (
-            <div className="message-content">
+            <div className={`message-content ${isMediaOnly(m.content, m.embeds) ? "media-only-link" : ""}`}>
               <Markdown text={m.content} jumbo />
               {m.edited_at && <span className="muted edited"> {t("common.chat.edited")}</span>}
             </div>
@@ -737,6 +738,11 @@ function Composer({
     if (wantsEmoji && !emojiData) loadEmoji().then(setEmojiData);
   }, [wantsEmoji, emojiData]);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [gifs, setGifs] = useState<{ enabled: boolean; provider: string } | null>(null);
+  useEffect(() => {
+    gifInfo().then(setGifs);
+  }, []);
   const [plusOpen, setPlusOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -855,6 +861,36 @@ function Composer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, ready, busy, state.me, channel.id, replyTo, dispatch, clearReply, server, people]);
+
+  // Picking a GIF sends it right away, as a link that shows as the GIF itself.
+  const sendGif = async (g: Gif) => {
+    if (!state.me) return;
+    const nonce = `${Date.now()}${Math.random().toString().slice(2, 8)}`;
+    dispatch({
+      type: "optimistic",
+      message: {
+        id: nonce,
+        nonce,
+        channel_id: channel.id,
+        content: g.url,
+        reply_to_id: replyTo?.id ?? null,
+        edited_at: null,
+        created_at: new Date().toISOString(),
+        author: state.me,
+        reactions: [],
+        attachments: [],
+        embeds: [{ type: "gif", url: g.url, image: g.preview, width: g.width, height: g.height }],
+        pending: true,
+      },
+    });
+    clearReply();
+    try {
+      await api("POST", `/channels/${channel.id}/messages`, { content: g.url, nonce, reply_to_id: replyTo?.id });
+    } catch (e) {
+      dispatch({ type: "failed", channelId: channel.id, nonce });
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  };
 
   const onChange = (v: string, pos: number) => {
     setText(v);
@@ -1016,6 +1052,22 @@ function Composer({
           }
         }}
       />
+      {gifs?.enabled && (
+        <button className="gif-button" onClick={() => setGifOpen(!gifOpen)} aria-label={t("common.gifs.open")} title={t("common.gifs.open")} aria-expanded={gifOpen}>
+          GIF
+        </button>
+      )}
+      {gifOpen && gifs && (
+        <GifPicker
+          className="composer-picker"
+          provider={gifs.provider}
+          onClose={() => setGifOpen(false)}
+          onPick={(g) => {
+            setGifOpen(false);
+            sendGif(g);
+          }}
+        />
+      )}
       <button className="emoji-button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label={t("common.emoji.title")} title={t("common.emoji.title")} aria-expanded={emojiOpen}>
         <Smile />
       </button>

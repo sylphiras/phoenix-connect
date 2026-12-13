@@ -69,6 +69,16 @@ pub struct Fetched {
 
 /// GET a public URL with redirects, size and time limits, and SSRF protection.
 pub async fn safe_get(start: &Url, limit: usize) -> anyhow::Result<Fetched> {
+    fetch_limited(start, limit, false).await
+}
+
+/// Like `safe_get`, but a body over the limit is cut off instead of refused. Enough of an
+/// image to read its type and size, without downloading all of a big GIF.
+async fn safe_get_prefix(start: &Url, limit: usize) -> anyhow::Result<Fetched> {
+    fetch_limited(start, limit, true).await
+}
+
+async fn fetch_limited(start: &Url, limit: usize, prefix_ok: bool) -> anyhow::Result<Fetched> {
     let mut url = start.clone();
     for _ in 0..4 {
         if !matches!(url.scheme(), "http" | "https") {
@@ -133,7 +143,7 @@ pub async fn safe_get(start: &Url, limit: usize) -> anyhow::Result<Fetched> {
             let take = (limit - body.len()).min(chunk.len());
             body.extend_from_slice(&chunk[..take]);
             if body.len() >= limit {
-                if content_type.starts_with("text/html") {
+                if prefix_ok || content_type.starts_with("text/html") {
                     break; // the <head> is near the top; a cut-off page is fine
                 }
                 anyhow::bail!("too large");
@@ -164,6 +174,68 @@ pub struct Embed {
     /// Original image URL. Clients get a proxied URL from `proxied()`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Size of the image, when known, so clients can save space before it loads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+fn is_gif_path(u: &Url) -> bool {
+    let p = u.path().to_ascii_lowercase();
+    p.ends_with(".gif")
+}
+
+/// Hosts whose links are GIFs: the GIF picker's services and Tenor's old links.
+fn is_gif_host(u: &Url) -> bool {
+    let h = u.host_str().unwrap_or("").to_ascii_lowercase();
+    ["klipy.com", "giphy.com", "tenor.com", "tenor.co"]
+        .iter()
+        .any(|d| h == *d || h.ends_with(&format!(".{d}")))
+}
+
+/// A GIPHY page link, turned into the GIF itself (giphy.com/gifs/happy-dance-AbC123 -> the .gif).
+fn giphy_media(u: &Url) -> Option<Url> {
+    let h = u.host_str()?.to_ascii_lowercase();
+    if h != "giphy.com" && h != "www.giphy.com" {
+        return None;
+    }
+    let mut seg = u.path_segments()?;
+    if seg.next()? != "gifs" {
+        return None;
+    }
+    let last = seg.next()?;
+    let id = last.rsplit('-').next()?;
+    if id.len() < 5 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Url::parse(&format!("https://media.giphy.com/media/{id}/giphy.gif")).ok()
+}
+
+/// The preview a message gets at once, before the server has fetched anything: a message
+/// that is only a link to a GIF (like one sent from the GIF picker) shows the GIF straight
+/// away instead of the link. The full fetch replaces it a moment later with the real size.
+pub fn instant_embeds(content: &str) -> Option<String> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
+        return None;
+    }
+    let url = Url::parse(trimmed).ok()?;
+    if url.scheme() != "https" {
+        return None;
+    }
+    let image = if is_gif_host(&url) && is_gif_path(&url) {
+        url.clone()
+    } else {
+        giphy_media(&url)?
+    };
+    serde_json::to_string(&[Embed {
+        kind: "gif".into(),
+        url: url.to_string(),
+        image: Some(image.to_string()),
+        ..Default::default()
+    }])
+    .ok()
 }
 
 pub fn find_urls(content: &str) -> Vec<Url> {
@@ -284,24 +356,47 @@ pub fn parse_html(page_url: &Url, html: &str) -> Embed {
     .and_then(|i| page_url.join(decode_entities(&i).trim()).ok())
     .filter(|u| matches!(u.scheme(), "http" | "https"))
     .map(|u| u.to_string());
+    let dim = |k: &str| {
+        get(&[k])
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > 0)
+    };
+    // A page that is just a GIF (GIPHY, KLIPY and Tenor pages) previews as the GIF itself.
+    let is_gif = get(&["og:image:type"]).is_some_and(|t| t.eq_ignore_ascii_case("image/gif"))
+        || image
+            .as_deref()
+            .and_then(|i| Url::parse(i).ok())
+            .is_some_and(|u| is_gif_path(&u));
+    let gif_page = is_gif
+        && (is_gif_host(page_url) || get(&["og:type"]).is_some_and(|t| t.starts_with("video")));
     Embed {
-        kind: "link".into(),
+        kind: if gif_page { "gif" } else { "link" }.into(),
         url: page_url.to_string(),
         title,
         description,
         site_name,
         color,
         image,
+        width: dim("og:image:width"),
+        height: dim("og:image:height"),
     }
 }
 
 async fn embed_for(url: &Url) -> Option<Embed> {
-    let fetched = safe_get(url, HTML_LIMIT).await.ok()?;
+    let fetch_url = giphy_media(url).unwrap_or_else(|| url.clone());
+    let fetched = safe_get_prefix(&fetch_url, HTML_LIMIT).await.ok()?;
     if fetched.content_type.starts_with("image/") && fetched.content_type != "image/svg+xml" {
+        let size = imagesize::blob_size(&fetched.body).ok();
+        let detected = infer::get(&fetched.body)
+            .map(|t| t.mime_type())
+            .unwrap_or("");
+        let gif = detected == "image/gif" || fetched.content_type == "image/gif";
         return Some(Embed {
-            kind: "image".into(),
+            kind: if gif { "gif" } else { "image" }.into(),
             url: url.to_string(),
             image: Some(fetched.url.to_string()),
+            width: size.map(|s| s.width as u32).filter(|n| *n > 0),
+            height: size.map(|s| s.height as u32).filter(|n| *n > 0),
             ..Default::default()
         });
     }
@@ -317,7 +412,9 @@ async fn embed_for(url: &Url) -> Option<Embed> {
     if e.title.is_none() && e.description.is_none() && e.image.is_none() {
         return None;
     }
-    e.kind = "link".into();
+    if e.kind == "gif" && e.image.is_none() {
+        e.kind = "link".into();
+    }
     Some(e)
 }
 
@@ -341,7 +438,8 @@ pub fn spawn_for_message(
             }
         }
         let json = if embeds.is_empty() {
-            None
+            // Keep the instant GIF preview if the GIF host couldn't be reached from here.
+            instant_embeds(&content)
         } else {
             serde_json::to_string(&embeds).ok()
         };
@@ -352,7 +450,7 @@ pub fn spawn_for_message(
             .bind(&content)
             .execute(&state.db)
             .await;
-        if !matches!(res, Ok(r) if r.rows_affected() > 0) || embeds.is_empty() {
+        if !matches!(res, Ok(r) if r.rows_affected() > 0) || json.is_none() {
             return;
         }
         if let Ok(Some(mut msg)) =
@@ -472,6 +570,36 @@ mod tests {
         let u = find_urls("see https://example.com/a, and <https://skip.me> or (https://x.org/b).");
         let s: Vec<String> = u.iter().map(|u| u.to_string()).collect();
         assert_eq!(s, vec!["https://example.com/a", "https://x.org/b"]);
+    }
+
+    #[test]
+    fn gif_links_preview_at_once() {
+        let e = instant_embeds(" https://static.klipy.com/ii/abc/md.gif ").unwrap();
+        assert!(e.contains(r#""type":"gif""#));
+        let e = instant_embeds("https://giphy.com/gifs/happy-dance-AbC123xyz").unwrap();
+        assert!(e.contains("https://media.giphy.com/media/AbC123xyz/giphy.gif"));
+        assert!(instant_embeds("look https://static.klipy.com/a.gif").is_none());
+        assert!(instant_embeds("https://example.com/a.gif").is_none());
+        assert!(instant_embeds("https://giphy.com/explore/cats").is_none());
+    }
+
+    #[test]
+    fn gif_pages_become_gifs() {
+        let html = r##"<meta property="og:type" content="video.other">
+            <meta property="og:title" content="Cat wave">
+            <meta property="og:image" content="https://media.tenor.com/x/cat.gif">
+            <meta property="og:image:width" content="498"><meta property="og:image:height" content="280">"##;
+        let e = parse_html(
+            &Url::parse("https://tenor.com/view/cat-wave-123").unwrap(),
+            html,
+        );
+        assert_eq!(e.kind, "gif");
+        assert_eq!((e.width, e.height), (Some(498), Some(280)));
+        let html = r##"<meta property="og:title" content="Blog"><meta property="og:image" content="/card.png">"##;
+        assert_eq!(
+            parse_html(&Url::parse("https://example.com/").unwrap(), html).kind,
+            "link"
+        );
     }
 
     #[test]

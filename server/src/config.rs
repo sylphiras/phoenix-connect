@@ -15,6 +15,30 @@ pub struct Config {
     pub embeds: EmbedsConfig,
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
+    pub gifs: GifsConfig,
+}
+
+/// The GIF picker. KLIPY (what Discord uses since Tenor closed) and GIPHY both give free API keys.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct GifsConfig {
+    /// "klipy", "giphy", or "off".
+    pub provider: String,
+    /// Free key from https://partner.klipy.com (KLIPY) or https://developers.giphy.com (GIPHY).
+    /// The picker stays hidden until this is set.
+    pub api_key: String,
+    /// How strict the GIF search is: "off", "low", "medium" or "high".
+    pub content_filter: String,
+}
+
+impl Default for GifsConfig {
+    fn default() -> Self {
+        Self {
+            provider: "klipy".into(),
+            api_key: String::new(),
+            content_filter: "medium".into(),
+        }
+    }
 }
 
 /// Speech to text for voice messages and live captions, with a local whisper.cpp server.
@@ -157,6 +181,7 @@ impl Default for Config {
             embeds: EmbedsConfig::default(),
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
+            gifs: GifsConfig::default(),
         }
     }
 }
@@ -232,6 +257,12 @@ impl Config {
         if let Ok(v) = std::env::var("PHOENIX_WHISPER_URL") {
             cfg.transcription.enabled = !v.is_empty();
             cfg.transcription.url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_GIF_API_KEY") {
+            cfg.gifs.api_key = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_GIF_PROVIDER") {
+            cfg.gifs.provider = v.to_lowercase();
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;

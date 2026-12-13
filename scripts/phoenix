@@ -354,6 +354,33 @@ cmd_badge() {
   esac
 }
 
+cmd_gifs() {
+  case "${1:-}" in
+    key)
+      need_root gifs
+      local key=${2:-} provider=${3:-klipy}
+      [ -n "$key" ] || die "Usage: phoenix gifs key <key> [klipy|giphy]   (get a free key at https://partner.klipy.com)"
+      [[ "$key" =~ ^[A-Za-z0-9_-]+$ ]] || die "That doesn't look like a key. Copy it exactly as the GIF service shows it."
+      case "$provider" in klipy|giphy) ;; *) die "The GIF service must be klipy or giphy." ;; esac
+      if ! grep -q '^\[gifs\]' "$CONFIG"; then
+        printf '\n[gifs]\nprovider = "%s"\napi_key = ""\ncontent_filter = "medium"\n' "$provider" >> "$CONFIG"
+      fi
+      grep -q '^api_key' <(sed -n '/^\[gifs\]/,/^\[/p' "$CONFIG") || sed -i '/^\[gifs\]/a api_key = ""' "$CONFIG"
+      grep -q '^provider' <(sed -n '/^\[gifs\]/,/^\[/p' "$CONFIG") || sed -i '/^\[gifs\]/a provider = "klipy"' "$CONFIG"
+      sed -i "/^\[gifs\]/,/^\[/ s|^api_key *=.*|api_key = \"$key\"|; /^\[gifs\]/,/^\[/ s|^provider *=.*|provider = \"$provider\"|" "$CONFIG"
+      ok "GIF picker key saved."
+      cmd_restart api
+      ;;
+    off)
+      need_root gifs
+      sed -i '/^\[gifs\]/,/^\[/ s|^provider *=.*|provider = "off"|' "$CONFIG"
+      ok "GIF picker turned off."
+      cmd_restart api
+      ;;
+    *) die "Usage: phoenix gifs key <key> [klipy|giphy] | off" ;;
+  esac
+}
+
 cmd_i18n() {
   local dir="${PHOENIX_LOCALES:-$PREFIX/src/locales}"
   [ -d "$dir" ] || dir="$CURRENT/locales"
@@ -401,6 +428,10 @@ cmd_help() {
     staff) echo "phoenix staff add <user> <rank>   Ranks: owner, admin, developer, moderator, support, community
 phoenix staff remove <user>
 phoenix staff list" ;;
+    gifs) echo "phoenix gifs key <key> [klipy|giphy]   Turn on the GIF picker with a free API key
+  KLIPY (default, what Discord uses): sign up at https://partner.klipy.com, open API Keys and create a platform.
+  GIPHY: create an app at https://developers.giphy.com and add 'giphy' after the key.
+phoenix gifs off                       Turn the GIF picker off" ;;
     badge) echo "phoenix badge give <user> <badge> [--tier bronze|silver|gold]
   Badges you can give: bug_hunter, translator, partner, supporter, and (staff only) staff, moderator, developer, support, community_team
 phoenix badge remove <user> <badge>" ;;
@@ -421,6 +452,7 @@ ${BOLD}phoenix${RESET}: run your Phoenix Connect server
   phoenix user <name> [action]      Look up a user, or: ban, unban, reset-2fa
   phoenix staff add <user> <rank>   Give someone a staff rank
   phoenix badge give <user> <badge> Give a badge
+  phoenix gifs key <key>            Turn on the GIF picker with a free KLIPY key
   phoenix i18n check                Find missing or broken translations
   phoenix i18n add <lang>           Create a new language folder from English
   phoenix uninstall [--purge]       Remove Phoenix (keeps your data unless --purge)
@@ -449,6 +481,7 @@ main() {
     user) cmd_user "$@" ;;
     staff) cmd_staff "$@" ;;
     badge) cmd_badge "$@" ;;
+    gifs) cmd_gifs "$@" ;;
     i18n) cmd_i18n "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     help|--help|-h) cmd_help "$@" ;;

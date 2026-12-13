@@ -60,12 +60,28 @@ export function Attachments({ items }: { items: Attachment[] }) {
   );
 }
 
+/**
+ * A message that is nothing but a link to a GIF or picture shows only the picture, like Discord.
+ * (With previews turned off in settings the link still shows, since CSS hides the preview.)
+ */
+export function isMediaOnly(content: string, embeds: Embed[] | undefined) {
+  const text = content.trim();
+  if (!text || /\s/.test(text) || embeds?.length !== 1) return false;
+  const e = embeds[0];
+  return (e.type === "gif" || e.type === "image") && !!e.image && e.url.replace(/\/$/, "") === text.replace(/\/$/, "");
+}
+
 export function Embeds({ items }: { items: Embed[] }) {
   if (!items?.length) return null;
   return (
     <div className="embeds">
       {items.map((e, i) =>
-        e.type === "image" && e.image ? (
+        e.type === "gif" && e.image ? (
+          <a key={i} href={e.url} target="_blank" rel="noopener noreferrer nofollow" className="attachment-media gif-embed">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={e.image} alt={e.title ?? "GIF"} loading="lazy" {...fit(e.width ?? null, e.height ?? null)} />
+          </a>
+        ) : e.type === "image" && e.image ? (
           <a key={i} href={e.url} target="_blank" rel="noopener noreferrer nofollow" className="attachment-media">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={e.image} alt="" loading="lazy" style={{ maxWidth: 400, maxHeight: 300 }} />
