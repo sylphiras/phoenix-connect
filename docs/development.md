@@ -56,5 +56,7 @@ cargo run -- i18n check --dir ../locales
 - `server/src/gateway.rs` WebSocket gateway and event fan-out (see [gateway.md](gateway.md))
 - `server/src/perms.rs` permission bits and the permission calculation
 - `server/src/admin.rs` `phoenix user | staff | badge` commands
+- `server/src/routes/staff.rs` owner and staff dashboard API (`/api/v1/staff/...`) and which rank can do what
+- `web/components/staff/` the staff dashboard UI, served at `/staff`
 - `web/lib/store.ts` client state, updated from gateway events
 - `web/components/` UI

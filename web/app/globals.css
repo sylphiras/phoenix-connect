@@ -1117,3 +1117,6 @@ h3.with-icon { display: flex; }
 @media (max-width: 768px) {
   .gif-panel { position: fixed; left: 8px; right: 8px; bottom: 72px; width: auto; height: 60vh; }
 }
+/* Staff dashboard link in User Settings (staff accounts only) */
+.settings-staff-link { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 6px; color: var(--accent-2); font-weight: 600; text-decoration: none; }
+.settings-staff-link:hover { background: var(--bg-3); }

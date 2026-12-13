@@ -185,6 +185,7 @@ async fn main() -> anyhow::Result<()> {
 
 async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> anyhow::Result<()> {
     MIGRATOR.run(&db).await.context("running migrations")?;
+    routes::staff::mark_started();
     let bind = cfg.server.bind.clone();
     let secret = sign::load_secret(&db).await?;
     let blocked = routes::attachments::load_hash_lists(&cfg.safety.hash_lists)?;

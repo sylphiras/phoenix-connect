@@ -11,6 +11,7 @@ pub mod moderation;
 pub mod profile;
 pub mod reading;
 pub mod servers;
+pub mod staff;
 pub mod threads;
 pub mod users;
 pub mod voicemsg;
@@ -25,6 +26,33 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/health", get(misc::health))
         .route("/instance", get(misc::instance))
         .route("/reports", post(misc::create_report))
+        // Owner and staff dashboard
+        .route("/staff/@me", get(staff::me))
+        .route("/staff/stats", get(staff::stats))
+        .route("/staff/users", get(staff::users))
+        .route("/staff/users/{user_id}", get(staff::user))
+        .route("/staff/users/{user_id}/rank", put(staff::set_rank))
+        .route(
+            "/staff/users/{user_id}/badges/{badge}",
+            put(staff::give_badge).delete(staff::remove_badge),
+        )
+        .route("/staff/users/{user_id}/{action}", post(staff::user_action))
+        .route("/staff/team", get(staff::team))
+        .route("/staff/servers", get(staff::servers))
+        .route(
+            "/staff/servers/{server_id}",
+            get(staff::server)
+                .patch(staff::update_server)
+                .delete(staff::delete_server),
+        )
+        .route("/staff/reports", get(staff::reports))
+        .route("/staff/reports/{report_id}", post(staff::report_action))
+        .route(
+            "/staff/messages/{message_id}",
+            delete(staff::delete_message),
+        )
+        .route("/staff/audit", get(staff::audit))
+        .route("/staff/system", get(staff::system))
         // Auth
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
