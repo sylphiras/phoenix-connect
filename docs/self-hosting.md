@@ -103,6 +103,31 @@ SERVICE_USER="phoenix"
 
 Then `PHOENIX_CONFIG=/etc/phoenix/phoenix.toml /opt/phoenix/current/bin/phoenix-server migrate`.
 
+### GIF picker
+
+The GIF button in the message box searches [KLIPY](https://klipy.com), the free GIF service Discord
+switched to when Google shut down the Tenor API on 30 June 2026. KLIPY's API is free for life, but it
+needs a key, so the GIF button stays hidden until you add one:
+
+1. Sign up at [partner.klipy.com](https://partner.klipy.com), open **API Keys**, and create a platform.
+2. Run `sudo phoenix gifs key <your-key>` (or pass `--gif-key <your-key>` to `install.sh`, or set
+   `PHOENIX_GIF_API_KEY` with Docker). It restarts the API for you.
+
+A new key is in testing mode, which allows 100 searches an hour. Phoenix keeps results for 10 minutes,
+so that goes a long way for a small server; for more, ask for production access (also free) in the
+KLIPY panel. [GIPHY](https://developers.giphy.com) works too: `sudo phoenix gifs key <key> giphy`.
+
+```toml
+[gifs]
+provider = "klipy"          # klipy, giphy, or off
+api_key = "your-key"
+content_filter = "medium"   # off, low, medium or high
+```
+
+Searches go through your server, so the key stays secret and the GIF service never sees your users'
+IP addresses. GIF links that people paste (KLIPY, GIPHY, Tenor, or any link to a .gif) show as the GIF
+itself, and when a message is only the link, the link text is hidden. This works without a key.
+
 ## 6. Services and HTTPS
 
 Four processes:

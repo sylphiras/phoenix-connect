@@ -255,13 +255,15 @@ export interface Attachment {
 }
 
 export interface Embed {
-  type: "link" | "image" | "automod";
+  type: "link" | "image" | "gif" | "automod";
   url: string;
   title?: string;
   description?: string;
   site_name?: string;
   color?: string;
   image?: string;
+  width?: number;
+  height?: number;
 }
 
 export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;

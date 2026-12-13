@@ -9,6 +9,7 @@ mod config;
 mod embeds;
 mod error;
 mod gateway;
+mod gifs;
 mod i18n;
 mod ids;
 mod models;

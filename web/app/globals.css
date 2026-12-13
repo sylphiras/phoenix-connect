@@ -1092,6 +1092,31 @@ h3.with-icon { display: flex; }
 .live-captions p { margin: 0; background: #000c; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 1.05em; }
 .captions-on .lucide { width: 14px; height: 14px; }
 
+/* ---------- GIF picker and GIF previews ---------- */
+.gif-button { background: none; align-self: flex-end; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; line-height: 1; color: var(--muted); border: 2px solid currentColor; border-radius: 5px; padding: 0 4px; height: 22px; margin: 0 4px 11px; }
+.gif-button:hover, .gif-button[aria-expanded="true"] { color: var(--accent); }
+.gif-panel { position: absolute; z-index: 45; width: 420px; max-width: calc(100vw - 24px); height: 460px; display: flex; flex-direction: column; background: var(--bg-1); border-radius: 10px; box-shadow: 0 12px 32px #0009; overflow: hidden; }
+.gif-top { padding: 10px; background: var(--bg-0); }
+.gif-search { display: flex; align-items: center; gap: 6px; background: var(--bg-2); border-radius: 6px; padding: 0 8px; }
+.gif-search .lucide { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
+.gif-search input { flex: 1; height: 32px; background: none; border: none; outline: none; padding: 0; }
+.gif-search .icon-button .lucide { width: 14px; height: 14px; }
+.gif-scroll { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
+.gif-scroll h4 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin: 8px 2px 6px; }
+.gif-grid { display: flex; gap: 6px; align-items: flex-start; }
+.gif-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.gif-cell { display: block; padding: 0; border-radius: 6px; overflow: hidden; background: var(--bg-3); }
+.gif-cell img { display: block; width: 100%; height: auto; min-height: 60px; object-fit: cover; }
+.gif-cell:hover, .gif-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gif-empty { text-align: center; padding: 24px 12px; font-size: 14px; }
+.gif-footer { padding: 6px 10px; font-size: 11px; text-align: end; background: var(--bg-0); }
+.gif-embed img { max-width: min(400px, 100%); max-height: 300px; width: auto; height: auto; }
+/* A message that's only a GIF link shows just the GIF, unless previews are turned off. */
+.message-content.media-only-link { display: none; }
+:root[data-hide-embeds] .message-content.media-only-link { display: block; }
+@media (max-width: 768px) {
+  .gif-panel { position: fixed; left: 8px; right: 8px; bottom: 72px; width: auto; height: 60vh; }
+}
 /* Staff dashboard link in User Settings (staff accounts only) */
 .settings-staff-link { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 6px; color: var(--accent-2); font-weight: 600; text-decoration: none; }
 .settings-staff-link:hover { background: var(--bg-3); }

@@ -259,6 +259,9 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(attachments::serve),
         )
         .route("/media-proxy", get(crate::embeds::media_proxy))
+        // The GIF picker
+        .route("/gifs/trending", get(crate::gifs::trending))
+        .route("/gifs/search", get(crate::gifs::search))
         // Polls, custom emoji, and the mentions inbox
         .route(
             "/channels/{channel_id}/polls/{message_id}/answers/@me",
