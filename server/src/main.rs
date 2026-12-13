@@ -5,6 +5,7 @@ mod admin;
 mod audit;
 mod auth;
 mod automod;
+mod cluster;
 mod config;
 mod embeds;
 mod error;
@@ -150,7 +151,7 @@ async fn main() -> anyhow::Result<()> {
 
     let cfg = config::Config::load(cli.config.as_deref())?;
     let db = connect(&cfg).await?;
-    let ids = ids::IdGen::new(std::process::id() as u64);
+    let ids = ids::IdGen::new(cluster::node_id(&cfg).await? as u64);
 
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(cfg, db, ids).await,
@@ -195,15 +196,29 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
             blocked.len()
         );
     }
+    let mut replicas = Vec::new();
+    for url in &cfg.database.replica_urls {
+        replicas.push(
+            MySqlPoolOptions::new()
+                .max_connections(cfg.database.max_connections)
+                .connect_lazy(url)
+                .with_context(|| "Bad [database] replica_urls entry".to_string())?,
+        );
+    }
+    if !replicas.is_empty() {
+        tracing::info!("database: {} read replica(s)", replicas.len());
+    }
     let upload_limit = (cfg.storage.max_upload_mb as usize) * 1024 * 1024 + 64 * 1024;
     let state = state::AppState {
         db,
+        replicas: Arc::new(replicas),
         cfg: Arc::new(cfg),
         ids: Arc::new(ids),
         gateway: Arc::new(gateway::Gateway::new()),
         secret: Arc::new(secret),
         blocked_hashes: Arc::new(blocked),
     };
+    cluster::start(&state).await?;
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));

@@ -627,7 +627,7 @@ fn attachment_url(state: &AppState, a: &Attachment) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect();
-    format!("/api/v1/attachments/{}/{name}?sig={sig}", a.id)
+    format!("{}/api/v1/attachments/{}/{name}?sig={sig}", state.cfg.cdn.url, a.id)
 }
 
 pub async fn load_attachments_by_ids(state: &AppState, ids: &[u64]) -> ApiResult<Vec<Attachment>> {

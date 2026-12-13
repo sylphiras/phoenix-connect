@@ -16,6 +16,27 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
     pub gifs: GifsConfig,
+    pub cluster: ClusterConfig,
+    pub cdn: CdnConfig,
+}
+
+/// Running more than one Phoenix node behind a load balancer. See docs/scaling.md.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct ClusterConfig {
+    /// Valkey (or Redis) URL, e.g. `redis://127.0.0.1:6379`. Empty means this is the only node.
+    pub valkey_url: String,
+    /// This node's id (0-1023), used in message ids. Leave unset to have one assigned from Valkey.
+    pub node_id: Option<u16>,
+}
+
+/// Serve uploaded files and media through a CDN. See docs/scaling.md.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct CdnConfig {
+    /// Origin of a pull-through CDN in front of this server, e.g. `https://cdn.example.com`.
+    /// Attachment and media-proxy links point there instead of at the API. Empty means no CDN.
+    pub url: String,
 }
 
 /// The GIF picker. KLIPY (what Discord uses since Tenor closed) and GIPHY both give free API keys.
@@ -161,6 +182,9 @@ pub struct ServerConfig {
 pub struct DatabaseConfig {
     pub url: String,
     pub max_connections: u32,
+    /// Read-only replicas. Heavy reads (search, discovery, dashboards) are spread across them;
+    /// everything else uses `url`. Empty means all reads go to the primary.
+    pub replica_urls: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -182,6 +206,8 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
+            cluster: ClusterConfig::default(),
+            cdn: CdnConfig::default(),
         }
     }
 }
@@ -202,6 +228,7 @@ impl Default for DatabaseConfig {
         Self {
             url: "mysql://phoenix:phoenix@localhost:3306/phoenix".into(),
             max_connections: 20,
+            replica_urls: Vec::new(),
         }
     }
 }
@@ -266,6 +293,23 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_VALKEY_URL") {
+            cfg.cluster.valkey_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_NODE_ID") {
+            cfg.cluster.node_id = v.parse().ok();
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DATABASE_REPLICAS") {
+            cfg.database.replica_urls = v
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+        if let Ok(v) = std::env::var("PHOENIX_CDN_URL") {
+            cfg.cdn.url = v.trim_end_matches('/').to_owned();
         }
         if let Ok(v) = std::env::var("PHOENIX_PUBLIC_URL") {
             cfg.server.public_url = v;

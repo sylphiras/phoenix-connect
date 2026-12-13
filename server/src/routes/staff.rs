@@ -1487,6 +1487,16 @@ pub async fn system(State(state): State<AppState>, staff: Staff) -> ApiResult<Js
         "registration_open": cfg.registration_open(),
         "database": { "version": db_version, "ping_ms": (db_ms * 10.0).round() / 10.0 },
         "gateway": { "online_users": state.gateway.online_count() },
+        "cluster": {
+            "enabled": state.gateway.clustered(),
+            "node_id": state.gateway.node_id(),
+            "leader": state.gateway.is_leader(),
+            "nodes": state.gateway.cluster_nodes().into_iter()
+                .map(|(id, users)| json!({ "id": id, "connected_users": users }))
+                .collect::<Vec<_>>(),
+            "read_replicas": state.replicas.len(),
+            "cdn_url": cfg.cdn.url,
+        },
         "storage": {
             "files": files,
             "bytes": bytes,

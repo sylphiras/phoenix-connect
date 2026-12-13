@@ -511,7 +511,11 @@ pub fn for_client(state: &AppState, stored: &Option<String>) -> Vec<Embed> {
 
 pub fn proxy_url(state: &AppState, url: &str) -> String {
     let sig = sign::sign(&state.secret, &format!("proxy:{url}"));
-    format!("/api/v1/media-proxy?url={}&sig={sig}", urlencoding(url))
+    format!(
+        "{}/api/v1/media-proxy?url={}&sig={sig}",
+        state.cfg.cdn.url,
+        urlencoding(url)
+    )
 }
 
 fn urlencoding(s: &str) -> String {

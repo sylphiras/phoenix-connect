@@ -525,8 +525,8 @@ async fn run_search(
         cq = cq.bind(t);
         lq = lq.bind(t);
     }
-    let (total,) = cq.fetch_one(&state.db).await?;
-    let mut msgs = lq.fetch_all(&state.db).await?;
+    let (total,) = cq.fetch_one(state.read_db()).await?;
+    let mut msgs = lq.fetch_all(state.read_db()).await?;
     models::hydrate_messages(state, &mut msgs, viewer).await?;
     Ok(json!({ "total": total, "messages": msgs }))
 }
