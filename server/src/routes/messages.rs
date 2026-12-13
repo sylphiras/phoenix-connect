@@ -131,7 +131,7 @@ pub async fn create(
     if matches!(
         ch.kind,
         channel_type::CATEGORY | channel_type::VOICE | channel_type::STAGE
-    ) {
+    ) || crate::nests::is_nest_voice(ch.kind) {
         return Err(ApiError::bad(
             "You can't send messages in this kind of channel yet.",
         ));

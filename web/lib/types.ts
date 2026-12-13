@@ -103,6 +103,8 @@ export interface Channel {
   available_tags?: ForumTag[];
   default_sort?: number;
   thread_metadata?: ThreadMeta;
+  /** Nest chats and voice rooms: the Nest they belong to. */
+  nest_id?: Id;
   /** DMs and group DMs: new messages are end-to-end encrypted. */
   e2ee?: boolean;
   /** Messages disappear this many seconds after they're sent (0 = off). */
@@ -441,6 +443,43 @@ export interface Ready {
   transcription?: { enabled: boolean; live_captions: boolean };
   instance: { name: string; version: string };
   read_states?: ({ channel_id: Id } & ReadState)[];
+  nests?: Nest[];
+}
+
+/** A Nest: a small, persistent hangout with its own chat, voice room, board, and notes. */
+export interface Nest {
+  id: Id;
+  name: string;
+  description: string | null;
+  icon_url: string | null;
+  color: number;
+  server_id: Id | null;
+  open: boolean;
+  owner_id: Id;
+  chat_channel: Channel;
+  chat_channel_id: Id;
+  voice_channel_id: Id;
+  notes_version: number;
+  members: User[];
+  created_at: string;
+  /** Only from GET /nests/{id}: whether I'm in it. */
+  joined?: boolean;
+}
+
+export interface NestBoardItem {
+  id: Id;
+  nest_id: Id;
+  kind: "link" | "file" | "plan";
+  title: string;
+  url: string | null;
+  attachment_id: Id | null;
+  body: string | null;
+  due_at: string | null;
+  done: boolean;
+  pinned: boolean;
+  author_id: Id;
+  created_at: string;
+  file?: Attachment;
 }
 
 export const Perm = {

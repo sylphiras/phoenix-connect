@@ -120,7 +120,7 @@ pub async fn my_dms(
     user: AuthUser,
 ) -> ApiResult<Json<Vec<models::Channel>>> {
     let ids: Vec<(u64,)> = sqlx::query_as(
-        "SELECT channel_id FROM channel_recipients WHERE user_id = ? ORDER BY channel_id DESC",
+        "SELECT r.channel_id FROM channel_recipients r JOIN channels c ON c.id = r.channel_id WHERE r.user_id = ? AND c.nest_id IS NULL ORDER BY r.channel_id DESC",
     )
     .bind(user.id)
     .fetch_all(&state.db)

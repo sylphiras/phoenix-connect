@@ -92,6 +92,33 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(users::put_relationship).delete(users::delete_relationship),
         )
         .route("/users/{user_id}", get(users::get_user))
+        // Nests
+        .route("/users/@me/nests", get(crate::nests::mine))
+        .route("/nests", post(crate::nests::create))
+        .route(
+            "/nests/{nest_id}",
+            get(crate::nests::get)
+                .patch(crate::nests::update)
+                .delete(crate::nests::remove),
+        )
+        .route(
+            "/nests/{nest_id}/members/{user_id}",
+            put(crate::nests::add).delete(crate::nests::kick),
+        )
+        .route(
+            "/nests/{nest_id}/board",
+            get(crate::nests::board).post(crate::nests::add_item),
+        )
+        .route(
+            "/nests/{nest_id}/board/{item_id}",
+            patch(crate::nests::edit_item).delete(crate::nests::delete_item),
+        )
+        .route(
+            "/nests/{nest_id}/notes",
+            get(crate::nests::notes).put(crate::nests::save_notes),
+        )
+        .route("/nests/{nest_id}/media", get(crate::nests::media))
+        .route("/servers/{server_id}/nests", get(crate::nests::for_server))
         // End-to-end encryption and disappearing messages
         .route(
             "/users/@me/devices",

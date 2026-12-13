@@ -200,6 +200,9 @@ pub struct Channel {
     pub e2ee: bool,
     /// Messages disappear this many seconds after they're sent (0 = off).
     pub disappear_seconds: u32,
+    /// Nest chats and voice rooms: the Nest they belong to.
+    #[serde(with = "opt_string", skip_serializing_if = "Option::is_none")]
+    pub nest_id: Option<u64>,
     /// Threads only.
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -292,7 +295,7 @@ pub struct OverwriteJson {
 }
 
 pub const CHANNEL_COLS: &str =
-    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id, available_tags, default_sort, e2ee, disappear_seconds";
+    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id, available_tags, default_sort, e2ee, disappear_seconds, nest_id";
 
 pub mod channel_type {
     pub const TEXT: u8 = 0;
