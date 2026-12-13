@@ -36,7 +36,7 @@ import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRi
 import { Logo } from "./Logo";
 import { StickerPicker, StickerView } from "./Expressions";
 import { matchCommands, runCommand } from "@/lib/commands";
-import { AutoSlowmodeBanner, BlockedComposer, BlockedMessage, DmBlockButton, EphemeralNotes } from "./Safety";
+import { AutoSlowmodeBanner, BlockedComposer, BlockedMessage, DmBlockButton, EphemeralNotes, OfficialComposer, OfficialTag } from "./Safety";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -269,7 +269,9 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
             <p className="muted">
               {channel.server_id
                 ? t("common.chat.welcome_hint")
-                : t("common.chat.dm_welcome", { name: title })}
+                : dmOther?.official
+                  ? t("common.official.notice")
+                  : t("common.chat.dm_welcome", { name: title })}
             </p>
           </li>
         )}
@@ -322,7 +324,9 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
         </div>
       )}
       <AutoSlowmodeBanner channelId={channel.id} />
-      {dmOther && state.relationships[dmOther.id]?.type === 2 ? (
+      {dmOther?.official ? (
+        <OfficialComposer />
+      ) : dmOther && state.relationships[dmOther.id]?.type === 2 ? (
         <BlockedComposer user={dmOther} />
       ) : (
         <Composer
@@ -442,14 +446,6 @@ function MessageRow({
     if (confirm(t("common.chat.delete") + "?")) api("DELETE", `/channels/${m.channel_id}/messages/${m.id}`).catch(() => {});
   };
 
-  if (blockedAuthor && !revealBlocked) {
-    return (
-      <li className="message system" id={`msg-${m.id}`}>
-        <BlockedMessage onShow={() => setRevealBlocked(true)} />
-      </li>
-    );
-  }
-
   if (m.type === MessageType.PIN) {
     return (
       <li className="message system" id={`msg-${m.id}`}>
@@ -492,6 +488,14 @@ function MessageRow({
     );
   }
 
+  if (blockedAuthor && !revealBlocked) {
+    return (
+      <li className="message system" id={`msg-${m.id}`}>
+        <BlockedMessage onShow={() => setRevealBlocked(true)} />
+      </li>
+    );
+  }
+
   return (
     // tabIndex lets a tap on touch screens focus the message and show its actions.
     <li
@@ -523,6 +527,7 @@ function MessageRow({
               {member?.nickname || displayName(m.author)}
             </button>
             {isBot && <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>}
+            {m.author?.official && <OfficialTag />}
             {m.author?.badges?.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}

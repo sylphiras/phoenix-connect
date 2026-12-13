@@ -36,7 +36,8 @@
     "servers": "Servers",
     "team": "Staff team",
     "audit": "Audit log",
-    "system": "System"
+    "system": "System",
+    "official": "Official account"
   },
   "overview": {
     "sub": "How your Phoenix instance is doing right now.",
@@ -242,7 +243,8 @@
       "message_delete": "removed a message by",
       "report_resolve": "resolved a report about",
       "report_dismiss": "dismissed a report about",
-      "report_reopen": "reopened a report about"
+      "report_reopen": "reopened a report about",
+      "official_message": "sent an official message to"
     }
   },
   "system": {
@@ -272,5 +274,36 @@
     "hash_lists": "Abuse image matching",
     "hashes": "{count} known hashes",
     "config_hint": "These come from phoenix.toml on the host. Edit it there and restart to change them."
+  },
+  "official": {
+    "title": "Official account",
+    "sub": "Send announcements and safety notices as a DM from the official account. People see it marked as official, and nobody can reply.",
+    "compose": "New message",
+    "audience": "Who gets it",
+    "one_person": "One person",
+    "everyone": "Everyone",
+    "everyone_rank": "Only the Owner and admins can message everyone.",
+    "to": "Username or user ID",
+    "to_placeholder": "e.g. ashton",
+    "message": "Message (markdown works)",
+    "templates": "Start from:",
+    "template_welcome_label": "Welcome",
+    "template_welcome": "Welcome to {name}! 🎉\n\nWe're glad you're here. A few tips:\n- Add a passkey in Settings for safer sign-ins\n- You can block anyone from their profile\n\nWe will **never** ask for your password or codes.",
+    "template_safety_label": "Safety reminder",
+    "template_safety": "Heads up: scammers sometimes pretend to be {name} staff. We will **never** DM you asking for your password, two-factor codes, or payment details, and real staff messages always come from this official account.",
+    "template_maintenance_label": "Maintenance",
+    "template_maintenance": "{name} will be down for maintenance soon. It should only take a few minutes. Thanks for your patience!",
+    "send": "Send",
+    "send_everyone": "Send to everyone",
+    "confirm_everyone": "Send this to every account on the server? It can't be unsent.",
+    "sent": "{count, plural, one {Sent.} other {Sending to # accounts.}}",
+    "preview": "Preview",
+    "preview_hint": "How it looks in people's DMs.",
+    "preview_empty": "Your message shows here.",
+    "tag": "OFFICIAL",
+    "history": "Sent recently",
+    "none": "Nothing sent yet.",
+    "to_everyone": "Everyone ({count} delivered)",
+    "by": "by {name}"
   }
 }

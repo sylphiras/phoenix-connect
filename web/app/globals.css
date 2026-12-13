@@ -1290,3 +1290,12 @@ label .muted.small { text-transform: none; font-weight: 400; letter-spacing: 0; 
 .auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--bg-3); }
 .passkey-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .passkey-button svg { width: 18px; height: 18px; }
+
+/* The official account */
+.official-tag { display: inline-flex; align-items: center; gap: 3px; }
+.official-tag svg { width: 12px; height: 12px; }
+.official-check { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.official-notice { margin: 0; padding: 8px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); }
+.official-locked { background: color-mix(in srgb, var(--accent) 10%, var(--bg-2)); color: var(--text); }
+.official-locked svg { color: var(--accent); }
+.avatar-official { background: var(--bg-3); color: var(--accent); display: grid; place-items: center; }

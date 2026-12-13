@@ -46,6 +46,8 @@ pub enum Perm {
     RemoveContent,
     ViewAudit,
     ViewSystem,
+    /// Send DMs as the official account.
+    SendOfficial,
 }
 
 const ALL_PERMS: &[Perm] = &[
@@ -63,6 +65,7 @@ const ALL_PERMS: &[Perm] = &[
     Perm::RemoveContent,
     Perm::ViewAudit,
     Perm::ViewSystem,
+    Perm::SendOfficial,
 ];
 
 /// Least privilege, following "Platform staff and admin" in the README.
@@ -1537,4 +1540,111 @@ mod tests {
             assert!(STAFF_BADGES.contains(&b));
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Official account
+
+/// GET /staff/official: the official account and what was sent from it.
+pub async fn official(State(state): State<AppState>, staff: Staff) -> ApiResult<Json<Value>> {
+    staff.require(Perm::SendOfficial)?;
+    let mut out = crate::official::summary(&state).await?;
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(u64, Option<String>, Option<u64>, Option<String>, String, u32, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT o.id, s.username, o.recipient_id, r.username, o.content, o.delivered, o.created_at \
+         FROM official_messages o LEFT JOIN users s ON s.id = o.sender_id LEFT JOIN users r ON r.id = o.recipient_id \
+         ORDER BY o.id DESC LIMIT 50",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    out["history"] = rows
+        .into_iter()
+        .map(|(id, sender, rid, recipient, content, delivered, at)| {
+            json!({
+                "id": id.to_string(),
+                "sender": sender,
+                "recipient_id": rid.map(|r| r.to_string()),
+                "recipient": recipient,
+                "everyone": rid.is_none(),
+                "content": content,
+                "delivered": delivered,
+                "created_at": at,
+            })
+        })
+        .collect();
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+pub struct OfficialBody {
+    content: String,
+    /// A username or user id; leave out (with `everyone: true`) to message every account.
+    to: Option<String>,
+    #[serde(default)]
+    everyone: bool,
+}
+
+/// POST /staff/official/messages: send a DM as the official account.
+pub async fn send_official(
+    State(state): State<AppState>,
+    staff: Staff,
+    Json(body): Json<OfficialBody>,
+) -> ApiResult<Json<Value>> {
+    staff.require(Perm::SendOfficial)?;
+    let content = body.content.trim().to_string();
+    if content.is_empty() {
+        return Err(ApiError::bad("Write a message first."));
+    }
+    let max = state.cfg.limits.message_length.max(4000);
+    if content.chars().count() > max {
+        return Err(ApiError::bad(format!("Official messages can be up to {max} characters.")));
+    }
+    let official = crate::official::ensure_account(&state).await?;
+    let record = state.id();
+    if body.everyone {
+        if staff.rank != "owner" && staff.rank != "admin" {
+            return Err(ApiError::forbidden("Only the Owner and admins can message everyone."));
+        }
+        let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE NOT official AND NOT banned")
+            .fetch_one(&state.db)
+            .await?;
+        sqlx::query("INSERT INTO official_messages (id, sender_id, recipient_id, content) VALUES (?, ?, NULL, ?)")
+            .bind(record)
+            .bind(staff.user.id)
+            .bind(&content)
+            .execute(&state.db)
+            .await?;
+        log(&state, &staff, "official_message", None, None, format!("Official message to everyone ({total} accounts)"), Some(&content.chars().take(500).collect::<String>())).await?;
+        crate::official::deliver_to_everyone(state.clone(), official, record, content);
+        return Ok(Json(json!({ "id": record.to_string(), "everyone": true, "recipients": total })));
+    }
+    let to = body
+        .to
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiError::bad("Pick who to send it to."))?;
+    let target: Option<(u64, bool)> = sqlx::query_as(
+        "SELECT id, official FROM users WHERE username = ? OR CAST(id AS CHAR) = ?",
+    )
+    .bind(to.trim_start_matches('@').to_lowercase())
+    .bind(to)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((uid, is_official)) = target else {
+        return Err(ApiError::NotFound("User"));
+    };
+    if is_official {
+        return Err(ApiError::bad("That's the official account itself."));
+    }
+    crate::official::deliver(&state, official, uid, &content).await?;
+    sqlx::query("INSERT INTO official_messages (id, sender_id, recipient_id, content, delivered) VALUES (?, ?, ?, ?, 1)")
+        .bind(record)
+        .bind(staff.user.id)
+        .bind(uid)
+        .bind(&content)
+        .execute(&state.db)
+        .await?;
+    log(&state, &staff, "official_message", Some(uid), None, "Official message", Some(&content.chars().take(500).collect::<String>())).await?;
+    Ok(Json(json!({ "id": record.to_string(), "everyone": false, "recipients": 1 })))
 }

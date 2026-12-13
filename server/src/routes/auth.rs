@@ -57,6 +57,11 @@ pub async fn register(
             "Usernames are 2 to 32 characters: lowercase letters, numbers, _ and . only.",
         ));
     }
+    if crate::official::reserved_username(&username) {
+        return Err(ApiError::Conflict(
+            "That username is reserved. Try another one.".into(),
+        ));
+    }
     if !email.contains('@') || email.len() > 255 {
         return Err(ApiError::bad("Enter a valid email address."));
     }

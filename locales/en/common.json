@@ -1075,5 +1075,11 @@
     "added": "Added {date}",
     "last_used": "Last used {date}",
     "unsupported": "This browser doesn't support passkeys."
+  },
+  "official": {
+    "tag": "OFFICIAL",
+    "tag_hint": "The official account of this Phoenix server. Only staff can post as it.",
+    "notice": "This is the official account. We will never ask for your password, two-factor codes, or payment details. If someone does, report them.",
+    "cant_reply": "You can't reply to the official account."
   }
 }

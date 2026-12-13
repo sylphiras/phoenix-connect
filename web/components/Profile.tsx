@@ -285,7 +285,9 @@ function ProfileButtons({
   return (
     <>
       <div className="profile-actions">
-        {self ? (
+        {user.official ? (
+          <p className="official-notice small">{t("common.official.notice")}</p>
+        ) : self ? (
           <button
             className="primary"
             onClick={() => {

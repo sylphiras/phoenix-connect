@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Ban, EyeOff, Gauge, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Ban, EyeOff, Gauge, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import type { User } from "@/lib/types";
@@ -146,6 +146,34 @@ export function BlockedComposer({ user }: { user: User }) {
       <Ban aria-hidden="true" />
       <span>{t("common.safety.you_blocked", { name: user.display_name || user.username })}</span>
       <button onClick={toggle}>{t("common.safety.unblock")}</button>
+    </div>
+  );
+}
+
+/** The mark on the official account's name. Nobody else can have it. */
+export function OfficialTag() {
+  const { t } = useT();
+  return (
+    <span className="app-tag official-tag" title={t("common.official.tag_hint")}>
+      <BadgeCheck aria-hidden="true" /> {t("common.official.tag")}
+    </span>
+  );
+}
+
+export function OfficialCheck() {
+  const { t } = useT();
+  return <BadgeCheck className="official-check" aria-label={t("common.official.tag")} />;
+}
+
+/** In place of the message box in the official account's DM: you can't reply, and a reminder. */
+export function OfficialComposer() {
+  const { t } = useT();
+  return (
+    <div className="composer-locked official-locked" role="note">
+      <BadgeCheck aria-hidden="true" />
+      <span>
+        <strong>{t("common.official.cant_reply")}</strong> {t("common.official.notice")}
+      </span>
     </div>
   );
 }

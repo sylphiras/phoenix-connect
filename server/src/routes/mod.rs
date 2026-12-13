@@ -54,6 +54,8 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             delete(staff::delete_message),
         )
         .route("/staff/audit", get(staff::audit))
+        .route("/staff/official", get(staff::official))
+        .route("/staff/official/messages", post(staff::send_official))
         .route("/staff/system", get(staff::system))
         // Auth
         .route("/auth/register", post(auth::register))
