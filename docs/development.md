@@ -42,6 +42,7 @@ gateway at `ws://localhost:8080/gateway`, and REST calls go through the Next.js 
 ```bash
 cd server && cargo test            # unit tests (permissions, ids, i18n, usernames)
 node scripts/smoke-test.mjs        # end-to-end against a running API (two users, chat, DMs, permissions)
+node scripts/bot-test.mjs          # bots, slash commands, components, modals (start the API with PHOENIX_ALLOW_PRIVATE_ENDPOINTS=1)
 cd web && npm run typecheck && npm run build
 cargo run -- i18n check --dir ../locales
 ```

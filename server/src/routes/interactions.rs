@@ -73,12 +73,11 @@ pub struct IxRow {
     pub name: Option<String>,
     pub state: u8,
     pub original_id: Option<u64>,
-    pub ephemeral: bool,
     pub nonce: Option<String>,
 }
 
 const IX_COLS: &str =
-    "id, application_id, type, token, user_id, channel_id, server_id, message_id, name, state, original_id, ephemeral, nonce";
+    "id, application_id, type, token, user_id, channel_id, server_id, message_id, name, state, original_id, nonce";
 
 fn new_token(ix_id: u64) -> String {
     use base64::Engine;
@@ -507,7 +506,9 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
             if let Some(r) = resolved.to_json() {
                 data["resolved"] = r;
             }
-            (cmd.application_id, data, path.join(" "))
+            // Slash commands are remembered as "/name sub" so replies can say "used /name sub".
+            let label = if cmd.kind == 1 { format!("/{}", path.join(" ")) } else { cmd.name.clone() };
+            (cmd.application_id, data, label)
         }
         kind::MESSAGE_COMPONENT => {
             let mid = body.message_id.as_deref().map(id).transpose()?.ok_or_else(|| ApiError::bad("Which message?"))?;
@@ -667,7 +668,9 @@ pub struct AllowedMentions {
     pub users: Vec<String>,
     #[serde(default)]
     pub roles: Vec<String>,
+    /// Accepted for Discord compatibility; Phoenix app replies don't reply to a message.
     #[serde(default = "yes")]
+    #[allow(dead_code)]
     pub replied_user: bool,
 }
 
@@ -778,6 +781,7 @@ async fn interaction_meta(state: &AppState, ix: &IxRow) -> ApiResult<Value> {
         "id": ix.id.to_string(),
         "type": ix.kind,
         "name": ix.name,
+        "command_name": ix.name.as_deref().map(|n| n.trim_start_matches('/')),
         "user_id": ix.user_id.to_string(),
         "user": models::load_user(&state.db, ix.user_id).await?,
     }))
@@ -807,7 +811,7 @@ async fn post_reply(state: &AppState, ix: &IxRow, c: CleanMessage, loading: bool
     let mentions = app_mentions(state, &ch, ix.application_id, &content, c.allowed_mentions.as_ref()).await?;
     let mentions_json = (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let meta = (ix.kind == kind::APPLICATION_COMMAND).then(|| {
-        json!({ "id": ix.id.to_string(), "type": ix.kind, "name": ix.name, "user_id": ix.user_id.to_string() }).to_string()
+        json!({ "id": ix.id.to_string(), "type": ix.kind, "name": ix.name, "command_name": ix.name.as_deref().map(|n| n.trim_start_matches('/')), "user_id": ix.user_id.to_string() }).to_string()
     });
     let flags = (c.flags & SUPPRESS_EMBEDS) | if loading { LOADING } else { 0 };
     sqlx::query(

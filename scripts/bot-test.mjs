@@ -128,7 +128,7 @@ await call("POST", `/interactions/${got.id}/${got.token}/callback`, null, {
 });
 const reply = await mg.next("MESSAGE_CREATE", (d) => d.content === "Pong!");
 await mg.next("INTERACTION_SUCCESS", (d) => d.nonce === "p1");
-check(reply.author.id === app.id && reply.application_id === app.id && reply.interaction_metadata?.name === "ping" && reply.components?.[0]?.components?.length === 2, "reply has the app, the command, and buttons");
+check(reply.author.id === app.id && reply.application_id === app.id && reply.interaction_metadata?.name === "/ping" && reply.components?.[0]?.components?.length === 2, "reply has the app, the command, and buttons");
 check(await fails(call("POST", `/interactions/${got.id}/${got.token}/callback`, null, { type: 4, data: { content: "twice" } })), "an interaction can only be answered once");
 
 // Button click -> update the message.
@@ -163,7 +163,7 @@ ix = call("POST", "/interactions", M, { type: 2, channel_id: general.id, data: {
 got = await bot.next("INTERACTION_CREATE", (d) => d.data?.name === "slow");
 await ix;
 await call("POST", `/interactions/${got.id}/${got.token}/callback`, null, { type: 5 });
-const loading = await mg.next("MESSAGE_CREATE", (d) => d.interaction_metadata?.name === "slow");
+const loading = await mg.next("MESSAGE_CREATE", (d) => d.interaction_metadata?.name === "/slow");
 check((loading.flags & 128) !== 0, "deferring shows a thinking message");
 const done = await call("POST", `/webhooks/${app.id}/${got.token}`, null, { content: "Done thinking", embeds: [{ title: "Result", description: "42", color: 0xff6a00 }] });
 const finished = await mg.next("MESSAGE_UPDATE", (d) => d.id === loading.id);

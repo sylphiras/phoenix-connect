@@ -293,7 +293,8 @@
     "tab_emoji": "Emoji",
     "tab_stickers": "Stickers",
     "tab_soundboard": "Soundboard",
-    "tab_integrations": "Integrations"
+    "tab_integrations": "Integrations",
+    "tab_apps": "Apps"
   },
   "automod": {
     "intro": "AutoMod checks every message before it's posted. People with Manage Server are never checked.",
@@ -1047,5 +1048,35 @@
     "bad_time": "That time couldn't be read. Try something like 2026-12-31 20:00.",
     "server_only": "That command works in servers.",
     "failed": "That didn't work: {reason}"
+  },
+  "apps": {
+    "apps": "Apps",
+    "title": "Apps",
+    "hint": "Bots and apps added to this server. Their slash commands show up when someone types / in a channel.",
+    "build": "Build an app",
+    "none": "No apps yet. Use an app's invite link to add it here.",
+    "added_by": "Added by {user}",
+    "command_count": "{count, plural, one {# command} other {# commands}}",
+    "remove": "Remove",
+    "remove_confirm": "Remove {name} from this server? Its bot leaves and its commands go away.",
+    "used": "{user} used {command}",
+    "only_you": "Only you can see this",
+    "dismiss": "Dismiss message",
+    "thinking": "{name} is thinking",
+    "failed": "This interaction failed.",
+    "make_selection": "Make a selection",
+    "nothing_to_pick": "Nothing to pick here.",
+    "done": "Done",
+    "message_commands": "Message commands",
+    "user_commands": "User commands",
+    "submit": "Submit",
+    "fill_in": "Fill in \"{name}\" first.",
+    "choose": "Choose…",
+    "yes": "Yes",
+    "no": "No",
+    "no_files": "File options aren't supported yet.",
+    "required": "required",
+    "enter_to_run": "Press Enter to run, Esc to cancel",
+    "run": "Run"
   }
 }

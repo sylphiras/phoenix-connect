@@ -1,0 +1,56 @@
+/* Developer portal (/developers) and the add-an-app page (/oauth2/authorize). */
+.dev-portal { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; background: var(--bg-2); }
+.dev-nav { background: var(--bg-1); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dev-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dev-nav li button { display: flex; align-items: center; gap: 8px; width: 100%; background: none; text-align: start; padding: 6px 8px; }
+.dev-nav li button.active { background: var(--bg-4); }
+.dev-nav h2 { text-transform: uppercase; letter-spacing: 0.03em; margin-top: 8px; }
+.dev-nav .lucide { width: 16px; height: 16px; }
+.dev-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
+.dev-back { display: flex; align-items: center; gap: 4px; text-decoration: none; }
+.dev-docs { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
+.dev-docs a { display: flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+.dev-docs a:hover { color: var(--text); }
+.dot.online { width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-inline-start: auto; }
+.dev-main { padding: 32px; max-width: 900px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.dev-main .tabs .lucide { width: 16px; height: 16px; vertical-align: -3px; }
+.dev-header { display: flex; align-items: center; gap: 14px; }
+.dev-header h1 { font-size: 24px; }
+.dev-card { background: var(--bg-1); border-radius: 12px; padding: 20px; }
+.dev-card h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; }
+.dev-card h3 .lucide { width: 18px; height: 18px; }
+.dev-empty { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 20px; }
+.dev-empty > .lucide { width: 48px; height: 48px; color: var(--accent); }
+.dev-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.dev-row > div { flex: 1; }
+.dev-icon-row { display: flex; align-items: center; gap: 12px; }
+.dev-actions { justify-content: space-between; }
+.dev-actions .lucide { width: 16px; height: 16px; vertical-align: -3px; }
+.copy-field { display: flex; gap: 6px; }
+.copy-field input { flex: 1; font-family: ui-monospace, monospace; font-size: 13px; }
+.copy-field button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.copy-field .lucide { width: 14px; height: 14px; }
+.dev-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.dev-perms legend { font-weight: 700; font-size: 13px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.dev-perms label.check { font-size: 14px; }
+textarea.code { font-family: ui-monospace, monospace; font-size: 13px; }
+.dev-commands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dev-commands li { display: flex; align-items: center; gap: 10px; background: var(--bg-2); border-radius: 8px; padding: 8px 10px; }
+.dev-commands li > div { flex: 1; min-width: 0; }
+.dev-commands p { margin: 0; }
+.dev-kind { min-width: 28px; text-align: center; font-weight: 700; color: var(--accent); font-size: 12px; }
+.warning { color: var(--warning); }
+@media (max-width: 720px) {
+  .dev-portal { grid-template-columns: 1fr; }
+  .dev-main { padding: 16px; }
+}
+.authorize-page .auth-card { text-align: start; }
+.authorize-head { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.authorize-link { color: var(--muted); letter-spacing: 4px; }
+.authorize-page h1 { text-align: center; font-size: 22px; }
+.authorize-scopes, .authorize-perms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.authorize-scopes li, .authorize-perms li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.authorize-scopes .lucide, .authorize-perms .lucide { width: 16px; height: 16px; color: var(--success); flex-shrink: 0; }
+.authorize-done { align-items: center; text-align: center; }
+.authorize-done > .lucide { width: 56px; height: 56px; color: var(--success); }
+.dev-card label small { text-transform: none; letter-spacing: 0; font-weight: 400; }

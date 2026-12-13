@@ -128,6 +128,15 @@ Searches go through your server, so the key stays secret and the GIF service nev
 IP addresses. GIF links that people paste (KLIPY, GIPHY, Tenor, or any link to a .gif) show as the GIF
 itself, and when a message is only the link, the link text is hidden. This works without a key.
 
+Bots and apps need no setup: anyone can make one at `/developers` on your instance (see
+[bots.md](bots.md)). Apps that receive interactions over HTTP, and outgoing webhooks, may only point at
+public addresses. If your bots run on the same machine or your LAN, allow private addresses:
+
+```toml
+[developers]
+allow_private_endpoints = true   # default false
+```
+
 ## 6. Services and HTTPS
 
 Four processes:
