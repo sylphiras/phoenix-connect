@@ -19,6 +19,7 @@ import { THEMES, useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
 import { isUnread, mentionCount } from "@/lib/store";
 import { SidebarNests } from "./Nests";
+import { SupportButton } from "./Creator";
 import { Check, ChevronDown, Globe, Hash, HeadphoneOff, Headphones, LogOut, Megaphone, MessagesSquare, Mic, MicOff, Palette, Pencil, Radio, Settings, Users, Volume2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Image as ImageIcon } from "lucide-react";
@@ -189,6 +190,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       </header>
       <nav className="channel-list" aria-label={server.name}>
         <EventsButton server={server} />
+        {server.creator_support && <SupportButton server={server} />}
         {groups.map(({ cat, items }) => (
           <div key={cat?.id ?? "loose"}>
             {cat && (

@@ -174,6 +174,8 @@ export interface Server {
   soundboard_sounds?: SoundboardSound[];
   member: Member | null;
   permissions: string;
+  /** The server has subscription tiers or a tip jar (shows the Support button). */
+  creator_support?: boolean;
   threads?: Channel[];
   joined_threads?: Id[];
   verification_level?: number;
