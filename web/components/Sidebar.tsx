@@ -12,6 +12,7 @@ import { ServerSettings } from "./Moderation";
 import { SidebarThreads } from "./Threads";
 import { EventsButton } from "./Events";
 import { useVoice } from "@/lib/voice";
+import { THEMES, useUi } from "@/lib/ui";
 
 export function Sidebar() {
   const { view } = useApp();
@@ -32,6 +33,7 @@ export function dmName(c: Channel, meId: string | undefined): string {
 
 function HomeSidebar() {
   const { state, view, setView } = useApp();
+  const { setNavOpen: closeNav } = useUi();
   const { t } = useT();
   const dms = useMemo(
     () =>
@@ -49,7 +51,10 @@ function HomeSidebar() {
       <nav className="channel-list" aria-label={t("common.nav.direct_messages")}>
         <button
           className={`channel ${view.kind === "home" && !view.dmId ? "active" : ""}`}
-          onClick={() => setView({ kind: "home" })}
+          onClick={() => {
+            setView({ kind: "home" });
+            closeNav(false);
+          }}
         >
           <span aria-hidden="true">👥</span> {t("common.nav.friends")}
         </button>
@@ -62,7 +67,10 @@ function HomeSidebar() {
               <li key={c.id}>
                 <button
                   className={`channel dm ${active ? "active" : ""}`}
-                  onClick={() => setView({ kind: "home", dmId: c.id })}
+                  onClick={() => {
+                    setView({ kind: "home", dmId: c.id });
+                    closeNav(false);
+                  }}
                   aria-current={active ? "page" : undefined}
                 >
                   <Avatar user={other} size={28} status={other ? state.presences[other.id] ?? "offline" : undefined} />
@@ -79,6 +87,7 @@ function HomeSidebar() {
 
 function ServerSidebar({ serverId }: { serverId: string }) {
   const { state, view, setView } = useApp();
+  const { setNavOpen: closeNav } = useUi();
   const { t } = useT();
   const voiceCtx = useVoice();
   const server = state.servers[serverId];
@@ -160,6 +169,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                       className={`channel ${active ? "active" : ""}`}
                       onClick={() => {
                         setView({ kind: "server", serverId, channelId: c.id });
+                        closeNav(false);
                         if (voice && state.voiceEnabled && voiceCtx.channelId !== c.id) voiceCtx.join(c.id);
                       }}
                       aria-current={active ? "page" : undefined}
@@ -303,36 +313,62 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
 function UserBar() {
   const { state, status, setStatus, logout, connection } = useApp();
   const { t, locale, locales, setLocale } = useT();
+  const { theme, setTheme } = useUi();
+  const [menu, setMenu] = useState(false);
   const me = state.me;
   if (!me) return null;
+  const pick = (fn: () => void) => () => {
+    fn();
+    setMenu(false);
+  };
   return (
     <footer className="user-bar">
-      <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
-      <div className="user-bar-name">
-        <strong className="truncate">{displayName(me)}</strong>
-        <span className="muted truncate">
-          {connection === "ready" ? me.username : t(`common.connection.${connection === "connecting" ? "connecting" : "reconnecting"}`)}
+      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("common.nav.you")}>
+        <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
+        <span className="user-bar-name">
+          <strong className="truncate">{displayName(me)}</strong>
+          <span className="muted truncate">
+            {connection === "ready" ? t(`common.status.${status}`) : t(`common.connection.${connection === "connecting" ? "connecting" : "reconnecting"}`)}
+          </span>
         </span>
-      </div>
-      <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-        {["online", "idle", "dnd", "invisible"].map((s) => (
-          <option key={s} value={s}>
-            {t(`common.status.${s}`)}
-          </option>
-        ))}
-      </select>
-      {locales.length > 1 && (
-        <select value={locale} onChange={(e) => setLocale(e.target.value)} aria-label="Language">
-          {locales.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.code}
-            </option>
-          ))}
-        </select>
-      )}
-      <button className="icon-button" onClick={logout} title={t("common.nav.log_out")} aria-label={t("common.nav.log_out")}>
-        ⎋
       </button>
+      {menu && (
+        <ul className="user-menu" role="menu">
+          {["online", "idle", "dnd", "invisible"].map((s) => (
+            <li key={s} role="none">
+              <button role="menuitemradio" aria-checked={status === s} onClick={pick(() => setStatus(s))}>
+                <span className={`presence-dot ${s}`} aria-hidden="true" /> {t(`common.status.${s}`)} {status === s && "✓"}
+              </button>
+            </li>
+          ))}
+          <hr />
+          {THEMES.map((th) => (
+            <li key={th} role="none">
+              <button role="menuitemradio" aria-checked={theme === th} onClick={pick(() => setTheme(th))}>
+                🎨 {t(`common.theme.${th}`)} {theme === th && "✓"}
+              </button>
+            </li>
+          ))}
+          {locales.length > 1 && (
+            <>
+              <hr />
+              {locales.map((l) => (
+                <li key={l.code} role="none">
+                  <button role="menuitemradio" aria-checked={locale === l.code} onClick={pick(() => setLocale(l.code))}>
+                    🌐 {l.code} {locale === l.code && "✓"}
+                  </button>
+                </li>
+              ))}
+            </>
+          )}
+          <hr />
+          <li role="none">
+            <button role="menuitem" className="danger" onClick={pick(logout)}>
+              ⎋ {t("common.nav.log_out")}
+            </button>
+          </li>
+        </ul>
+      )}
     </footer>
   );
 }

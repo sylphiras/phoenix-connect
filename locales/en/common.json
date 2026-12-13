@@ -30,7 +30,10 @@
     "direct_messages": "Direct messages",
     "friends": "Friends",
     "log_out": "Log out",
-    "settings": "Settings"
+    "settings": "Settings",
+    "open_menu": "Open channels",
+    "member_list": "Member list",
+    "you": "You"
   },
   "server": {
     "create_title": "Create a server",
@@ -498,5 +501,11 @@
     "repeat_4": "Monthly",
     "reminder": "{name} starts at {time}",
     "go": "Go"
+  },
+  "theme": {
+    "dark": "Ember (dark)",
+    "midnight": "Midnight",
+    "light": "Light",
+    "system": "Match my device"
   }
 }

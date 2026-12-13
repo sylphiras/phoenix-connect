@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n";
 import { ChannelType, type DiscoveryServer, type Message, type Server, type WelcomeChannel } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { ServerIcon } from "./Avatar";
+import { NavButton } from "./HeaderControls";
 import { Modal } from "./Modal";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
@@ -407,6 +408,7 @@ export function DiscoverView() {
   return (
     <section className="chat discover" aria-label={t("common.discover.title")}>
       <header className="chat-header">
+        <NavButton />
         <h1>
           <span aria-hidden="true">🧭</span> {t("common.discover.title")}
         </h1>

@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n";
 import { displayName, type Channel, type Relationship } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
+import { NavButton } from "./HeaderControls";
 
 type Tab = "online" | "all" | "pending" | "blocked" | "add";
 
@@ -32,6 +33,7 @@ export function FriendsView() {
   return (
     <section className="chat friends" aria-label={t("common.friends.title")}>
       <header className="chat-header">
+        <NavButton />
         <h1>{t("common.friends.title")}</h1>
         <div role="tablist" className="tabs">
           {(["online", "all", "pending", "blocked", "add"] as Tab[]).map((k) => (

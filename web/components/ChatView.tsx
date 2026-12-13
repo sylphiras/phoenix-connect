@@ -11,6 +11,7 @@ import { Attachments, Embeds, formatSize } from "./MessageExtras";
 import { AutoModAlert } from "./Moderation";
 import { ReportModal } from "./ReportModal";
 import { CreateThreadModal, ThreadsButton } from "./Threads";
+import { MembersToggle, NavButton } from "./HeaderControls";
 import { JoinMessage, openScreening } from "./Community";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
@@ -117,6 +118,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
       )}
       {!embedded && (
         <header className="chat-header">
+          <NavButton />
           <h1>
             {channel.server_id && <span aria-hidden="true" className="muted">#</span>}
             {channel.server_id ? channel.name : title}
@@ -139,6 +141,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
               📞
             </button>
           )}
+          {server && <MembersToggle />}
         </header>
       )}
       {!channel.server_id && voice.channelId === channel.id && (
@@ -318,7 +321,10 @@ function MessageRow({
   }
 
   return (
-    <li className={`message ${grouped && !selecting ? "grouped" : ""} ${m.pending ? "pending" : ""} ${selected ? "selected" : ""}`} aria-label={`${displayName(m.author)}: ${m.content}`}>
+    // tabIndex lets a tap on touch screens focus the message and show its actions.
+    <li
+      tabIndex={-1}
+      className={`message ${grouped && !selecting ? "grouped" : ""} ${m.pending ? "pending" : ""} ${selected ? "selected" : ""}`} aria-label={`${displayName(m.author)}: ${m.content}`}>
       {selecting && !m.pending && (
         <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />
       )}
