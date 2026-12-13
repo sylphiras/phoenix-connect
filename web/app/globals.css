@@ -1284,3 +1284,9 @@ label .muted.small { text-transform: none; font-weight: 400; letter-spacing: 0; 
 .composer-locked { display: flex; align-items: center; gap: 10px; margin: 0 16px 16px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-2); color: var(--muted); }
 .composer-locked svg { width: 18px; height: 18px; flex: none; }
 .composer-locked span { flex: 1; }
+
+/* Passkeys */
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--bg-3); }
+.passkey-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.passkey-button svg { width: 18px; height: 18px; }

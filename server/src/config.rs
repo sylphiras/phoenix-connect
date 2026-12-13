@@ -204,6 +204,11 @@ pub struct ServerConfig {
     pub instance_name: String,
     /// "open" lets anyone sign up, "closed" turns sign-up off.
     pub registration: String,
+    /// Passkeys belong to this domain. Defaults to public_url's host name; only change it on
+    /// purpose, because passkeys made for one domain don't work on another.
+    pub passkey_rp_id: String,
+    /// More web addresses allowed to use passkeys, besides public_url (e.g. a desktop app).
+    pub passkey_origins: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -244,6 +249,8 @@ impl Default for ServerConfig {
             public_url: "http://localhost:3000".into(),
             instance_name: "Phoenix Connect".into(),
             registration: "open".into(),
+            passkey_rp_id: String::new(),
+            passkey_origins: Vec::new(),
         }
     }
 }

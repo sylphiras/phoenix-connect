@@ -34,7 +34,7 @@ fn user_agent(headers: &HeaderMap) -> Option<String> {
         .map(|s| s.chars().take(255).collect())
 }
 
-async fn start_session(state: &AppState, user_id: u64, headers: &HeaderMap) -> ApiResult<String> {
+pub async fn start_session(state: &AppState, user_id: u64, headers: &HeaderMap) -> ApiResult<String> {
     let (token, hash) = new_session_token();
     sqlx::query("INSERT INTO sessions (token_hash, user_id, user_agent) VALUES (?, ?, ?)")
         .bind(hash)

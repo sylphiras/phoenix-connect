@@ -62,6 +62,20 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/auth/mfa/setup", post(auth::mfa_setup))
         .route("/auth/mfa/enable", post(auth::mfa_enable))
         .route("/auth/mfa/disable", post(auth::mfa_disable))
+        .route("/auth/passkeys/options", post(crate::passkeys::login_options))
+        .route("/auth/passkeys/login", post(crate::passkeys::login))
+        .route(
+            "/users/@me/passkeys",
+            get(crate::passkeys::list).post(crate::passkeys::add),
+        )
+        .route(
+            "/users/@me/passkeys/options",
+            post(crate::passkeys::add_options),
+        )
+        .route(
+            "/users/@me/passkeys/{passkey_id}",
+            delete(crate::passkeys::remove),
+        )
         // Users, friends, DMs
         .route(
             "/users/@me",

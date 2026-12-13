@@ -14,6 +14,7 @@ mod gifs;
 mod i18n;
 mod ids;
 mod models;
+mod passkeys;
 mod perms;
 mod routes;
 mod sign;
