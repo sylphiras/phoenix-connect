@@ -17,6 +17,7 @@ import {
   type User,
 } from "@/lib/types";
 import { useApp } from "./AppContext";
+import { CommunityTab } from "./Community";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 
@@ -284,13 +285,13 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "community" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
   const p = server.permissions;
   const tabs: Tab[] = [];
-  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview", "safety", "automod");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview", "community", "safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
   const [tab, setTab] = useState<Tab>(tabs[0] ?? "overview");
@@ -306,6 +307,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         </nav>
         <div className="settings-pane">
           {tab === "overview" && <OverviewTab server={server} />}
+          {tab === "community" && <CommunityTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}
           {tab === "automod" && <AutoModTab server={server} />}
           {tab === "audit" && <AuditTab server={server} />}

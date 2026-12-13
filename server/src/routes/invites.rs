@@ -154,53 +154,69 @@ pub async fn accept(
         .filter(usable)
         .ok_or(ApiError::NotFound("Invite"))?;
     let sid = r.1;
-    if models::load_member(&state.db, sid, user.id)
+    Ok(Json(join(&state, sid, user.id, Some(&code)).await?))
+}
+
+/// Join a server (through an invite, or from discovery), or return it if already a member.
+pub async fn join(
+    state: &AppState,
+    sid: u64,
+    user_id: u64,
+    invite_code: Option<&str>,
+) -> ApiResult<Value> {
+    if models::load_member(&state.db, sid, user_id)
         .await?
         .is_none()
     {
         let (joined,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM members WHERE user_id = ?")
-            .bind(user.id)
+            .bind(user_id)
             .fetch_one(&state.db)
             .await?;
-        check_join_rules(&state, sid, user.id).await?;
+        check_join_rules(state, sid, user_id).await?;
         if joined >= state.cfg.limits.max_servers_per_user {
             return Err(ApiError::forbidden(format!(
                 "You can be in up to {} servers.",
                 state.cfg.limits.max_servers_per_user
             )));
         }
-        // Count the use atomically so max_uses can't be exceeded by racing joins.
-        let used = sqlx::query("UPDATE invites SET uses = uses + 1 WHERE code = ? AND (max_uses = 0 OR uses < max_uses)")
-            .bind(&code)
-            .execute(&state.db)
-            .await?
-            .rows_affected();
-        if used == 0 {
-            return Err(ApiError::NotFound("Invite"));
+        if let Some(code) = invite_code {
+            // Count the use atomically so max_uses can't be exceeded by racing joins.
+            let used = sqlx::query("UPDATE invites SET uses = uses + 1 WHERE code = ? AND (max_uses = 0 OR uses < max_uses)")
+                .bind(code)
+                .execute(&state.db)
+                .await?
+                .rows_affected();
+            if used == 0 {
+                return Err(ApiError::NotFound("Invite"));
+            }
         }
-        sqlx::query("INSERT INTO members (server_id, user_id) VALUES (?, ?)")
+        let server = models::load_server(&state.db, sid)
+            .await?
+            .ok_or(ApiError::NotFound("Server"))?;
+        let pending = crate::routes::community::screening_on(&server);
+        sqlx::query("INSERT INTO members (server_id, user_id, pending) VALUES (?, ?, ?)")
             .bind(sid)
-            .bind(user.id)
+            .bind(user_id)
+            .bind(pending)
             .execute(&state.db)
             .await?;
-        let member = models::load_member(&state.db, sid, user.id).await?;
+        let member = models::load_member(&state.db, sid, user_id).await?;
         state
             .gateway
             .dispatch(Target::Server(sid), "MEMBER_ADD", &member);
-        detect_raid(&state, sid, user.id).await;
-        let payload = server_payload(&state, sid, user.id)
+        detect_raid(state, sid, user_id).await;
+        crate::routes::community::join_message(state, &server, user_id).await;
+        let payload = server_payload(state, sid, user_id)
             .await?
             .ok_or(ApiError::NotFound("Server"))?;
         state
             .gateway
-            .dispatch(Target::Users(vec![user.id]), "SERVER_CREATE", &payload);
-        return Ok(Json(payload));
+            .dispatch(Target::Users(vec![user_id]), "SERVER_CREATE", &payload);
+        return Ok(payload);
     }
-    Ok(Json(
-        server_payload(&state, sid, user.id)
-            .await?
-            .ok_or(ApiError::NotFound("Server"))?,
-    ))
+    server_payload(state, sid, user_id)
+        .await?
+        .ok_or(ApiError::NotFound("Server"))
 }
 
 pub async fn revoke(

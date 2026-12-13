@@ -357,3 +357,32 @@ legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
 @media (max-width: 1000px) {
   .thread-panel { position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); z-index: 40; box-shadow: -8px 0 24px #0006; }
 }
+
+/* Community: screening, welcome screen, join messages, discovery */
+.rules-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.rules-list li { background: var(--bg-2); padding: 8px 10px; border-radius: var(--radius); }
+.welcome-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.welcome-hero .server-icon-text, .welcome-hero .server-icon-img { width: 64px; height: 64px; border-radius: 18px; font-size: 22px; background: var(--accent); color: var(--accent-text); }
+.welcome-channels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.welcome-channels .link-row { background: var(--bg-2); border-radius: var(--radius); padding: 10px 12px; }
+.welcome-emoji { font-size: 22px; width: 30px; text-align: center; }
+.join-message { display: flex; align-items: baseline; gap: 6px; padding: 2px 16px 2px 56px; color: var(--muted); }
+.message.system { display: flex; grid-template-columns: none; }
+.rail-item.discover { color: var(--success); }
+.discover-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.discover-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--bg-1); border-radius: 12px; }
+.discover-card .server-icon-text, .discover-card .server-icon-img { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: var(--accent-text); flex-shrink: 0; }
+.discover-card > button { margin-top: auto; }
+
+/* Scheduled events */
+.events-button { margin-bottom: 4px; }
+.events-button.live { color: var(--success); font-weight: 600; }
+.event-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.event-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg-2); border-radius: 12px; border: 1px solid transparent; }
+.event-card.live { border-color: var(--success); }
+.event-when { font-size: 13px; font-weight: 600; color: var(--accent-2); }
+.event-when.live { color: var(--success); }
+.event-name { font-size: 17px; }
+.event-desc { white-space: pre-wrap; }
+button.on { background: color-mix(in srgb, var(--accent) 20%, var(--bg-3)); color: var(--text); }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--bg-0); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 8px 24px #0006; max-width: calc(100vw - 32px); }

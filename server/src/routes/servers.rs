@@ -94,9 +94,10 @@ pub async fn create(
     // Starter layout: two categories with a text and a voice channel.
     let text_cat = state.id();
     let voice_cat = state.id();
+    let general = state.id();
     let layout: [(u64, u8, &str, Option<u64>, i32); 4] = [
         (text_cat, channel_type::CATEGORY, "Text Channels", None, 0),
-        (state.id(), channel_type::TEXT, "general", Some(text_cat), 0),
+        (general, channel_type::TEXT, "general", Some(text_cat), 0),
         (voice_cat, channel_type::CATEGORY, "Voice Channels", None, 1),
         (
             state.id(),
@@ -117,6 +118,11 @@ pub async fn create(
             .execute(&mut *tx)
             .await?;
     }
+    sqlx::query("UPDATE servers SET system_channel_id = ? WHERE id = ?")
+        .bind(general)
+        .bind(sid)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     let payload = server_payload(&state, sid, user.id)
         .await?
@@ -156,6 +162,8 @@ pub struct UpdateServer {
     alert_channel_id: Option<String>,
     /// Pause joins through invites for this many minutes (0 resumes).
     pause_joins_minutes: Option<u32>,
+    #[serde(flatten)]
+    community: crate::routes::community::Settings,
 }
 
 pub async fn update(
@@ -268,6 +276,7 @@ pub async fn update(
             .await?;
         changes.insert("joins_paused_until".into(), json!(until));
     }
+    crate::routes::community::update_settings(&state, sid, &body.community, &mut changes).await?;
     if let Some(new_owner) = body.owner_id {
         let new_owner = id(&new_owner)?;
         if owner_of(&state, sid).await? != user.id {

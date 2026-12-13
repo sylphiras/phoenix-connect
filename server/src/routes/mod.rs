@@ -1,6 +1,8 @@
 pub mod attachments;
 pub mod auth;
 pub mod channels;
+pub mod community;
+pub mod events;
 pub mod invites;
 pub mod messages;
 pub mod misc;
@@ -59,6 +61,29 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             "/servers/{server_id}/members/{user_id}",
             delete(servers::kick).patch(servers::update_member),
         )
+        // Community: rules screening and discovery
+        .route(
+            "/servers/{server_id}/screening/@me",
+            put(community::accept_screening),
+        )
+        .route(
+            "/servers/{server_id}/events",
+            get(events::list).post(events::create),
+        )
+        .route(
+            "/servers/{server_id}/events/{event_id}",
+            patch(events::update).delete(events::remove),
+        )
+        .route(
+            "/servers/{server_id}/events/{event_id}/users",
+            get(events::users),
+        )
+        .route(
+            "/servers/{server_id}/events/{event_id}/users/@me",
+            put(events::interested).delete(events::interested),
+        )
+        .route("/discovery", get(community::list))
+        .route("/discovery/{server_id}/join", post(community::join))
         .route(
             "/servers/{server_id}/roles",
             get(servers::roles).post(servers::create_role),

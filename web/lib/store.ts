@@ -1,4 +1,4 @@
-import type { Channel, Me, Member, Message, Ready, Relationship, Role, Server, User, VoiceState } from "./types";
+import type { Channel, Me, Member, Message, Ready, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
@@ -15,6 +15,10 @@ export interface State {
   /** Who is in which call, by user id. */
   voice: Record<string, VoiceState>;
   voiceEnabled: boolean;
+  /** Upcoming and live events by server, once loaded. */
+  events: Record<string, ScheduledEvent[]>;
+  /** The latest "starting soon" reminder, until dismissed. */
+  reminder: ScheduledEvent | null;
 }
 
 export const initialState: State = {
@@ -31,12 +35,16 @@ export const initialState: State = {
   instanceName: "Phoenix Connect",
   voice: {},
   voiceEnabled: false,
+  events: {},
+  reminder: null,
 };
 
 export type Action =
   | { type: "dispatch"; t: string; d: any }
   | { type: "history"; channelId: string; messages: Message[]; older: boolean; hasMore: boolean }
   | { type: "members"; serverId: string; members: Member[] }
+  | { type: "events"; serverId: string; events: ScheduledEvent[] }
+  | { type: "dismiss_reminder" }
   | { type: "optimistic"; message: Message }
   | { type: "failed"; channelId: string; nonce: string }
   | { type: "typing_expire" };
@@ -75,6 +83,10 @@ export function reducer(state: State, action: Action): State {
     }
     case "members":
       return { ...state, members: { ...state.members, [action.serverId]: action.members } };
+    case "events":
+      return { ...state, events: { ...state.events, [action.serverId]: sortEvents(action.events) } };
+    case "dismiss_reminder":
+      return { ...state, reminder: null };
     case "optimistic":
       return {
         ...state,
@@ -322,6 +334,41 @@ function applyDispatch(state: State, t: string, d: any): State {
       return updateUserEverywhere(state, d as User);
     case "RELATIONSHIP_ADD":
       return { ...state, relationships: { ...state.relationships, [d.id]: d } };
+    case "SCHEDULED_EVENT_CREATE":
+    case "SCHEDULED_EVENT_UPDATE": {
+      const e = d as ScheduledEvent;
+      const list = state.events[e.server_id];
+      if (!list) return state;
+      const old = list.find((x) => x.id === e.id);
+      const others = list.filter((x) => x.id !== e.id);
+      const live = e.status === 1 || e.status === 2;
+      // The creator is counted as interested when they create it.
+      const me = old ? old.me : e.creator_id === state.me?.id;
+      return { ...state, events: { ...state.events, [e.server_id]: sortEvents(live ? [...others, { ...e, me }] : others) } };
+    }
+    case "SCHEDULED_EVENT_DELETE": {
+      const list = state.events[d.server_id];
+      if (!list) return state;
+      return { ...state, events: { ...state.events, [d.server_id]: list.filter((x) => x.id !== d.id) } };
+    }
+    case "SCHEDULED_EVENT_USER_ADD":
+    case "SCHEDULED_EVENT_USER_REMOVE": {
+      const list = state.events[d.server_id];
+      if (!list) return state;
+      const add = t === "SCHEDULED_EVENT_USER_ADD";
+      const mine = d.user_id === state.me?.id;
+      return {
+        ...state,
+        events: {
+          ...state.events,
+          [d.server_id]: list.map((x) =>
+            x.id === d.event_id ? { ...x, user_count: Math.max(0, x.user_count + (add ? 1 : -1)), me: mine ? add : x.me } : x,
+          ),
+        },
+      };
+    }
+    case "SCHEDULED_EVENT_REMINDER":
+      return { ...state, reminder: d as ScheduledEvent };
     case "RELATIONSHIP_REMOVE": {
       const relationships = { ...state.relationships };
       delete relationships[d.id];
@@ -330,4 +377,9 @@ function applyDispatch(state: State, t: string, d: any): State {
     default:
       return state;
   }
+}
+
+/** Live events first, then soonest. */
+function sortEvents(list: ScheduledEvent[]): ScheduledEvent[] {
+  return [...list].sort((a, b) => b.status - a.status || a.start_at.localeCompare(b.start_at));
 }

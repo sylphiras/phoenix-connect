@@ -107,7 +107,8 @@ await ga.next("TYPING_START", (d) => d.channel_id === general.id);
 check(true, "typing indicator broadcast");
 
 const history = await call("GET", `/channels/${general.id}/messages?limit=10`, b.token);
-check(history.length === 2 && history[0].reactions[0]?.count === 1, "history with reactions");
+const chat = history.filter((m) => m.type === 0);
+check(chat.length === 2 && chat[0].reactions[0]?.count === 1 && history.some((m) => m.type === 7 && m.author.id === b.user.id), "history with reactions and Bob's join message");
 
 // Hidden channel: only people with the Mods role can see it.
 const mods = await call("POST", `/servers/${server.id}/roles`, a.token, { name: "Mods", color: 0xff6a00 });
@@ -217,7 +218,8 @@ await call("POST", `/invites/${invite.code}`, c.token);
 await call("POST", `/channels/${general.id}/messages`, c.token, { content: "hi from carol" });
 const res = await fetch(`${API}/servers/${server.id}/bans/${c.user.id}`, { method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${a.token}`, "x-audit-log-reason": "spam%20bot" }, body: JSON.stringify({ delete_message_seconds: 3600 }) });
 const banRes = await res.json();
-check(res.ok && banRes.messages_deleted === 1, "ban removes the member and their recent messages");
+// Their message and their join message.
+check(res.ok && banRes.messages_deleted === 2, "ban removes the member and their recent messages");
 check(await expectFail(call("POST", `/invites/${invite.code}`, c.token)), "banned users can't rejoin");
 const bans = await call("GET", `/servers/${server.id}/bans`, a.token);
 check(bans.some((x) => x.user_id === c.user.id && x.reason === "spam bot"), "ban list shows the reason");
@@ -277,6 +279,65 @@ const srv2 = await call("GET", `/servers/${server.id}`, b.token);
 check(srv2.threads.some((t) => t.id === post.id) && srv2.joined_threads.includes(post.id), "server payload lists active threads and the ones you joined");
 await call("DELETE", `/channels/${post.id}`, a.token);
 check((await call("GET", `/channels/${forum.id}/threads`, a.token)).threads.length === 0, "moderators can delete posts");
+
+// Community: screening, welcome screen, join messages, discovery
+check(await expectFail(call("PATCH", `/servers/${server.id}`, a.token, { community: true })), "community needs verification level Low");
+const comm = await call("PATCH", `/servers/${server.id}`, a.token, { verification_level: 1, community: true, rules_channel_id: general.id });
+check(comm.community && comm.rules_channel_id === general.id && comm.system_channel_id === general.id, "community turned on with a rules channel; join messages go to #general");
+await call("PATCH", `/servers/${server.id}`, a.token, { verification_level: 0 });
+check(await expectFail(call("PATCH", `/servers/${server.id}`, a.token, { screening: { enabled: true, rules: [] } })), "screening needs at least one rule");
+const scr = await call("PATCH", `/servers/${server.id}`, a.token, {
+  screening: { enabled: true, description: "Read these first", rules: ["Be kind", "No spam"] },
+  welcome_screen: { enabled: true, description: "Glad you're here", channels: [{ channel_id: general.id, description: "Say hi", emoji: "👋" }] },
+});
+check(scr.screening.enabled && scr.screening.rules.length === 2 && scr.welcome_screen.channels[0].emoji === "👋", "screening rules and welcome screen saved");
+const cara = await call("POST", "/auth/register", null, { username: `cara_${tag}`, email: `cara_${tag}@example.com`, password: "correct horse battery" });
+const inv2 = await call("POST", `/channels/${general.id}/invites`, a.token, {});
+const joinedC = await call("POST", `/invites/${inv2.code}`, cara.token);
+check(joinedC.member.pending === true, "new members start pending while screening is on");
+const hello = await ga.next("MESSAGE_CREATE", (d) => d.type === 7 && d.author.id === cara.user.id);
+check(hello.channel_id === general.id, "a join message is posted in the system channel");
+check(await expectFail(call("POST", `/channels/${general.id}/messages`, cara.token, { content: "hi before rules" })), "pending members can't talk");
+await call("PUT", `/servers/${server.id}/screening/@me`, cara.token);
+const upC = await ga.next("MEMBER_UPDATE", (d) => d.user.id === cara.user.id);
+check(upC.pending === false, "accepting the rules clears pending");
+await call("POST", `/channels/${general.id}/messages`, cara.token, { content: "hi after rules" });
+check(true, "members can talk after accepting the rules");
+check(await expectFail(call("PATCH", `/servers/${server.id}`, a.token, { discoverable: true })), "discovery needs a description and category");
+await call("PATCH", `/servers/${server.id}`, a.token, { description: `A friendly test server ${tag}`, discovery_category: "gaming", discovery_keywords: "tests, phoenix", discoverable: true });
+const found = await call("GET", `/discovery?q=${tag}`, cara.token);
+check(found.servers.length === 1 && found.servers[0].id === server.id && found.servers[0].joined && found.servers[0].keywords.includes("phoenix"), "discovery search finds the server");
+check((await call("GET", `/discovery?q=${tag}&category=music`, cara.token)).servers.length === 0, "discovery filters by category");
+const dev = await call("POST", "/auth/register", null, { username: `dev_${tag}`, email: `dev_${tag}@example.com`, password: "correct horse battery" });
+const viaDiscovery = await call("POST", `/discovery/${server.id}/join`, dev.token);
+check(viaDiscovery.id === server.id && viaDiscovery.member.pending, "joining from discovery works without an invite");
+await call("PATCH", `/servers/${server.id}`, a.token, { discoverable: false });
+check((await call("GET", `/discovery?q=${tag}`, cara.token)).servers.length === 0, "unlisted servers leave discovery");
+check(await expectFail(call("POST", `/discovery/${server.id}/join`, b.token)), "unlisted servers can't be joined from discovery");
+
+// Scheduled events
+const voiceCh = server.channels.find((x) => x.type === 2);
+const inHour = new Date(Date.now() + 3600_000).toISOString();
+check(await expectFail(call("POST", `/servers/${server.id}/events`, b.token, { name: "Nope", entity_type: 2, channel_id: voiceCh.id, start_at: inHour })), "creating events needs permission");
+check(await expectFail(call("POST", `/servers/${server.id}/events`, a.token, { name: "Meetup", entity_type: 3, location: "Park", start_at: inHour })), "events elsewhere need an end time");
+const ev = await call("POST", `/servers/${server.id}/events`, a.token, { name: "Game night", description: "Bring snacks", entity_type: 2, channel_id: voiceCh.id, start_at: inHour, recurrence: 2 });
+await gb.next("SCHEDULED_EVENT_CREATE", (x) => x.id === ev.id);
+check(ev.user_count === 1 && ev.creator.id === a.user.id, "event created; members get it live and the host is interested");
+await call("PUT", `/servers/${server.id}/events/${ev.id}/users/@me`, b.token);
+await ga.next("SCHEDULED_EVENT_USER_ADD", (x) => x.event_id === ev.id && x.user_id === b.user.id);
+const evs = await call("GET", `/servers/${server.id}/events`, b.token);
+check(evs[0].id === ev.id && evs[0].user_count === 2 && evs[0].me, "marking interested counts you in");
+await call("PATCH", `/servers/${server.id}/events/${ev.id}`, a.token, { status: 2 });
+const live = await gb.next("SCHEDULED_EVENT_UPDATE", (x) => x.id === ev.id && x.status === 2);
+check(live.status === 2, "the host starts the event");
+const done = await call("PATCH", `/servers/${server.id}/events/${ev.id}`, a.token, { status: 3 });
+check(done.status === 1 && new Date(done.start_at) - new Date(ev.start_at) === 7 * 86400_000, "ending a weekly event schedules next week's");
+const soon = await call("POST", `/servers/${server.id}/events`, a.token, { name: "Soon", entity_type: 3, location: "Online", start_at: new Date(Date.now() + 600_000).toISOString(), end_at: new Date(Date.now() + 4200_000).toISOString() });
+const remind = await ga.next("SCHEDULED_EVENT_REMINDER", (x) => x.id === soon.id, 45000);
+check(remind.name === "Soon", "interested people get a reminder 15 minutes before");
+await call("DELETE", `/servers/${server.id}/events/${soon.id}`, a.token);
+await gb.next("SCHEDULED_EVENT_DELETE", (x) => x.id === soon.id);
+check(true, "deleting an event reaches members");
 
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
