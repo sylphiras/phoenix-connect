@@ -197,7 +197,7 @@ fn parse_auth_data(d: &[u8]) -> ApiResult<AuthData> {
     })
 }
 
-fn cose_get<'a>(map: &'a [(Cbor, Cbor)], key: i64) -> Option<&'a Cbor> {
+fn cose_get(map: &[(Cbor, Cbor)], key: i64) -> Option<&Cbor> {
     map.iter()
         .find(|(k, _)| k.as_integer().and_then(|i| i64::try_from(i).ok()) == Some(key))
         .map(|(_, v)| v)
