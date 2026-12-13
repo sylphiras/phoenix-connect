@@ -39,12 +39,14 @@ jobs:
         working-directory: server
         env:
           PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+          PHOENIX_TEST_PAYMENTS: "1"
         run: |
           cargo build --locked -q
           ./target/debug/phoenix-server serve &
           for i in $(seq 1 30); do curl -fs localhost:8080/api/v1/health && break; sleep 1; done
           node ../scripts/staff-test.mjs http://localhost:8080
           node ../scripts/smoke-test.mjs http://localhost:8080
+          node ../scripts/phase6-test.mjs http://localhost:8080
 
   web:
     runs-on: ubuntu-latest
