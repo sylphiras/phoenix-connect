@@ -18,15 +18,18 @@ import { useVoice } from "@/lib/voice";
 import { THEMES, useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
 import { isUnread, mentionCount } from "@/lib/store";
+import { SidebarNests } from "./Nests";
+import { SupportButton } from "./Creator";
 import { Check, ChevronDown, Globe, Hash, HeadphoneOff, Headphones, LogOut, Megaphone, MessagesSquare, Mic, MicOff, Palette, Pencil, Radio, Settings, Users, Volume2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Image as ImageIcon } from "lucide-react";
 
 export function Sidebar() {
-  const { view } = useApp();
+  const { view, state } = useApp();
+  const nestServer = view.kind === "nest" ? state.nests[view.nestId]?.server_id : null;
   return (
     <aside className="sidebar">
-      {view.kind === "server" ? <ServerSidebar serverId={view.serverId} /> : <HomeSidebar />}
+      {view.kind === "server" ? <ServerSidebar serverId={view.serverId} /> : nestServer ? <ServerSidebar serverId={nestServer} /> : <HomeSidebar />}
       <VoiceBar />
       <UserBar />
     </aside>
@@ -91,6 +94,7 @@ function HomeSidebar() {
             );
           })}
         </ul>
+        <SidebarNests />
       </nav>
     </>
   );
@@ -186,6 +190,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       </header>
       <nav className="channel-list" aria-label={server.name}>
         <EventsButton server={server} />
+        {server.creator_support && <SupportButton server={server} />}
         {groups.map(({ cat, items }) => (
           <div key={cat?.id ?? "loose"}>
             {cat && (
@@ -234,6 +239,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
             </ul>
           </div>
         ))}
+        <SidebarNests serverId={serverId} />
       </nav>
       {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}

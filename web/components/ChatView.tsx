@@ -36,6 +36,8 @@ import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRi
 import { Logo } from "./Logo";
 import { StickerPicker, StickerView } from "./Expressions";
 import { matchCommands, runCommand } from "@/lib/commands";
+import { EncryptedContent, ExpiryBadge, PrivacyButton, PrivacyChangeNote } from "./Privacy";
+import { decryptedMessage, encryptFile, encryptFor, plainText, type EncryptedFile } from "@/lib/e2ee";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -211,6 +213,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           </h1>
           {channel.topic && <p className="muted truncate">{channel.topic}</p>}
           {server && threadable && <ThreadsButton server={server} channel={channel} />}
+          <PrivacyButton channel={channel} canManage={server ? has(server.permissions, Perm.MANAGE_CHANNELS) : true} />
           <ChannelNotifyButton channel={channel} />
           <PinsButton channel={channel} />
           <InboxButton />
@@ -407,11 +410,27 @@ function MessageRow({
 
   const people = server ? (state.members[server.id] ?? []).map((x) => x.user) : (state.dms[m.channel_id]?.recipients ?? []);
   const startEdit = () => {
-    setDraft(fromTokens(m.content, state, server));
+    if (m.e2ee) {
+      const plain = plainText(m);
+      if (plain === null) return;
+      setDraft(fromTokens(plain, state, server));
+    } else setDraft(fromTokens(m.content, state, server));
     setEditing(true);
   };
   const save = async () => {
     const content = toTokens(draft, state, server, people, new Map());
+    if (m.e2ee && state.me) {
+      const before = plainText(m);
+      if (draft.trim() && content !== before) {
+        // Keep the files from the original message; only the text changes.
+        const d = decryptedMessage(m, state.me.id);
+        const files = d.status === "ok" ? d.payload.files : undefined;
+        const env = await encryptFor(m.channel_id, { t: content, files }, state.me.id).catch(() => null);
+        if (env) await api("PATCH", `/channels/${m.channel_id}/messages/${m.id}`, { e2ee: env }).catch(() => {});
+      }
+      setEditing(false);
+      return;
+    }
     if (draft.trim() && content !== m.content) {
       await api("PATCH", `/channels/${m.channel_id}/messages/${m.id}`, { content }).catch(() => {});
     }
@@ -464,6 +483,14 @@ function MessageRow({
     );
   }
 
+  if (m.type === MessageType.PRIVACY_CHANGE) {
+    return (
+      <li className="message system" id={`msg-${m.id}`}>
+        <PrivacyChangeNote message={m} />
+      </li>
+    );
+  }
+
   if (m.type === MessageType.AUTOMOD_ALERT) {
     return (
       <li className="message system">
@@ -478,13 +505,13 @@ function MessageRow({
     <li
       tabIndex={-1}
       id={`msg-${m.id}`}
-      className={`message ${grouped && !selecting ? "grouped" : ""} ${m.pending ? "pending" : ""} ${selected ? "selected" : ""} ${mentionsMe(state, m) ? "mentioned" : ""}`} aria-label={`${displayName(m.author)}: ${m.content}`}>
+      className={`message ${grouped && !selecting ? "grouped" : ""} ${m.pending ? "pending" : ""} ${selected ? "selected" : ""} ${mentionsMe(state, m) ? "mentioned" : ""}`} aria-label={`${displayName(m.author)}: ${m.e2ee ? (plainText(m) ?? "") : m.content}`}>
       {selecting && !m.pending && (
         <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />
       )}
       {m.reply_to_id && (
         <button className="reply-ref muted truncate" onClick={() => m.reply_to_id && onJump?.(m.reply_to_id)}>
-          <CornerDownRight aria-hidden="true" /> {replied ? <><strong>{displayName(replied.author)}</strong> {fromTokens(replied.content, state, server).slice(0, 100)}</> : "…"}
+          <CornerDownRight aria-hidden="true" /> {replied ? <><strong>{displayName(replied.author)}</strong> {fromTokens(plainText(replied) ?? "🔒", state, server).slice(0, 100)}</> : "…"}
         </button>
       )}
       {!grouped && (
@@ -508,6 +535,7 @@ function MessageRow({
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}
             </time>
+            {m.expires_at && <ExpiryBadge at={m.expires_at} />}
           </div>
         )}
         {editing ? (
@@ -531,6 +559,8 @@ function MessageRow({
               </button>
             </div>
           </div>
+        ) : m.e2ee ? (
+          <EncryptedContent message={m} />
         ) : (
           m.content && (
             <div className={`message-content ${isMediaOnly(m.content, m.embeds) ? "media-only-link" : ""}`}>
@@ -542,7 +572,7 @@ function MessageRow({
         {m.sticker_items?.map((st) => <StickerView key={st.id} item={st} />)}
         {m.forwarded && <ForwardedView snap={m.forwarded} />}
         {m.poll && <PollView message={m} canEnd={mine || canManage} />}
-        {isVoiceMessage(m) ? <VoiceMessagePlayer message={m} /> : <Attachments items={m.attachments ?? []} />}
+        {isVoiceMessage(m) ? <VoiceMessagePlayer message={m} /> : m.e2ee ? null : <Attachments items={m.attachments ?? []} />}
         <Embeds items={m.embeds ?? []} />
         {m.thread && (
           <button className="thread-chip" onClick={() => onOpenThread?.(m.thread!.id)} title={t("common.threads.open")}>
@@ -634,7 +664,7 @@ function MessageRow({
           )}
         </div>
       )}
-      {reporting && <ReportModal targetType="message" targetId={m.id} onClose={() => setReporting(false)} />}
+      {reporting && <ReportModal targetType="message" targetId={m.id} shared={m.e2ee ? (plainText(m) ?? undefined) : undefined} onClose={() => setReporting(false)} />}
       {forwarding && <ForwardModal message={m} onClose={() => setForwarding(false)} />}
     </li>
   );
@@ -662,7 +692,7 @@ function maxUploadMb(): Promise<number> {
   return uploadLimit;
 }
 
-type Pending = { key: string; name: string; size: number; attachment?: Attachment; error?: string };
+type Pending = { key: string; name: string; size: number; attachment?: Attachment; error?: string; secret?: EncryptedFile };
 
 async function uploadFile(channelId: string, file: File): Promise<Attachment> {
   const form = new FormData();
@@ -712,12 +742,19 @@ function Composer({
           continue;
         }
         setFiles((cur) => [...cur, { key, name: f.name, size: f.size }]);
-        uploadFile(channel.id, f)
-          .then((a) => setFiles((cur) => cur.map((p) => (p.key === key ? { ...p, attachment: a } : p))))
+        // In encrypted chats, files are encrypted here before upload; the key goes inside the message.
+        const upload = channel.e2ee
+          ? encryptFile(f).then(async (x) => {
+              const a = await uploadFile(channel.id, new File([x.blob], "encrypted.bin", { type: "application/octet-stream" }));
+              return { a, secret: { id: a.id, name: f.name, type: f.type, size: f.size, key: x.key, iv: x.iv } as EncryptedFile };
+            })
+          : uploadFile(channel.id, f).then((a) => ({ a, secret: undefined }));
+        upload
+          .then(({ a, secret }) => setFiles((cur) => cur.map((p) => (p.key === key ? { ...p, attachment: a, secret } : p))))
           .catch((e) => setFiles((cur) => cur.map((p) => (p.key === key ? { ...p, error: String(e.message ?? e) } : p))));
       }
     },
-    [channel.id, t],
+    [channel.id, channel.e2ee, t],
   );
 
   useEffect(() => {
@@ -918,7 +955,17 @@ function Composer({
     setError("");
     setFiles([]);
     clearReply();
+    const secrets = files.filter((f) => f.secret).map((f) => f.secret!);
     try {
+      if (channel.e2ee) {
+        const e2ee = await encryptFor(channel.id, { t: content || undefined, files: secrets.length ? secrets : undefined }, state.me.id);
+        await api("POST", `/channels/${channel.id}/messages`, {
+          e2ee,
+          nonce,
+          reply_to_id: replyTo?.id,
+          attachment_ids: attachments.map((a) => a.id),
+        });
+      } else
       await api("POST", `/channels/${channel.id}/messages`, {
         content,
         nonce,
@@ -931,7 +978,7 @@ function Composer({
       setError(e instanceof ApiError ? e.message : String(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, ready, busy, state.me, channel.id, replyTo, dispatch, clearReply, server, people, t]);
+  }, [text, ready, files, busy, state.me, channel.id, channel.e2ee, replyTo, dispatch, clearReply, server, people, t]);
 
   // Picking a GIF sends it right away, as a link that shows as the GIF itself.
   const sendGif = async (g: Gif) => {
@@ -956,7 +1003,10 @@ function Composer({
     });
     clearReply();
     try {
-      await api("POST", `/channels/${channel.id}/messages`, { content: g.url, nonce, reply_to_id: replyTo?.id });
+      if (channel.e2ee) {
+        const e2ee = await encryptFor(channel.id, { t: g.url }, state.me.id);
+        await api("POST", `/channels/${channel.id}/messages`, { e2ee, nonce, reply_to_id: replyTo?.id });
+      } else await api("POST", `/channels/${channel.id}/messages`, { content: g.url, nonce, reply_to_id: replyTo?.id });
     } catch (e) {
       dispatch({ type: "failed", channelId: channel.id, nonce });
       setError(e instanceof ApiError ? e.message : String(e));
@@ -1060,11 +1110,11 @@ function Composer({
                 <Paperclip aria-hidden="true" /> {t("common.chat.attach")}
               </button>
             </li>
-            <li role="none">
+            {!channel.e2ee && <li role="none">
               <button role="menuitem" onClick={() => setPollOpen(true)}>
                 <ChartBar aria-hidden="true" /> {t("common.poll.create")}
               </button>
-            </li>
+            </li>}
           </ul>
         )}
       </div>
@@ -1181,7 +1231,7 @@ function Composer({
           }}
         />
       )}
-      {!text.trim() && !files.length && canRecord && (
+      {!text.trim() && !files.length && canRecord && !channel.e2ee && (
         <VoiceRecordButton channel={channel} onError={setError} onRecording={setRecording} />
       )}
       </div>

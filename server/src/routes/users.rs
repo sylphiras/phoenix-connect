@@ -120,7 +120,7 @@ pub async fn my_dms(
     user: AuthUser,
 ) -> ApiResult<Json<Vec<models::Channel>>> {
     let ids: Vec<(u64,)> = sqlx::query_as(
-        "SELECT channel_id FROM channel_recipients WHERE user_id = ? ORDER BY channel_id DESC",
+        "SELECT r.channel_id FROM channel_recipients r JOIN channels c ON c.id = r.channel_id WHERE r.user_id = ? AND c.nest_id IS NULL ORDER BY r.channel_id DESC",
     )
     .bind(user.id)
     .fetch_all(&state.db)
@@ -217,9 +217,20 @@ pub async fn open_dm(
     } else {
         channel_type::GROUP_DM
     };
+    let mut everyone = others.clone();
+    everyone.push(user.id);
+    // New DMs are end-to-end encrypted by default, as long as everyone has a device key.
+    let mut e2ee = true;
+    for u in &everyone {
+        let has: Option<(u64,)> = sqlx::query_as("SELECT id FROM user_devices WHERE user_id = ? LIMIT 1")
+            .bind(u)
+            .fetch_optional(&state.db)
+            .await?;
+        e2ee &= has.is_some();
+    }
     let mut tx = state.db.begin().await?;
     sqlx::query(
-        "INSERT INTO channels (id, server_id, type, name, owner_id) VALUES (?, NULL, ?, ?, ?)",
+        "INSERT INTO channels (id, server_id, type, name, owner_id, e2ee) VALUES (?, NULL, ?, ?, ?, ?)",
     )
     .bind(cid)
     .bind(kind)
@@ -229,10 +240,9 @@ pub async fn open_dm(
             .map(|n| n.chars().take(100).collect::<String>()),
     )
     .bind((kind == channel_type::GROUP_DM).then_some(user.id))
+    .bind(e2ee)
     .execute(&mut *tx)
     .await?;
-    let mut everyone = others.clone();
-    everyone.push(user.id);
     for u in &everyone {
         sqlx::query("INSERT INTO channel_recipients (channel_id, user_id) VALUES (?, ?)")
             .bind(cid)

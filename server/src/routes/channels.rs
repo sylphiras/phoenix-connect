@@ -356,6 +356,9 @@ pub async fn remove(
         .await;
         return Ok(Json(json!({ "ok": true })));
     }
+    if ch.nest_id.is_some() {
+        return Err(ApiError::bad("Leave or delete the Nest instead."));
+    }
     match ch.server_id {
         Some(sid) => {
             perms::require(p, perms::MANAGE_CHANNELS, "manage channels")?;

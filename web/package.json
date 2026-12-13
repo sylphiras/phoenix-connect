@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "locales": "node scripts/build-locales.mjs",
-    "predev": "node scripts/build-locales.mjs",
+    "predev": "node scripts/build-locales.mjs && node scripts/copy-workers.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/build-locales.mjs",
+    "prebuild": "node scripts/build-locales.mjs && node scripts/copy-workers.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit"

@@ -7,18 +7,21 @@ import { Modal } from "./Modal";
 
 const REASONS = ["spam", "harassment", "hate", "violence", "self_harm", "csam", "impersonation", "other"];
 
-export function ReportModal({ targetType, targetId, onClose }: { targetType: "message" | "user" | "server"; targetId: string; onClose: () => void }) {
+/** `shared`: the decrypted text of an end-to-end encrypted message, which only the reporter can share with staff. */
+export function ReportModal({ targetType, targetId, shared, onClose }: { targetType: "message" | "user" | "server"; targetId: string; shared?: string; onClose: () => void }) {
   const { t } = useT();
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
+  const [share, setShare] = useState(true);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setState("sending");
     try {
-      await api("POST", "/reports", { target_type: targetType, target_id: targetId, reason, details: details || undefined });
+      const withShared = shared !== undefined && share ? `${t("privacy.report_shared")}\n> ${shared.slice(0, 1200)}\n\n${details}` : details;
+      await api("POST", "/reports", { target_type: targetType, target_id: targetId, reason, details: withShared.trim().slice(0, 2000) || undefined });
       setState("sent");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -49,6 +52,12 @@ export function ReportModal({ targetType, targetId, onClose }: { targetType: "me
             {t("common.report.details")}
             <textarea value={details} onChange={(e) => setDetails(e.target.value)} maxLength={2000} rows={3} />
           </label>
+          {shared !== undefined && (
+            <label className="row small">
+              <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+              {t("privacy.report_share")}
+            </label>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           <button className="primary" type="submit" disabled={!reason || state === "sending"}>
             {t("common.report.send")}

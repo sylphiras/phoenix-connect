@@ -10,6 +10,8 @@ import { ChatView } from "./ChatView";
 import { MembersToggle, NavButton } from "./HeaderControls";
 import { CommunityGate, DiscoverView } from "./Community";
 import { Effects } from "./Effects";
+import { E2eeEffects } from "./Privacy";
+import { NestMembers, NestView } from "./Nests";
 import { SoundboardEffects } from "./Expressions";
 import { ShortcutsModal } from "./Shortcuts";
 import { Tooltips } from "./Tooltips";
@@ -98,6 +100,12 @@ function Layout() {
   } else if (view.kind === "home") {
     const dm = view.dmId ? state.dms[view.dmId] : undefined;
     main = dm ? <ChatView channel={dm} /> : <FriendsView />;
+  } else if (view.kind === "nest") {
+    const nest = state.nests[view.nestId];
+    if (nest) {
+      main = <NestView key={nest.id} nest={nest} tab={view.tab ?? "chat"} />;
+      members = <NestMembers nest={nest} />;
+    }
   } else {
     const server = state.servers[view.serverId];
     if (server) {
@@ -177,6 +185,7 @@ function Layout() {
       {gate}
       <EventReminder />
       <Effects />
+      <E2eeEffects />
       <SoundboardEffects />
       <ShortcutsModal />
       <Tooltips />

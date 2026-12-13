@@ -289,6 +289,9 @@ pub async fn forward_snapshot(state: &AppState, user: u64, f: &ForwardInput) -> 
     let m = models::load_message(state, cid, mid, user)
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
+    if m.e2ee_json.is_some() {
+        return Err(ApiError::bad("End-to-end encrypted messages can't be forwarded."));
+    }
     // Forwarding a forward passes the original along.
     if let Some(inner) = &m.forward_json {
         return Ok(inner.clone());

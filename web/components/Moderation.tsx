@@ -1,5 +1,6 @@
 "use client";
 
+import { CreatorTab } from "./Creator";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, reasonHeader } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -290,7 +291,7 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans" | "creator";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
@@ -301,6 +302,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
   if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji", "stickers", "soundboard");
   if (has(p, Perm.MANAGE_WEBHOOKS)) tabs.push("integrations");
   if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("creator");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
   const [tab, setTab] = useState<Tab>(tabs[0] ?? "overview");
@@ -310,7 +312,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         <nav className="tabs" role="tablist">
           {tabs.map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "active" : ""} onClick={() => setTab(x)}>
-              {t(`common.settings.tab_${x}`)}
+              {x === "creator" ? t("creator.tab") : t(`common.settings.tab_${x}`)}
             </button>
           ))}
         </nav>
@@ -327,6 +329,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
           {tab === "automod" && <AutoModTab server={server} />}
           {tab === "audit" && <AuditTab server={server} />}
           {tab === "bans" && <BansTab server={server} />}
+          {tab === "creator" && <CreatorTab server={server} />}
         </div>
       </div>
     </Modal>

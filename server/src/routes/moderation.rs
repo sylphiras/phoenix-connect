@@ -82,6 +82,7 @@ pub async fn remove_member(state: &AppState, server_id: u64, user_id: u64) -> Ap
         .bind(user_id)
         .execute(&state.db)
         .await?;
+    crate::nests::on_server_leave(state, server_id, user_id).await?;
     Ok(())
 }
 

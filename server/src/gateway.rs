@@ -462,7 +462,7 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
         }
     }
     let dm_ids: Vec<(u64,)> = sqlx::query_as(
-        "SELECT c.id FROM channel_recipients r JOIN channels c ON c.id = r.channel_id WHERE r.user_id = ? \
+        "SELECT c.id FROM channel_recipients r JOIN channels c ON c.id = r.channel_id WHERE r.user_id = ? AND c.nest_id IS NULL \
          ORDER BY COALESCE(c.last_message_id, c.id) DESC",
     )
     .bind(user.id)
@@ -486,6 +486,7 @@ pub async fn build_ready(state: &AppState, user: &AuthUser) -> ApiResult<Value> 
         "user": me,
         "servers": servers,
         "dms": dms,
+        "nests": crate::nests::nests_for(state, user.id).await?,
         "relationships": relationships,
         "presences": presences,
         "voice_states": crate::voice::visible_states(state, user.id).await,
@@ -543,6 +544,7 @@ pub async fn server_payload(
         .collect::<Vec<_>>());
     v["member"] = serde_json::to_value(member).unwrap();
     v["permissions"] = json!(my_perms.to_string());
+    v["creator_support"] = json!(crate::creator::has_support(state, server_id).await?);
     v["emojis"] = serde_json::to_value(crate::routes::expression::load_emojis(db, server_id).await?).unwrap();
     v["stickers"] = serde_json::to_value(crate::routes::stickers::load_stickers(db, server_id).await?).unwrap();
     v["soundboard_sounds"] = serde_json::to_value(crate::routes::stickers::load_sounds(db, server_id).await?).unwrap();

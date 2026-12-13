@@ -1,0 +1,57 @@
+{
+  "encrypted": "End-to-end encrypted",
+  "settings": "Privacy settings",
+  "decrypting": "Decrypting…",
+  "decrypting_files": "Decrypting files…",
+  "not_for_device": "This message was sent before this device joined your account, so it can't be read here.",
+  "failed": "This message couldn't be decrypted.",
+  "file_failed": "This file couldn't be decrypted.",
+  "unsigned": "Not verified",
+  "unsigned_hint": "Phoenix couldn't confirm this message came from one of the sender's devices.",
+  "disappears_at": "Disappears {time}",
+  "e2ee_title": "End-to-end encryption",
+  "e2ee_on_hint": "Messages, files, and calls here are encrypted on your device. Only the people in this chat can read them; not even the people running this Phoenix server can.",
+  "e2ee_off_hint": "Messages here are stored so the server can read them. Turn on encryption so only the people in this chat can.",
+  "e2ee_toggle": "Encrypt new messages and calls",
+  "disappear": {
+    "title": "Disappearing messages",
+    "hint": "New messages are deleted for everyone after this long. Someone can still screenshot them.",
+    "off": "Off"
+  },
+  "duration": {
+    "minutes": "{count, plural, one {# minute} other {# minutes}}",
+    "hours": "{count, plural, one {# hour} other {# hours}}",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "weeks": "{count, plural, one {# week} other {# weeks}}"
+  },
+  "note": {
+    "e2ee_on": "{name} turned on end-to-end encryption.",
+    "e2ee_off": "{name} turned off end-to-end encryption.",
+    "disappear_on": "{name} set messages to disappear after {time}.",
+    "disappear_off": "{name} turned off disappearing messages."
+  },
+  "safety": {
+    "title": "Verify safety numbers",
+    "hint": "Compare these numbers with each person in person or on a call. If they match, nobody is listening in. They change when someone adds or removes a device.",
+    "verified": "Verified",
+    "changed": "Changed since you verified",
+    "mark_verified": "Mark as verified",
+    "unverify": "Clear verification",
+    "number_for": "Safety number with {name}",
+    "failed": "Couldn't load this person's keys."
+  },
+  "device_added": "A new device was added to your account: {name}. If this wasn't you, remove it and change your password.",
+  "device_remove": "Remove device",
+  "dismiss": "Dismiss",
+  "keys": {
+    "title": "Encryption keys",
+    "hint": "Each device has its own keys for encrypted chats. Remove any you don't recognise. A new device can't read messages sent before it was added.",
+    "this_device": "This device",
+    "last_seen": "Last used {when}",
+    "unsupported": "This browser can't store encryption keys, so encrypted chats won't work here."
+  },
+  "report_share": "Include the decrypted message so the safety team can read it",
+  "report_shared": "Reporter shared this end-to-end encrypted message:",
+  "call_encrypted": "Encrypted call",
+  "call_key_failed": "Couldn't set up encryption for this call."
+}

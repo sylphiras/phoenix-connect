@@ -74,7 +74,7 @@ export function ServerRail() {
   const serverButton = (id: string, key: string, onDragOver: (e: React.DragEvent) => void, onDrop: (e: React.DragEvent) => void) => {
     const s = state.servers[id];
     if (!s) return null;
-    const active = view.kind === "server" && view.serverId === id;
+    const active = (view.kind === "server" && view.serverId === id) || (view.kind === "nest" && state.nests[view.nestId]?.server_id === id);
     const u = serverUnread(state, s);
     return (
       <li key={id} className={`${u.unread ? "unread" : ""} ${hint?.startsWith(key + ":") ? "drop-" + hint.split(":")[1] : ""}`}>
@@ -112,7 +112,7 @@ export function ServerRail() {
   return (
     <nav className="server-rail" aria-label={t("common.nav.servers")}>
       <button
-        className={`rail-item home ${view.kind === "home" ? "active" : ""}`}
+        className={`rail-item home ${view.kind === "home" || (view.kind === "nest" && !state.nests[view.nestId]?.server_id) ? "active" : ""}`}
         onClick={() => setView({ kind: "home" })}
         aria-label={t("common.nav.home")}
         aria-current={view.kind === "home" ? "page" : undefined}
