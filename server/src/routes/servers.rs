@@ -51,6 +51,7 @@ pub async fn create(
     user: AuthUser,
     Json(body): Json<CreateServer>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let name: String = body.name.trim().chars().take(100).collect();
     if name.len() < 2 {
         return Err(ApiError::bad("Server names need at least 2 characters."));
@@ -688,6 +689,9 @@ pub async fn delete_role(
     }
     let role = load_role(&state, sid, rid).await?;
     check_role_edit(&state, sid, &user, role.position, None).await?;
+    if role.bot_id.is_some() {
+        return Err(ApiError::bad("This role belongs to a bot. Remove the bot to remove its role."));
+    }
     sqlx::query("DELETE FROM roles WHERE id = ?")
         .bind(rid)
         .execute(&state.db)
@@ -723,6 +727,9 @@ async fn member_role_change(
     }
     let role = load_role(state, sid, rid).await?;
     check_role_edit(state, sid, user, role.position, None).await?;
+    if role.bot_id.is_some() {
+        return Err(ApiError::bad("This role belongs to a bot and can't be given or taken away."));
+    }
     models::load_member(&state.db, sid, target)
         .await?
         .ok_or(ApiError::NotFound("Member"))?;

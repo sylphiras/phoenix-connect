@@ -1,9 +1,12 @@
+pub mod apps;
 pub mod attachments;
+pub mod components;
 pub mod auth;
 pub mod channels;
 pub mod community;
 pub mod events;
 pub mod expression;
+pub mod interactions;
 pub mod invites;
 pub mod messages;
 pub mod misc;
@@ -321,6 +324,67 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(webhooks::get_with_token)
                 .post(webhooks::execute)
                 .delete(webhooks::remove_with_token),
+        )
+        .route(
+            "/webhooks/{webhook_id}/{token}/messages/{message_id}",
+            get(interactions::get_message)
+                .patch(interactions::edit_message)
+                .delete(interactions::delete_message),
+        )
+        // Apps, bots, slash commands, and interactions (see docs/bots.md)
+        .route("/applications", get(apps::list_mine).post(apps::create))
+        .route("/applications/@me", get(apps::me))
+        .route("/oauth2/applications/@me", get(apps::me))
+        .route(
+            "/applications/{app_id}",
+            get(apps::get).patch(apps::edit).delete(apps::remove),
+        )
+        .route("/applications/{app_id}/bot/reset", post(apps::reset_token))
+        .route(
+            "/applications/{app_id}/commands",
+            get(apps::global_list)
+                .post(apps::global_create)
+                .put(apps::global_overwrite),
+        )
+        .route(
+            "/applications/{app_id}/commands/{command_id}",
+            get(apps::global_get)
+                .patch(apps::global_patch)
+                .delete(apps::global_delete),
+        )
+        .route(
+            "/applications/{app_id}/servers/{server_id}/commands",
+            get(apps::server_list)
+                .post(apps::server_create)
+                .put(apps::server_overwrite),
+        )
+        .route(
+            "/applications/{app_id}/servers/{server_id}/commands/{command_id}",
+            get(apps::server_get)
+                .patch(apps::server_patch)
+                .delete(apps::server_delete),
+        )
+        .route(
+            "/channels/{channel_id}/application-commands",
+            get(apps::channel_commands),
+        )
+        .route(
+            "/oauth2/authorize",
+            get(apps::authorize_info).post(apps::authorize),
+        )
+        .route("/servers/{server_id}/integrations", get(apps::integrations))
+        .route(
+            "/servers/{server_id}/integrations/{app_id}",
+            delete(apps::remove_integration),
+        )
+        .route("/interactions", post(interactions::create))
+        .route(
+            "/interactions/{interaction_id}/{token}/callback",
+            post(interactions::callback),
+        )
+        .route(
+            "/channels/{channel_id}/ephemeral/{message_id}",
+            delete(interactions::dismiss),
         )
         .route("/users/@me/mentions", get(expression::mentions_inbox))
         // Voice message transcripts and live captions

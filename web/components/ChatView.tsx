@@ -113,7 +113,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
     if (lastMine) setReadMark(null);
   }, [lastMine, lastId]);
   const firstNew =
-    readMark && messages ? messages.findIndex((m) => !m.pending && (m.type ?? 0) === 0 && m.author?.id !== state.me?.id && BigInt(m.id) > BigInt(readMark)) : -1;
+    readMark && messages ? messages.findIndex((m) => !m.pending && isChat(m) && m.author?.id !== state.me?.id && BigInt(m.id) > BigInt(readMark)) : -1;
 
   // Mark the channel read while you're looking at it.
   const [visible, setVisible] = useState(true);
@@ -579,7 +579,7 @@ function MessageRow({
               <MessageSquareText />
             </button>
           )}
-          {!m.pending && (m.type ?? 0) === 0 && (
+          {!m.pending && isChat(m) && (
             <button onClick={() => setForwarding(true)} aria-label={t("common.forward.action")} title={t("common.forward.action")}>
               <Forward />
             </button>
@@ -589,7 +589,7 @@ function MessageRow({
               <Pencil />
             </button>
           )}
-          {canPin && (m.type ?? 0) === 0 && (
+          {canPin && isChat(m) && (
             <button onClick={togglePin} className={m.pinned ? "on" : ""} aria-label={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")} title={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")}>
               <Pin />
             </button>
@@ -1116,7 +1116,7 @@ function Composer({
           }
           if (e.key === "ArrowUp" && !text && !e.shiftKey && !e.altKey) {
             const list = state.messages[channel.id] ?? [];
-            const last = [...list].reverse().find((m) => m.author?.id === state.me?.id && !m.pending && (m.type ?? 0) === 0 && !m.poll && !m.forwarded && !m.sticker_items?.length && !isVoiceMessage(m));
+            const last = [...list].reverse().find((m) => m.author?.id === state.me?.id && !m.pending && isChat(m) && !m.poll && !m.forwarded && !m.sticker_items?.length && !isVoiceMessage(m));
             if (last) {
               e.preventDefault();
               window.dispatchEvent(new CustomEvent("phoenix:edit", { detail: last.id }));

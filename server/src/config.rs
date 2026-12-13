@@ -16,6 +16,16 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
     pub gifs: GifsConfig,
+    pub developers: DevelopersConfig,
+}
+
+/// Bots, apps, and outgoing requests to developers' servers.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct DevelopersConfig {
+    /// Let interactions endpoints and outgoing webhooks point at private addresses (localhost, LAN).
+    /// Handy when your bots run on the same machine; leave off on a public instance.
+    pub allow_private_endpoints: bool,
 }
 
 /// The GIF picker. KLIPY (what Discord uses since Tenor closed) and GIPHY both give free API keys.
@@ -182,6 +192,7 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
+            developers: DevelopersConfig::default(),
         }
     }
 }
@@ -266,6 +277,9 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_ALLOW_PRIVATE_ENDPOINTS") {
+            cfg.developers.allow_private_endpoints = matches!(v.as_str(), "1" | "true" | "yes");
         }
         if let Ok(v) = std::env::var("PHOENIX_PUBLIC_URL") {
             cfg.server.public_url = v;

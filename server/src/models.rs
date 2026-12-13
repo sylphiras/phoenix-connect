@@ -31,14 +31,13 @@ pub struct User {
     pub accent_color: Option<u32>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
-    /// Webhooks and apps (not a person).
-    #[sqlx(skip)]
+    /// Bots, webhooks, and apps (not a person).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bot: bool,
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color";
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, bot";
 
 pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
     let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
@@ -418,13 +417,16 @@ pub struct Role {
     pub permissions: u64,
     pub hoist: bool,
     pub mentionable: bool,
+    /// Set on the role made for a bot when it was added. Nobody else can be given it.
+    #[serde(with = "opt_string", skip_serializing_if = "Option::is_none")]
+    pub bot_id: Option<u64>,
 }
 
 fn u64_str<S: serde::Serializer>(v: &u64, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&v.to_string())
 }
 
-pub const ROLE_COLS: &str = "id, server_id, name, color, position, permissions, hoist, mentionable";
+pub const ROLE_COLS: &str = "id, server_id, name, color, position, permissions, hoist, mentionable, bot_id";
 
 pub async fn load_roles(db: &MySqlPool, server_id: u64) -> ApiResult<Vec<Role>> {
     Ok(sqlx::query_as(&format!(
@@ -567,10 +569,27 @@ pub struct Message {
     #[serde(skip)]
     #[sqlx(rename = "webhook_author")]
     pub webhook_author_json: Option<String>,
+    /// Buttons and select menus, as stored (JSON); clients get `components`.
+    #[serde(skip)]
+    #[sqlx(rename = "components")]
+    pub components_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub components: Option<serde_json::Value>,
+    /// The app that sent the message.
+    #[serde(with = "opt_string", skip_serializing_if = "Option::is_none")]
+    pub application_id: Option<u64>,
+    /// The command this message answers, as stored (JSON); clients get `interaction_metadata`.
+    #[serde(skip)]
+    #[sqlx(rename = "interaction")]
+    pub interaction_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction_metadata: Option<serde_json::Value>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags, sticker, webhook_id, webhook_author";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags, sticker, webhook_id, webhook_author, components, application_id, interaction";
 
 /// Who a message mentions, as stored in `messages.mentions`.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -683,6 +702,17 @@ pub async fn hydrate_messages(
             if let Ok(mut st) = serde_json::from_str::<serde_json::Value>(raw) {
                 st["url"] = serde_json::json!(format!("/api/v1/stickers/{}", st["id"].as_str().unwrap_or("0")));
                 m.sticker_items = vec![st];
+            }
+        }
+        m.components = m.components_json.as_deref().and_then(|c| serde_json::from_str(c).ok());
+        if let Some(raw) = m.interaction_json.as_deref() {
+            if let Ok(mut meta) = serde_json::from_str::<serde_json::Value>(raw) {
+                let uid = meta["user_id"].as_str().and_then(crate::ids::parse).unwrap_or(0);
+                if !cache.contains_key(&uid) {
+                    cache.insert(uid, load_user(db, uid).await?);
+                }
+                meta["user"] = serde_json::to_value(cache.get(&uid).cloned().flatten()).unwrap_or_default();
+                m.interaction_metadata = Some(meta);
             }
         }
         let rows: Vec<(String, i64, i64)> = sqlx::query_as(

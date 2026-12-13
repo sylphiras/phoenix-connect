@@ -269,6 +269,14 @@ async fn run(socket: WebSocket, state: AppState) {
                 .collect()
         })
         .unwrap_or_default();
+    // Bots without the Message Content intent only see text that's meant for them.
+    let redact = user.bot && !crate::routes::apps::has_message_content(&state, user.id).await;
+    let mut ready = ready;
+    if user.bot {
+        if let Ok(Some(app)) = crate::routes::apps::load_app(&state, user.id).await {
+            ready["application"] = json!({ "id": app.id.to_string(), "flags": app.flags });
+        }
+    }
     let mut seq = 1u64;
     if tx.send(dispatch_frame("READY", seq, &ready)).await.is_err() {
         return;
@@ -332,7 +340,14 @@ async fn run(socket: WebSocket, state: AppState) {
                     break;
                 }
                 seq += 1;
-                if tx.send(dispatch_frame(ev.name, seq, &ev.data)).await.is_err() { break; }
+                let sent = if redact && matches!(ev.name, "MESSAGE_CREATE" | "MESSAGE_UPDATE") {
+                    let mut data = ev.data.clone();
+                    crate::routes::apps::redact_for_bot(&mut data, user.id);
+                    tx.send(dispatch_frame(ev.name, seq, &data)).await
+                } else {
+                    tx.send(dispatch_frame(ev.name, seq, &ev.data)).await
+                };
+                if sent.is_err() { break; }
             }
             _ = check.tick() => {
                 if last_beat.elapsed() > Duration::from_millis(HEARTBEAT_MS * 2) {

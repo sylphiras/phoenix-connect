@@ -149,6 +149,7 @@ pub async fn accept(
     user: AuthUser,
     Path(code): Path<String>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let r = load(&state, &code)
         .await?
         .filter(usable)

@@ -327,6 +327,7 @@ pub async fn send_friend_request(
     user: AuthUser,
     Json(body): Json<FriendRequest>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let target: Option<(u64,)> = sqlx::query_as("SELECT id FROM users WHERE username = ?")
         .bind(body.username.trim().to_lowercase())
         .fetch_optional(&state.db)
@@ -385,6 +386,7 @@ pub async fn put_relationship(
     Path(other): Path<String>,
     Json(body): Json<PutRelationship>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let other = id(&other)?;
     if models::load_user(&state.db, other).await?.is_none() {
         return Err(ApiError::NotFound("User"));
