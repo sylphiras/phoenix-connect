@@ -119,6 +119,37 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         )
         .route("/nests/{nest_id}/media", get(crate::nests::media))
         .route("/servers/{server_id}/nests", get(crate::nests::for_server))
+        // Creator tools
+        .route(
+            "/servers/{server_id}/creator",
+            get(crate::creator::overview).patch(crate::creator::update_settings),
+        )
+        .route("/servers/{server_id}/creator/tiers", post(crate::creator::create_tier))
+        .route(
+            "/servers/{server_id}/creator/tiers/{tier_id}",
+            patch(crate::creator::update_tier).delete(crate::creator::retire_tier),
+        )
+        .route(
+            "/servers/{server_id}/creator/tiers/{tier_id}/subscribe",
+            post(crate::creator::subscribe),
+        )
+        .route(
+            "/servers/{server_id}/creator/subscription",
+            delete(crate::creator::cancel),
+        )
+        .route("/servers/{server_id}/creator/tips", post(crate::creator::tip))
+        .route(
+            "/servers/{server_id}/creator/drops",
+            get(crate::creator::drops).post(crate::creator::create_drop),
+        )
+        .route(
+            "/servers/{server_id}/creator/drops/{drop_id}",
+            delete(crate::creator::delete_drop),
+        )
+        .route(
+            "/servers/{server_id}/creator/dashboard",
+            get(crate::creator::dashboard),
+        )
         // End-to-end encryption and disappearing messages
         .route(
             "/users/@me/devices",
