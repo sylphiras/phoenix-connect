@@ -21,6 +21,8 @@ import { ChatView } from "./ChatView";
 import { formatSize } from "./MessageExtras";
 import { Modal } from "./Modal";
 import { MembersToggle, NavButton } from "./HeaderControls";
+import { Archive, Lock, LockKeyhole, MessageCircle, MessagesSquare, Paperclip, Settings, X } from "lucide-react";
+import { Image as ImageIcon, MessageSquareText as ThreadIcon } from "lucide-react";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -76,7 +78,7 @@ export function ThreadPanel({ server, threadId, onClose }: { server: Server; thr
         <header className="thread-header">
           <span className="muted">{t("common.threads.gone")}</span>
           <button className="icon-button" onClick={onClose} aria-label={t("common.threads.close")}>
-            ✕
+            <X />
           </button>
         </header>
       </aside>
@@ -95,17 +97,17 @@ export function ThreadPanel({ server, threadId, onClose }: { server: Server; thr
     <aside className="thread-panel" aria-label={thread.name ?? ""}>
       <header className="thread-header">
         <div className="thread-title">
-          <span aria-hidden="true">{thread.type === ChannelType.THREAD_PRIVATE ? "🔒" : "🧵"}</span>
+          {thread.type === ChannelType.THREAD_PRIVATE ? <Lock aria-hidden="true" /> : <ThreadIcon aria-hidden="true" />}
           <h2 className="truncate">{thread.name}</h2>
           {meta?.archived && <span className="muted small">{t("common.threads.archived")}</span>}
-          {meta?.locked && <span title={t("common.threads.locked")}>🔐</span>}
+          {meta?.locked && <span title={t("common.threads.locked")}><LockKeyhole /></span>}
         </div>
         <div className="row">
           <button className="icon-button" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("common.threads.options")}>
             ⋯
           </button>
           <button className="icon-button" onClick={onClose} aria-label={t("common.threads.close")} title={t("common.threads.close")}>
-            ✕
+            <X />
           </button>
         </div>
         {menu && (
@@ -216,7 +218,7 @@ export function CreateThreadModal({
   );
 }
 
-/** The 🧵 button in a channel header: active threads, archived threads, and "new thread". */
+/** The threads button in a channel header: active threads, archived threads, and "new thread". */
 export function ThreadsButton({ server, channel }: { server: Server; channel: Channel }) {
   const { setView, view } = useApp();
   const { t } = useT();
@@ -233,7 +235,7 @@ export function ThreadsButton({ server, channel }: { server: Server; channel: Ch
   return (
     <div className="threads-button">
       <button className="icon-button" onClick={() => setOpen(!open)} aria-expanded={open} title={t("common.threads.title")} aria-label={t("common.threads.title")}>
-        🧵
+        <ThreadIcon />
       </button>
       {open && (
         <div className="popover" role="dialog" aria-label={t("common.threads.title")}>
@@ -249,7 +251,7 @@ export function ThreadsButton({ server, channel }: { server: Server; channel: Ch
             {active.map((th) => (
               <li key={th.id}>
                 <button className="link-row" onClick={() => openThread(th.id)}>
-                  <span>{th.type === ChannelType.THREAD_PRIVATE ? "🔒" : "🧵"}</span>
+                  {th.type === ChannelType.THREAD_PRIVATE ? <Lock /> : <ThreadIcon />}
                   <span className="truncate grow">{th.name}</span>
                   <span className="muted small">{t("common.threads.count", { count: th.thread_metadata?.message_count ?? 0 })}</span>
                 </button>
@@ -275,7 +277,7 @@ export function ThreadsButton({ server, channel }: { server: Server; channel: Ch
                 {archived.map((th) => (
                   <li key={th.id}>
                     <button className="link-row" onClick={() => openThread(th.id)}>
-                      <span>🗄️</span>
+                      <Archive />
                       <span className="truncate grow">{th.name}</span>
                     </button>
                   </li>
@@ -347,13 +349,13 @@ export function ForumView({ server, channel }: { server: Server; channel: Channe
         <NavButton />
         <h1>
           <span aria-hidden="true" className="muted">
-            {media ? "🖼️" : "💬"}
+            {media ? <ImageIcon /> : <MessagesSquare />}
           </span>{" "}
           {channel.name}
         </h1>
         {canManage && (
           <button className="icon-button push-right" onClick={() => setEditingTags(true)} title={t("common.forum.settings")} aria-label={t("common.forum.settings")}>
-            ⚙️
+            <Settings />
           </button>
         )}
         <MembersToggle />
@@ -400,9 +402,9 @@ export function ForumView({ server, channel }: { server: Server; channel: Channe
                 <TagChips tags={channel.available_tags} ids={p.thread_metadata?.applied_tags ?? []} />
                 {!media && p.first_message?.content && <span className="post-snippet muted">{p.first_message.content.slice(0, 200)}</span>}
                 <span className="post-meta muted small">
-                  <Avatar user={p.owner ?? undefined} size={18} /> {displayName(p.owner)} · 💬 {Math.max(0, (p.thread_metadata?.message_count ?? 1) - 1)} ·{" "}
+                  <Avatar user={p.owner ?? undefined} size={18} /> {displayName(p.owner)} · <MessageCircle /> {Math.max(0, (p.thread_metadata?.message_count ?? 1) - 1)} ·{" "}
                   {ago(p.thread_metadata?.last_activity_at ?? p.thread_metadata?.created_at ?? new Date().toISOString())}
-                  {p.thread_metadata?.locked && " · 🔐"}
+                  {p.thread_metadata?.locked && <> · <LockKeyhole /></>}
                 </span>
               </button>
             </li>
@@ -436,7 +438,7 @@ function MediaThumb({ post }: { post: ThreadListing }) {
   const vid = post.first_message?.attachments.find((a) => a.content_type.startsWith("video/"));
   if (img) return <img className="media-thumb" src={img.url} alt={img.description ?? post.name ?? ""} loading="lazy" />;
   if (vid) return <video className="media-thumb" src={vid.url} muted preload="metadata" />;
-  return <span className="media-thumb placeholder">🖼️</span>;
+  return <span className="media-thumb placeholder"><ImageIcon /></span>;
 }
 
 interface Upload {
@@ -504,7 +506,7 @@ function NewPostModal({ channel, onClose, onCreated }: { channel: Channel; onClo
         </label>
         <div className="row wrap">
           <button type="button" onClick={() => fileInput.current?.click()}>
-            📎 {t(media ? "common.forum.add_media" : "common.chat.attach")}
+            <Paperclip /> {t(media ? "common.forum.add_media" : "common.chat.attach")}
           </button>
           <input
             ref={fileInput}
@@ -521,7 +523,7 @@ function NewPostModal({ channel, onClose, onCreated }: { channel: Channel; onClo
             <span key={f.key} className={`file-chip ${f.error ? "error" : ""}`}>
               {f.error ? `${f.name}: ${f.error}` : `${f.name} (${formatSize(f.size)})${f.attachment ? "" : " …"}`}
               <button type="button" className="icon-button" onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))} aria-label={t("common.chat.remove_file", { name: f.name })}>
-                ✕
+                <X />
               </button>
             </span>
           ))}
@@ -604,13 +606,13 @@ function ForumSettingsModal({ channel, onClose }: { channel: Channel; onClose: (
                   {t("common.forum.mods_only")}
                 </label>
                 <button type="button" className="icon-button" onClick={() => setTags(tags.filter((_, j) => j !== i))} aria-label={t("common.actions.delete")}>
-                  ✕
+                  <X />
                 </button>
               </li>
             ))}
           </ul>
           <div className="row">
-            <input className="emoji-input" value={newEmoji} onChange={(e) => setNewEmoji(e.target.value)} placeholder="🙂" maxLength={8} aria-label={t("common.forum.tag_emoji")} />
+            <input className="emoji-input" value={newEmoji} onChange={(e) => setNewEmoji(e.target.value)} placeholder=":)" maxLength={8} aria-label={t("common.forum.tag_emoji")} />
             <input value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t("common.forum.tag_name")} maxLength={20} aria-label={t("common.forum.tag_name")} />
             <button
               type="button"

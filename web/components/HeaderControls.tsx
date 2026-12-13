@@ -3,7 +3,7 @@
 import { useT } from "@/lib/i18n";
 import { useUi } from "@/lib/ui";
 
-/** ☰ on phones: opens the server and channel drawer. Hidden on wide screens. */
+/** Menu button on phones: opens the server and channel drawer. Hidden on wide screens. */
 export function NavButton() {
   const { setNavOpen } = useUi();
   const { t } = useT();

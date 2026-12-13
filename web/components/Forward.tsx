@@ -13,6 +13,7 @@ import { Attachments } from "./MessageExtras";
 import { Modal } from "./Modal";
 import { dmName } from "./Sidebar";
 import { ResultMessage } from "./Pins";
+import { ChartBar, Forward, Inbox, MailOpen } from "lucide-react";
 
 /** Go to a message anywhere: a server channel, a thread, or a DM. */
 export function useJump() {
@@ -38,7 +39,7 @@ export function ForwardedView({ snap }: { snap: ForwardSnapshot }) {
   return (
     <div className="forwarded">
       <p className="forwarded-label muted small">
-        <span aria-hidden="true">↪</span> <em>{t("common.forward.forwarded")}</em>
+        <Forward aria-hidden="true" /> <em>{t("common.forward.forwarded")}</em>
       </p>
       <div className="forwarded-body">
         {snap.content && (
@@ -46,7 +47,7 @@ export function ForwardedView({ snap }: { snap: ForwardSnapshot }) {
             <Markdown text={snap.content} />
           </div>
         )}
-        {snap.poll_question && <p className="muted">📊 {snap.poll_question}</p>}
+        {snap.poll_question && <p className="muted with-icon"><ChartBar /> {snap.poll_question}</p>}
         <Attachments items={snap.attachments ?? []} />
         <p className="forwarded-source muted small">
           {where?.server ? (
@@ -168,7 +169,7 @@ export function InboxButton() {
   return (
     <div className="pins-anchor">
       <button className={`icon-button inbox-button ${open ? "on" : ""}`} onClick={() => setOpen(!open)} aria-expanded={open} title={t("common.inbox.title")} aria-label={t("common.inbox.title")}>
-        📥
+        <Inbox />
       </button>
       {open && <InboxPopover onClose={() => setOpen(false)} />}
     </div>
@@ -211,7 +212,7 @@ function InboxPopover({ onClose }: { onClose: () => void }) {
   return (
     <div className="popover-panel pins-popover inbox-popover" ref={ref} role="dialog" aria-label={t("common.inbox.title")}>
       <header className="row">
-        <h3>📥 {t("common.inbox.mentions")}</h3>
+        <h3 className="with-icon"><Inbox /> {t("common.inbox.mentions")}</h3>
         <label className="check small">
           <input type="checkbox" checked={wide} onChange={(e) => setWide(e.target.checked)} />
           {t("common.inbox.include_everyone")}
@@ -221,7 +222,7 @@ function InboxPopover({ onClose }: { onClose: () => void }) {
         {items === null && <p className="muted center">{t("common.pins.loading")}</p>}
         {items?.length === 0 && (
           <div className="empty-state">
-            <span aria-hidden="true">📭</span>
+            <MailOpen aria-hidden="true" />
             <p>{t("common.inbox.empty")}</p>
           </div>
         )}

@@ -8,6 +8,7 @@ import { ChannelType, displayName, type Channel, type User } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar, ServerIcon } from "./Avatar";
 import { dmName } from "./Sidebar";
+import { Hash, MessagesSquare, Volume2 } from "lucide-react";
 
 interface Item {
   key: string;
@@ -84,7 +85,7 @@ export function QuickSwitcher({ onClose }: { onClose: () => void }) {
           kind: "channel",
           label: c.name ?? "",
           sub: s.name,
-          icon: <span className="qs-hash">{voice ? "🔊" : c.type === ChannelType.FORUM ? "💬" : "#"}</span>,
+          icon: <span className="qs-hash">{voice ? <Volume2 /> : c.type === ChannelType.FORUM ? <MessagesSquare /> : <Hash />}</span>,
           unread: !voice && isUnread(state, c),
           mentions: mentionCount(state, c.id),
           go: () => setView({ kind: "server", serverId: s.id, channelId: c.id }),

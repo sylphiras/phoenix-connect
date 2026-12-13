@@ -22,6 +22,8 @@ import { QuickSwitcher } from "./QuickSwitcher";
 import { Sidebar } from "./Sidebar";
 import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
+import { Radio, Volume2 } from "lucide-react";
+import { Logo } from "./Logo";
 
 export function Shell() {
   return (
@@ -79,7 +81,7 @@ function Layout() {
   if (!state.me) {
     return (
       <main className="splash" aria-busy="true">
-        <span className="splash-logo" aria-hidden="true">🔥</span>
+        <span className="splash-logo" aria-hidden="true"><Logo size={64} /></span>
         <p>{t(connection === "reconnecting" ? "common.connection.reconnecting" : "common.connection.connecting")}</p>
       </main>
     );
@@ -106,7 +108,7 @@ function Layout() {
           <header className="chat-header">
             <NavButton />
             <h1>
-              <span aria-hidden="true" className="muted">{channel.type === ChannelType.STAGE ? "📡" : "🔊"}</span> {channel.name}
+              <span aria-hidden="true" className="muted">{channel.type === ChannelType.STAGE ? <Radio /> : <Volume2 />}</span> {channel.name}
             </h1>
             <MembersToggle />
           </header>

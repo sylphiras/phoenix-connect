@@ -8,6 +8,7 @@ import { useApp } from "./AppContext";
 import { ServerIcon } from "./Avatar";
 import { NavButton } from "./HeaderControls";
 import { Modal } from "./Modal";
+import { ArrowRight, Compass, X } from "lucide-react";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -148,7 +149,7 @@ export function JoinMessage({ message }: { message: Message }) {
   const line = lines[Number(BigInt(message.id) % BigInt(lines.length))];
   return (
     <div className="join-message">
-      <span aria-hidden="true">👋</span> {t(`common.community.${line}`, { name })}{" "}
+      <ArrowRight className="join-arrow" aria-hidden="true" /> {t(`common.community.${line}`, { name })}{" "}
       <time className="muted small" dateTime={message.created_at}>
         {new Date(message.created_at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
       </time>
@@ -288,7 +289,7 @@ export function CommunityTab({ server }: { server: Server }) {
                 className="emoji-input"
                 value={w.emoji ?? ""}
                 onChange={(e) => setWChannels(wChannels.map((x, j) => (j === i ? { ...x, emoji: e.target.value } : x)))}
-                placeholder="👋"
+                placeholder=":)"
                 maxLength={8}
                 aria-label={t("common.forum.tag_emoji")}
               />
@@ -301,7 +302,7 @@ export function CommunityTab({ server }: { server: Server }) {
                 aria-label={t("common.community.welcome_channel_desc")}
               />
               <button type="button" className="icon-button" onClick={() => setWChannels(wChannels.filter((_, j) => j !== i))} aria-label={t("common.actions.delete")}>
-                ✕
+                <X />
               </button>
             </li>
           ))}
@@ -410,7 +411,7 @@ export function DiscoverView() {
       <header className="chat-header">
         <NavButton />
         <h1>
-          <span aria-hidden="true">🧭</span> {t("common.discover.title")}
+          <Compass aria-hidden="true" /> {t("common.discover.title")}
         </h1>
       </header>
       <div className="forum-body">

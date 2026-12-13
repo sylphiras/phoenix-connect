@@ -11,20 +11,29 @@ import { Avatar, ServerIcon } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";
 import { MemberModal } from "./Moderation";
+import { Bug, Egg, Hammer, Handshake, Heart, Hourglass, Languages, LifeBuoy, MessageCircle, PartyPopper, Pencil, Shield, ShieldCheck, Star, UserCheck, UserPlus, Wrench } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Logo } from "./Logo";
 
-const BADGE_ICONS: Record<string, string> = {
-  founder: "🔥",
-  early_phoenix: "🐣",
-  bug_hunter: "🐛",
-  translator: "🌐",
-  partner: "🤝",
-  supporter: "💖",
-  staff: "🛡️",
-  moderator: "🔨",
-  developer: "🛠️",
-  support: "🛟",
-  community_team: "🎉",
+const BADGE_ICONS: Record<string, LucideIcon> = {
+  early_phoenix: Egg,
+  bug_hunter: Bug,
+  translator: Languages,
+  partner: Handshake,
+  supporter: Heart,
+  staff: Shield,
+  moderator: Hammer,
+  developer: Wrench,
+  support: LifeBuoy,
+  community_team: PartyPopper,
 };
+
+/** A badge's icon: the Phoenix mark for founders, a Lucide icon for the rest. */
+export function BadgeIcon({ id }: { id: string }) {
+  if (id === "founder") return <Logo size={18} className={`badge-icon badge-${id}`} />;
+  const Icon = BADGE_ICONS[id] ?? Star;
+  return <Icon className={`badge-icon badge-${id}`} aria-hidden="true" />;
+}
 
 interface Anchor {
   x: number;
@@ -133,7 +142,7 @@ export function ProfileCard({
           <ul className="profile-badges" aria-label={t("common.profile.badges")}>
             {user.badges.map((b) => (
               <li key={b.id} title={t(`common.badges.${b.id}`)}>
-                <span aria-hidden="true">{BADGE_ICONS[b.id] ?? "⭐"}</span>
+                <BadgeIcon id={b.id} />
                 <span className="sr-only">{t(`common.badges.${b.id}`)}</span>
               </li>
             ))}
@@ -160,7 +169,7 @@ export function ProfileCard({
         <section>
           <h3>{t("common.profile.member_since")}</h3>
           <div className="profile-since">
-            <span title={t("common.profile.on_phoenix")}>🔥 {new Date(user.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+            <span title={t("common.profile.on_phoenix")} className="with-icon"><Logo size={16} /> {new Date(user.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
             {member && server && (
               <span title={server.name}>
                 · {server.name}: {new Date(member.joined_at).toLocaleDateString(undefined, { dateStyle: "medium" })}
@@ -282,26 +291,26 @@ function ProfileButtons({
               ui.openSettings("profile");
             }}
           >
-            ✏️ {t("common.profile.edit")}
+            <Pencil /> {t("common.profile.edit")}
           </button>
         ) : (
           <>
             {rel !== 2 && (
               <button className="primary" onClick={async () => (await message()) && onDone()}>
-                💬 {t("common.profile.message")}
+                <MessageCircle /> {t("common.profile.message")}
               </button>
             )}
-            {rel == null && <button onClick={addFriend}>➕ {t("common.profile.add_friend")}</button>}
+            {rel == null && <button onClick={addFriend}><UserPlus /> {t("common.profile.add_friend")}</button>}
             {rel === 4 && (
               <button disabled title={t("common.profile.request_sent")}>
-                ⏳ {t("common.profile.request_sent")}
+                <Hourglass /> {t("common.profile.request_sent")}
               </button>
             )}
-            {rel === 3 && <button onClick={addFriend}>✓ {t("common.profile.accept_request")}</button>}
+            {rel === 3 && <button onClick={addFriend}><UserCheck /> {t("common.profile.accept_request")}</button>}
           </>
         )}
         {onFull && <button onClick={onFull}>{t("common.profile.view_full")}</button>}
-        {canManage && data?.member && onManage && <button onClick={() => onManage(data.member!)}>🛡️ {t("common.profile.manage")}</button>}
+        {canManage && data?.member && onManage && <button onClick={() => onManage(data.member!)}><ShieldCheck /> {t("common.profile.manage")}</button>}
       </div>
       {error && (
         <p className="error small" role="alert">

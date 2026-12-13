@@ -12,24 +12,30 @@ import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
+import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, Smartphone, User, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
   user: ["account", "profile", "privacy", "devices"],
   app: ["appearance", "accessibility", "notifications", "voice", "keybinds", "language"],
 } as const;
 type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["app"][number];
-const ICONS: Record<Section, string> = {
-  account: "👤",
-  profile: "🪪",
-  privacy: "🔒",
-  devices: "💻",
-  appearance: "🎨",
-  accessibility: "♿",
-  notifications: "🔔",
-  voice: "🎙️",
-  keybinds: "⌨️",
-  language: "🌐",
+const ICONS: Record<Section, LucideIcon> = {
+  account: User,
+  profile: IdCard,
+  privacy: Lock,
+  devices: Laptop,
+  appearance: Palette,
+  accessibility: Accessibility,
+  notifications: Bell,
+  voice: Mic,
+  keybinds: Keyboard,
+  language: Globe,
 };
+
+function SectionIcon({ Icon }: { Icon: LucideIcon }) {
+  return <Icon className="section-icon" aria-hidden="true" />;
+}
 
 function errText(e: unknown) {
   return e instanceof ApiError || e instanceof Error ? e.message : String(e);
@@ -64,7 +70,7 @@ export function UserSettings() {
           <div className="settings-nav-top">
             <h2>{t("common.usettings.title")}</h2>
             <button className="icon-button settings-close-phone" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
-              ✕
+              <X />
             </button>
           </div>
           {(["user", "app"] as const).map((g) => (
@@ -74,7 +80,7 @@ export function UserSettings() {
                 {SECTIONS[g].map((s) => (
                   <li key={s}>
                     <button className={section === s ? "active" : ""} aria-current={section === s ? "page" : undefined} onClick={() => pick(s)}>
-                      <span aria-hidden="true">{ICONS[s]}</span> {t(`common.usettings.${s}`)}
+                      <SectionIcon Icon={ICONS[s]} /> {t(`common.usettings.${s}`)}
                     </button>
                   </li>
                 ))}
@@ -83,18 +89,18 @@ export function UserSettings() {
             </div>
           ))}
           <button className="danger settings-logout" onClick={logout}>
-            ⎋ {t("common.nav.log_out")}
+            <LogOut /> {t("common.nav.log_out")}
           </button>
         </div>
       </nav>
       <section className="settings-content">
         <header className="settings-header">
           <button className="icon-button settings-back" onClick={() => setShowing(false)} aria-label={t("common.usettings.back")}>
-            ←
+            <ArrowLeft />
           </button>
           <h1>{t(`common.usettings.${section}`)}</h1>
           <button className="settings-close" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
-            <span aria-hidden="true">✕</span>
+            <X aria-hidden="true" />
             <small>ESC</small>
           </button>
         </header>
@@ -597,11 +603,11 @@ function PrivacySection() {
 /* ---------- Devices ---------- */
 
 function describeAgent(ua: string | null): { name: string; icon: string } {
-  if (!ua) return { name: "Unknown device", icon: "❔" };
+  if (!ua) return { name: "Unknown device", icon: "unknown" };
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : /curl|node|undici/i.test(ua) ? "Script" : "Browser";
   const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
   const phone = /iPhone|Android.*Mobile/.test(ua);
-  return { name: os ? `${browser} · ${os}` : browser, icon: phone ? "📱" : "💻" };
+  return { name: os ? `${browser} · ${os}` : browser, icon: phone ? "phone" : "computer" };
 }
 
 function DevicesSection() {
@@ -625,7 +631,7 @@ function DevicesSection() {
     return (
       <li key={s.id}>
         <span className="device-icon" aria-hidden="true">
-          {d.icon}
+          {d.icon === "phone" ? <Smartphone /> : d.icon === "computer" ? <Laptop /> : <CircleHelp />}
         </span>
         <span className="grow">
           <strong>{d.name}</strong>
@@ -635,7 +641,7 @@ function DevicesSection() {
         </span>
         {!s.current && (
           <button className="icon-button" aria-label={t("common.usettings.log_out_device")} title={t("common.usettings.log_out_device")} onClick={() => revoke([s.id])}>
-            ✕
+            <X />
           </button>
         )}
       </li>
@@ -790,7 +796,7 @@ function KeybindsSection() {
             <span>{t(`common.usettings.kb_${k}`)}</span>
             <span className="keys">
               {keys.map((x) => (
-                <kbd key={x}>{mac && x === "Ctrl" ? "⌘" : x}</kbd>
+                <kbd key={x}>{mac && x === "Ctrl" ? "Cmd" : x}</kbd>
               ))}
             </span>
           </li>

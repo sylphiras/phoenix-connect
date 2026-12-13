@@ -8,6 +8,7 @@ import { Modal } from "./Modal";
 import { EmojiPicker } from "./EmojiPicker";
 import { CustomEmojiImg } from "./Markdown";
 import { CUSTOM_EMOJI } from "@/lib/customEmoji";
+import { Check, SmilePlus, X } from "lucide-react";
 
 const DURATIONS = [1, 4, 8, 24, 72, 168, 336];
 
@@ -95,7 +96,7 @@ export function PollView({ message, canEnd }: { message: Message; canEnd: boolea
                   </span>
                 ) : (
                   <span className={`poll-check ${poll.allow_multiselect ? "square" : ""}`} aria-hidden="true">
-                    {chosen ? "✓" : ""}
+                    {chosen ? <Check /> : null}
                   </span>
                 )}
               </button>
@@ -181,12 +182,12 @@ export function PollCreateModal({ channel, onClose }: { channel: Channel; onClos
           {answers.map((a, i) => (
             <div key={i} className="poll-answer-input">
               <button type="button" className="icon-button" onClick={() => setPicker(picker === i ? null : i)} aria-label={t("common.poll.pick_emoji")} title={t("common.poll.pick_emoji")}>
-                {a.emoji ? <AnswerEmoji emoji={a.emoji} /> : "🙂"}
+                {a.emoji ? <AnswerEmoji emoji={a.emoji} /> : <SmilePlus />}
               </button>
               <input value={a.text} maxLength={55} onChange={(e) => setAnswer(i, { text: e.target.value })} placeholder={t("common.poll.answer_placeholder")} aria-label={t("common.poll.answer_n", { n: i + 1 })} />
               {answers.length > 2 && (
                 <button type="button" className="icon-button" onClick={() => setAnswers((cur) => cur.filter((_, j) => j !== i))} aria-label={t("common.poll.remove_answer")} title={t("common.poll.remove_answer")}>
-                  ✕
+                  <X />
                 </button>
               )}
               {picker === i && (

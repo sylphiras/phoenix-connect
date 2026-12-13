@@ -1008,3 +1008,55 @@ button.small { padding: 6px 14px; font-size: 13px; }
 .emoji-table th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--muted); padding: 6px; }
 .emoji-table td { padding: 6px; border-top: 1px solid var(--bg-3); }
 .emoji-admin-img { width: 32px; height: 32px; }
+
+/* ---------- Icons (Lucide) and the Phoenix logo ---------- */
+.lucide { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; stroke-width: 2; }
+.logo { color: var(--accent); flex: none; display: block; }
+.auth-logo, .splash-logo { display: grid; place-items: center; }
+.rail-item.home { color: var(--accent); }
+.rail-item.home:hover .logo, .rail-item.home.active .logo { color: var(--accent-text); }
+.icon-button .lucide, .chat-header .icon-button .lucide, .user-bar .icon-button .lucide { width: 20px; height: 20px; }
+.message-actions button .lucide { width: 18px; height: 18px; vertical-align: middle; }
+.message-actions button { display: grid; place-items: center; color: var(--muted); }
+.message-actions button:hover { color: var(--text); }
+.message-actions button.danger:hover { color: var(--danger); }
+.tab-icon .lucide { width: 22px; height: 22px; }
+.channel-icon { display: inline-grid; place-items: center; }
+.channel-icon .lucide { width: 18px; height: 18px; }
+.channel .lucide { color: var(--faint); }
+.channel.active .lucide, .channel:hover .lucide { color: var(--muted); }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+h3.with-icon { display: flex; }
+.menu button { display: flex; align-items: center; gap: 8px; }
+.menu-check { margin-left: auto; color: var(--accent); }
+.menu button:hover .menu-check { color: inherit; }
+.server-menu-button .lucide { width: 18px; height: 18px; }
+.tone-swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--bg-0); box-shadow: 0 0 0 1px var(--bg-4); vertical-align: middle; }
+.emoji-tabs button { filter: none; color: var(--muted); display: grid; place-items: center; }
+.emoji-tabs button:hover { color: var(--text); }
+.emoji-tabs .lucide { width: 18px; height: 18px; }
+.badge-icon { width: 18px; height: 18px; }
+.profile-badges li { display: grid; place-items: center; padding: 2px; }
+.badge-early_phoenix { color: #f6c453; }
+.badge-bug_hunter { color: #3ba55d; }
+.badge-translator { color: #5aa9ff; }
+.badge-partner { color: #7c8cff; }
+.badge-supporter { color: #f47fb1; }
+.badge-staff, .badge-moderator, .badge-developer, .badge-support, .badge-community_team { color: var(--accent); }
+.badge-chip .logo { display: inline-block; vertical-align: -2px; }
+.device-icon .lucide { width: 22px; height: 22px; }
+.owner-crown { color: #f0b232; width: 14px; height: 14px; }
+.live-dot { color: var(--danger); fill: var(--danger); width: 10px; height: 10px; vertical-align: 0; }
+.section-icon { width: 18px; height: 18px; color: var(--muted); }
+.empty-state > .lucide { width: 40px; height: 40px; color: var(--faint); }
+.join-arrow { color: var(--success); }
+.attach-button .lucide { width: 22px; height: 22px; }
+.emoji-button .lucide { width: 22px; height: 22px; color: var(--muted); }
+.emoji-button:hover .lucide { color: var(--accent); }
+.reply-ref .lucide { width: 14px; height: 14px; }
+.folder-glyph { width: 24px; height: 24px; color: var(--accent); }
+.rail-item.discover .lucide, .rail-item.add .lucide { width: 24px; height: 24px; }
+.search-icon .lucide { width: 16px; height: 16px; }
+.tri button .lucide { width: 14px; height: 14px; }
+.poll-check .lucide { width: 14px; height: 14px; }
+.voice-controls button .lucide, .voice-bar button .lucide { width: 20px; height: 20px; }

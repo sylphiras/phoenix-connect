@@ -799,7 +799,7 @@
     "delete": "Delete channel",
     "delete_category": "Delete category",
     "delete_confirm": "Delete \"{name}\"? Its messages will be gone for good.",
-    "perms_hint": "Pick a role or member, then allow (✓) or deny (✕) permissions in this channel. Leave it on / to use their server role settings.",
+    "perms_hint": "Pick a role or member, then allow or deny permissions in this channel. Leave a permission in the middle to use their server role settings.",
     "add_target": "Add a role or member",
     "roles": "Roles",
     "members": "Members",

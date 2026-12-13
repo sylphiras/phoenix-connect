@@ -12,6 +12,8 @@ import { ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
 import { mentionCount, serverUnread } from "@/lib/store";
 import { MentionBadge } from "./Sidebar";
+import { Compass, Folder, Plus } from "lucide-react";
+import { Logo } from "./Logo";
 
 export function ServerRail() {
   const { state, view, setView } = useApp();
@@ -116,7 +118,7 @@ export function ServerRail() {
         aria-current={view.kind === "home" ? "page" : undefined}
         title={t("common.nav.home")}
       >
-        <span aria-hidden="true">🔥</span>
+        <Logo size={28} />
         <MentionBadge count={dmMentions} />
       </button>
       <div className="rail-sep" />
@@ -163,7 +165,7 @@ export function ServerRail() {
                 title={f.name || t("common.folders.unnamed")}
               >
                 {isOpen ? (
-                  <span className="folder-glyph" aria-hidden="true">📁</span>
+                  <Folder className="folder-glyph" aria-hidden="true" />
                 ) : (
                   <span className="folder-minis" aria-hidden="true">
                     {f.server_ids.slice(0, 4).map((id) => {
@@ -186,10 +188,10 @@ export function ServerRail() {
         aria-current={view.kind === "discover" ? "page" : undefined}
         title={t("common.discover.title")}
       >
-        <span aria-hidden="true">🧭</span>
+        <Compass aria-hidden="true" />
       </button>
       <button className="rail-item add" onClick={() => setAdding(true)} aria-label={t("common.nav.add_server")} title={t("common.nav.add_server")}>
-        <span aria-hidden="true">+</span>
+        <Plus aria-hidden="true" />
       </button>
       {adding && <AddServer onClose={() => setAdding(false)} />}
       {menu && (

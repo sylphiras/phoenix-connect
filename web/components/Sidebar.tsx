@@ -18,6 +18,9 @@ import { useVoice } from "@/lib/voice";
 import { THEMES, useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
 import { isUnread, mentionCount } from "@/lib/store";
+import { Check, ChevronDown, Globe, Hash, HeadphoneOff, Headphones, LogOut, Megaphone, MessagesSquare, Mic, MicOff, Palette, Pencil, Radio, Settings, Users, Volume2 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 
 export function Sidebar() {
   const { view } = useApp();
@@ -63,7 +66,7 @@ function HomeSidebar() {
             closeNav(false);
           }}
         >
-          <span aria-hidden="true">👥</span> {t("common.nav.friends")}
+          <Users aria-hidden="true" /> {t("common.nav.friends")}
         </button>
         <h3 className="category">{t("common.nav.direct_messages")}</h3>
         <ul>
@@ -129,7 +132,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       <header className="sidebar-header">
         <button className="server-menu-button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu">
           <h2 className="truncate">{server.name}</h2>
-          <span aria-hidden="true">▾</span>
+          <ChevronDown aria-hidden="true" />
         </button>
         {menu && (
           <ul className="menu" role="menu" onClick={() => setMenu(false)}>
@@ -190,7 +193,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 <span className="truncate">{cat.name}</span>
                 {canManageChannels && (
                   <button className="icon-button channel-gear" onClick={() => setEditing(cat)} aria-label={t("common.channel.edit", { name: cat.name ?? "" })} title={t("common.channel.edit", { name: cat.name ?? "" })}>
-                    ⚙
+                    <Settings />
                   </button>
                 )}
               </h3>
@@ -213,14 +216,14 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                       title={voice ? (state.voiceEnabled ? t("common.voice.join") : t("common.voice.disabled")) : c.topic ?? undefined}
                     >
                       <span className="channel-icon" aria-hidden="true">
-                        {CHANNEL_ICONS[c.type] ?? "#"}
+                        {(() => { const I = CHANNEL_ICONS[c.type] ?? Hash; return <I />; })()}
                       </span>
                       <span className="truncate">{c.name}</span>
                       <MentionBadge count={pref.level === "none" ? 0 : mentionCount(state, c.id)} />
                     </button>
                     {canManageChannels && (
                       <button className="icon-button channel-gear" onClick={() => setEditing(c)} aria-label={t("common.channel.edit", { name: c.name ?? "" })} title={t("common.channel.edit", { name: c.name ?? "" })}>
-                        ⚙
+                        <Settings />
                       </button>
                     )}
                     {voice && <VoiceChannelMembers channelId={c.id} />}
@@ -282,12 +285,12 @@ function InviteModal({ server, onClose }: { server: Server; onClose: () => void 
   );
 }
 
-const CHANNEL_ICONS: Record<number, string> = {
-  [ChannelType.VOICE]: "🔊",
-  [ChannelType.STAGE]: "📡",
-  [ChannelType.ANNOUNCEMENT]: "📣",
-  [ChannelType.FORUM]: "💬",
-  [ChannelType.MEDIA]: "🖼️",
+const CHANNEL_ICONS: Record<number, LucideIcon> = {
+  [ChannelType.VOICE]: Volume2,
+  [ChannelType.STAGE]: Radio,
+  [ChannelType.ANNOUNCEMENT]: Megaphone,
+  [ChannelType.FORUM]: MessagesSquare,
+  [ChannelType.MEDIA]: ImageIcon,
 };
 
 function CreateChannelModal({ server, onClose }: { server: Server; onClose: () => void }) {
@@ -328,19 +331,19 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
           </label>
           <label>
             <input type="radio" name="type" checked={type === ChannelType.VOICE} onChange={() => setType(ChannelType.VOICE)} />{" "}
-            🔊 {t("common.server.channel_type_voice")}
+            <Volume2 /> {t("common.server.channel_type_voice")}
           </label>
           <label>
             <input type="radio" name="type" checked={type === ChannelType.STAGE} onChange={() => setType(ChannelType.STAGE)} />{" "}
-            📡 {t("common.server.channel_type_stage")}
+            <Radio /> {t("common.server.channel_type_stage")}
           </label>
           <label>
             <input type="radio" name="type" checked={type === ChannelType.FORUM} onChange={() => setType(ChannelType.FORUM)} />{" "}
-            💬 {t("common.server.channel_type_forum")}
+            <MessagesSquare /> {t("common.server.channel_type_forum")}
           </label>
           <label>
             <input type="radio" name="type" checked={type === ChannelType.MEDIA} onChange={() => setType(ChannelType.MEDIA)} />{" "}
-            🖼️ {t("common.server.channel_type_media")}
+            <ImageIcon /> {t("common.server.channel_type_media")}
           </label>
         </fieldset>
         <label>
@@ -394,11 +397,11 @@ function UserBar() {
         <>
           {voice.canSpeak && (
           <button className={`icon-button ${voice.muted ? "off" : ""}`} onClick={voice.toggleMute} aria-pressed={voice.muted} aria-label={t("common.voice.mute")} title={t("common.voice.mute")}>
-            {voice.muted ? "🔇" : "🎙️"}
+            {voice.muted ? <MicOff /> : <Mic />}
           </button>
           )}
           <button className={`icon-button ${voice.deafened ? "off" : ""}`} onClick={voice.toggleDeafen} aria-pressed={voice.deafened} aria-label={t("common.voice.deafen")} title={t("common.voice.deafen")}>
-            {voice.deafened ? "🔕" : "🎧"}
+            {voice.deafened ? <HeadphoneOff /> : <Headphones />}
           </button>
         </>
       )}
@@ -414,14 +417,14 @@ function UserBar() {
         <ul className="user-menu" role="menu">
           <li role="none">
             <button role="menuitem" onClick={pick(() => openSettings("profile"))}>
-              ✏️ {t("common.profile.edit")}
+              <Pencil /> {t("common.profile.edit")}
             </button>
           </li>
           <hr />
           {["online", "idle", "dnd", "invisible"].map((s) => (
             <li key={s} role="none">
               <button role="menuitemradio" aria-checked={status === s} onClick={pick(() => setStatus(s))}>
-                <span className={`presence-dot ${s}`} aria-hidden="true" /> {t(`common.status.${s}`)} {status === s && "✓"}
+                <span className={`presence-dot ${s}`} aria-hidden="true" /> {t(`common.status.${s}`)} {status === s && <Check className="menu-check" />}
               </button>
             </li>
           ))}
@@ -432,7 +435,7 @@ function UserBar() {
                   setTheme(th);
                   update({ theme: th });
                 })}>
-                🎨 {t(`common.theme.${th}`)} {theme === th && "✓"}
+                <Palette /> {t(`common.theme.${th}`)} {theme === th && <Check className="menu-check" />}
               </button>
             </li>
           ))}
@@ -445,7 +448,7 @@ function UserBar() {
                       setLocale(l.code);
                       update({ locale: l.code });
                     })}>
-                    🌐 {l.code} {locale === l.code && "✓"}
+                    <Globe /> {l.code} {locale === l.code && <Check className="menu-check" />}
                   </button>
                 </li>
               ))}
@@ -454,7 +457,7 @@ function UserBar() {
           <hr />
           <li role="none">
             <button role="menuitem" className="danger" onClick={pick(logout)}>
-              ⎋ {t("common.nav.log_out")}
+              <LogOut /> {t("common.nav.log_out")}
             </button>
           </li>
         </ul>

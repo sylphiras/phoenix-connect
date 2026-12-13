@@ -22,6 +22,7 @@ import { Avatar, ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
 import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
 import { uploadMedia } from "@/lib/settings";
+import { ShieldCheck } from "lucide-react";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -871,7 +872,7 @@ export function AutoModAlert({ message }: { message: Message }) {
   const ch = server?.channels.find((c) => c.id === info.channel_id);
   return (
     <div className="automod-alert" role="note">
-      <strong>🛡️ {t("common.mod.automod")}</strong>{" "}
+      <strong className="with-icon"><ShieldCheck /> {t("common.mod.automod")}</strong>{" "}
       <span>
         {ch
           ? t("common.mod.alert_in", { name: displayName(message.author), rule: info.rule_name ?? "", channel: `#${ch.name}` })
