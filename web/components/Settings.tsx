@@ -767,6 +767,7 @@ function NotificationsSection() {
 /* ---------- Keybinds ---------- */
 
 const KEYBINDS: [string, string[]][] = [
+  ["quick_switcher", ["Ctrl", "K"]],
   ["open_settings", ["Ctrl", ","]],
   ["toggle_mute", ["Ctrl", "Shift", "M"]],
   ["toggle_deafen", ["Ctrl", "Shift", "D"]],

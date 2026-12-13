@@ -27,10 +27,23 @@ interface UiCtx {
   toggleMembers: () => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  /** The Ctrl+K quick switcher. */
+  switcher: boolean;
+  setSwitcher: (v: boolean) => void;
+  /** Message search shown in the side panel, or null. */
+  search: SearchState | null;
+  setSearch: (s: SearchState | null) => void;
   /** The user settings screen, open at a section, or null when closed. */
   settings: string | null;
   openSettings: (section?: string) => void;
   closeSettings: () => void;
+}
+
+export interface SearchState {
+  /** What was typed, including filters like from:name or has:link. */
+  query: string;
+  serverId?: string;
+  channelId?: string;
 }
 
 const Ctx = createContext<UiCtx | null>(null);
@@ -43,6 +56,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [showMembers, setShowMembers] = useState(true);
   const [theme, setThemeState] = useState<Theme>("dark");
   const [settings, setSettings] = useState<string | null>(null);
+  const [search, setSearchState] = useState<SearchState | null>(null);
+  const [switcher, setSwitcher] = useState(false);
+  const setSearch = useCallback((s: SearchState | null) => {
+    setSearchState(s);
+    if (s && isPhone()) setSideOpen(true);
+  }, []);
   const openSettings = useCallback((section?: string) => setSettings(section ?? "account"), []);
   const closeSettings = useCallback(() => setSettings(null), []);
   useEffect(() => {
@@ -73,7 +92,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   return (
-    <Ctx.Provider value={{ navOpen, setNavOpen, sideOpen, setSideOpen, showMembers, toggleMembers, theme, setTheme, settings, openSettings, closeSettings }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ navOpen, setNavOpen, sideOpen, setSideOpen, showMembers, toggleMembers, theme, setTheme, settings, openSettings, closeSettings, search, setSearch, switcher, setSwitcher }}>{children}</Ctx.Provider>
   );
 }
 

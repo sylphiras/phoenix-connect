@@ -4,7 +4,7 @@ use crate::error::ApiResult;
 use crate::ids::{as_string, opt_string};
 use crate::state::AppState;
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, MySqlPool};
 
 #[derive(Debug, Clone, Serialize)]
@@ -526,10 +526,32 @@ pub struct Message {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<serde_json::Value>,
+    pub pinned: bool,
+    /// Mentions as stored (JSON); clients get `mentions`, `mention_roles`, and `mention_everyone`.
+    #[serde(skip)]
+    #[sqlx(rename = "mentions")]
+    pub mentions_json: Option<String>,
+    #[sqlx(skip)]
+    pub mentions: Vec<String>,
+    #[sqlx(skip)]
+    pub mention_roles: Vec<String>,
+    #[sqlx(skip)]
+    pub mention_everyone: bool,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions";
+
+/// Who a message mentions, as stored in `messages.mentions`.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct Mentions {
+    #[serde(default)]
+    pub users: Vec<u64>,
+    #[serde(default)]
+    pub roles: Vec<u64>,
+    #[serde(default)]
+    pub everyone: bool,
+}
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Attachment {
@@ -616,6 +638,12 @@ pub async fn hydrate_messages(
         }
         m.attachments = atts;
         m.embeds = crate::embeds::for_client(state, &m.embeds_json);
+        if let Some(raw) = &m.mentions_json {
+            let parsed: Mentions = serde_json::from_str(raw).unwrap_or_default();
+            m.mentions = parsed.users.iter().map(u64::to_string).collect();
+            m.mention_roles = parsed.roles.iter().map(u64::to_string).collect();
+            m.mention_everyone = parsed.everyone;
+        }
         let thread: Option<(String, u32, bool)> = sqlx::query_as(
             "SELECT c.name, t.message_count, t.archived FROM channels c JOIN threads t ON t.channel_id = c.id \
              WHERE c.id = ? AND c.type = 11",

@@ -20,6 +20,7 @@ import { useApp } from "./AppContext";
 import { CommunityTab } from "./Community";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
+import { InvitesTab, RolesTab } from "./ServerAdmin";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -285,13 +286,15 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "roles" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
   const p = server.permissions;
   const tabs: Tab[] = [];
-  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview", "community", "safety", "automod");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview");
+  if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
   const [tab, setTab] = useState<Tab>(tabs[0] ?? "overview");
@@ -307,6 +310,8 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         </nav>
         <div className="settings-pane">
           {tab === "overview" && <OverviewTab server={server} />}
+          {tab === "roles" && <RolesTab server={server} />}
+          {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}
           {tab === "automod" && <AutoModTab server={server} />}

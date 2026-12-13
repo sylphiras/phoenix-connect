@@ -7,9 +7,9 @@ import { GatewayClient, type GatewayState } from "@/lib/gateway";
 import { initialState, reducer, type Action, type State } from "@/lib/store";
 
 export type View =
-  | { kind: "home"; dmId?: string }
+  | { kind: "home"; dmId?: string; messageId?: string }
   | { kind: "discover" }
-  | { kind: "server"; serverId: string; channelId?: string; threadId?: string };
+  | { kind: "server"; serverId: string; channelId?: string; threadId?: string; messageId?: string };
 
 interface AppCtx {
   state: State;
@@ -78,7 +78,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setView = (v: View) => {
     setViewState(v);
-    localStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    // A message to jump to is a one-off, so don't bring it back after a reload.
+    const { messageId: _drop, ...keep } = v as View & { messageId?: string };
+    void _drop;
+    localStorage.setItem(VIEW_KEY, JSON.stringify(keep));
   };
 
   const setStatus = (s: string) => {

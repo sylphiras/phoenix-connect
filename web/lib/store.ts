@@ -1,4 +1,4 @@
-import type { Channel, Me, Member, Message, Ready, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
+import type { Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
@@ -19,6 +19,8 @@ export interface State {
   events: Record<string, ScheduledEvent[]>;
   /** The latest "starting soon" reminder, until dismissed. */
   reminder: ScheduledEvent | null;
+  /** What I've read in each channel, and unread mentions there. */
+  readStates: Record<string, ReadState>;
 }
 
 export const initialState: State = {
@@ -37,6 +39,7 @@ export const initialState: State = {
   voiceEnabled: false,
   events: {},
   reminder: null,
+  readStates: {},
 };
 
 export type Action =
@@ -74,6 +77,79 @@ function updateUserEverywhere(state: State, u: User): State {
   for (const [k, c] of Object.entries(state.dms))
     dms[k] = c.recipients?.some((r) => r.id === u.id) ? { ...c, recipients: c.recipients.map((r) => (r.id === u.id ? { ...r, ...u } : r)) } : c;
   return { ...state, messages, me, members, dms };
+}
+
+function onMessageCreate(state: State, m: Message): State {
+    const typing = { ...state.typing };
+    if (m.author && typing[m.channel_id]?.[m.author.id]) {
+      typing[m.channel_id] = { ...typing[m.channel_id] };
+      delete typing[m.channel_id][m.author.id];
+    }
+    const next: State = { ...state, typing };
+    if (state.messages[m.channel_id]) {
+      next.messages = { ...state.messages, [m.channel_id]: upsertMessage(state.messages[m.channel_id], m) };
+    }
+    // Bump the channel's last message (used for DM ordering).
+    if (!m.server_id && state.dms[m.channel_id]) {
+      next.dms = { ...state.dms, [m.channel_id]: { ...state.dms[m.channel_id], last_message_id: m.id } };
+    }
+    // A message in a thread: count it, and show it on the message the thread started from.
+    const thread = m.server_id ? state.servers[m.server_id]?.threads?.find((x) => x.id === m.channel_id) : undefined;
+    if (thread?.thread_metadata && m.server_id) {
+      const meta = { ...thread.thread_metadata, message_count: thread.thread_metadata.message_count + 1, archived: false, last_activity_at: m.created_at };
+      const mine = m.author?.id === state.me?.id;
+      const patched = patchServer(next, m.server_id, (s) => ({
+        ...s,
+        threads: (s.threads ?? []).map((x) => (x.id === thread.id ? { ...x, thread_metadata: meta } : x)),
+        joined_threads: mine && !(s.joined_threads ?? []).includes(thread.id) ? [...(s.joined_threads ?? []), thread.id] : s.joined_threads,
+      }));
+      const parentList = thread.parent_id ? patched.messages[thread.parent_id] : undefined;
+      if (parentList && thread.parent_id) {
+        patched.messages = {
+          ...patched.messages,
+          [thread.parent_id]: parentList.map((x) =>
+            x.id === thread.id && x.thread ? { ...x, thread: { ...x.thread, message_count: x.thread.message_count + 1 } } : x,
+          ),
+        };
+      }
+      return patched;
+    }
+    return next;
+}
+
+export function maxId(a: string | undefined, b: string): string {
+  if (!a) return b;
+  return BigInt(a) > BigInt(b) ? a : b;
+}
+
+/** Whether a message pings me: a direct mention, one of my roles, or @everyone. */
+export function mentionsMe(state: State, m: Message): boolean {
+  const me = state.me;
+  if (!me || m.author?.id === me.id) return false;
+  if (m.mentions?.includes(me.id) || m.mention_everyone) return true;
+  if (m.mention_roles?.length && m.server_id) {
+    const mine = state.servers[m.server_id]?.member?.roles ?? [];
+    return m.mention_roles.some((r) => mine.includes(r));
+  }
+  return false;
+}
+
+/** Keep each channel's latest message and my read state current, for unread markers and badges. */
+function trackUnread(state: State, m: Message): State {
+  if (m.pending || (m.type ?? 0) !== 0) return state;
+  let next = state;
+  if (m.server_id && state.servers[m.server_id]?.channels.some((c) => c.id === m.channel_id)) {
+    next = patchServer(next, m.server_id, (s) => ({ ...s, channels: s.channels.map((c) => (c.id === m.channel_id ? { ...c, last_message_id: m.id } : c)) }));
+  }
+  const rs = next.readStates[m.channel_id];
+  if (m.author?.id === state.me?.id) {
+    return { ...next, readStates: { ...next.readStates, [m.channel_id]: { last_read_id: m.id, mention_count: 0 } } };
+  }
+  const dm = !m.server_id && !!state.dms[m.channel_id];
+  if (dm || mentionsMe(state, m)) {
+    return { ...next, readStates: { ...next.readStates, [m.channel_id]: { last_read_id: rs?.last_read_id ?? "0", mention_count: (rs?.mention_count ?? 0) + 1 } } };
+  }
+  return next;
 }
 
 export function reducer(state: State, action: Action): State {
@@ -145,6 +221,7 @@ function applyDispatch(state: State, t: string, d: any): State {
         instanceName: r.instance.name,
         voice: Object.fromEntries((r.voice_states ?? []).map((v) => [v.user_id, v])),
         voiceEnabled: !!r.voice_enabled,
+        readStates: Object.fromEntries((r.read_states ?? []).map((x) => [x.channel_id, { last_read_id: x.last_read_id, mention_count: x.mention_count }])),
       };
     }
     case "SERVER_CREATE": {
@@ -233,44 +310,13 @@ function applyDispatch(state: State, t: string, d: any): State {
         members: { ...state.members, [sid]: state.members[sid].filter((m) => m.user.id !== d.user.id) },
       };
     }
-    case "MESSAGE_CREATE": {
-      const m = d as Message;
-      const typing = { ...state.typing };
-      if (m.author && typing[m.channel_id]?.[m.author.id]) {
-        typing[m.channel_id] = { ...typing[m.channel_id] };
-        delete typing[m.channel_id][m.author.id];
-      }
-      const next: State = { ...state, typing };
-      if (state.messages[m.channel_id]) {
-        next.messages = { ...state.messages, [m.channel_id]: upsertMessage(state.messages[m.channel_id], m) };
-      }
-      // Bump the channel's last message (used for DM ordering).
-      if (!m.server_id && state.dms[m.channel_id]) {
-        next.dms = { ...state.dms, [m.channel_id]: { ...state.dms[m.channel_id], last_message_id: m.id } };
-      }
-      // A message in a thread: count it, and show it on the message the thread started from.
-      const thread = m.server_id ? state.servers[m.server_id]?.threads?.find((x) => x.id === m.channel_id) : undefined;
-      if (thread?.thread_metadata && m.server_id) {
-        const meta = { ...thread.thread_metadata, message_count: thread.thread_metadata.message_count + 1, archived: false, last_activity_at: m.created_at };
-        const mine = m.author?.id === state.me?.id;
-        const patched = patchServer(next, m.server_id, (s) => ({
-          ...s,
-          threads: (s.threads ?? []).map((x) => (x.id === thread.id ? { ...x, thread_metadata: meta } : x)),
-          joined_threads: mine && !(s.joined_threads ?? []).includes(thread.id) ? [...(s.joined_threads ?? []), thread.id] : s.joined_threads,
-        }));
-        const parentList = thread.parent_id ? patched.messages[thread.parent_id] : undefined;
-        if (parentList && thread.parent_id) {
-          patched.messages = {
-            ...patched.messages,
-            [thread.parent_id]: parentList.map((x) =>
-              x.id === thread.id && x.thread ? { ...x, thread: { ...x.thread, message_count: x.thread.message_count + 1 } } : x,
-            ),
-          };
-        }
-        return patched;
-      }
-      return next;
-    }
+    case "MESSAGE_CREATE":
+      return trackUnread(onMessageCreate(state, d as Message), d as Message);
+    case "MESSAGE_ACK":
+      return {
+        ...state,
+        readStates: { ...state.readStates, [d.channel_id]: { last_read_id: maxId(state.readStates[d.channel_id]?.last_read_id, d.message_id), mention_count: 0 } },
+      };
     case "MESSAGE_UPDATE": {
       const m = d as Message;
       const list = state.messages[m.channel_id];
@@ -392,4 +438,28 @@ function applyDispatch(state: State, t: string, d: any): State {
 /** Live events first, then soonest. */
 function sortEvents(list: ScheduledEvent[]): ScheduledEvent[] {
   return [...list].sort((a, b) => b.status - a.status || a.start_at.localeCompare(b.start_at));
+}
+
+/** True when a channel has messages newer than what I've read. */
+export function isUnread(state: State, c: Channel): boolean {
+  if (!c.last_message_id) return false;
+  const rs = state.readStates[c.id];
+  if (!rs) return true;
+  return BigInt(c.last_message_id) > BigInt(rs.last_read_id);
+}
+
+export function mentionCount(state: State, channelId: string): number {
+  return state.readStates[channelId]?.mention_count ?? 0;
+}
+
+/** Unread and mention totals for a server, counting only channels I can see. */
+export function serverUnread(state: State, s: Server): { unread: boolean; mentions: number } {
+  let unread = false;
+  let mentions = 0;
+  for (const c of s.channels) {
+    if (c.type === 2 || c.type === 4 || c.type === 13) continue;
+    if (isUnread(state, c)) unread = true;
+    mentions += mentionCount(state, c.id);
+  }
+  return { unread, mentions };
 }

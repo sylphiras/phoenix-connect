@@ -9,11 +9,13 @@ import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
 import { ServerSettings } from "./Moderation";
+import { ChannelSettings } from "./ServerAdmin";
 import { SidebarThreads } from "./Threads";
 import { EventsButton } from "./Events";
 import { useVoice } from "@/lib/voice";
 import { THEMES, useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
+import { isUnread, mentionCount } from "@/lib/store";
 
 export function Sidebar() {
   const { view } = useApp();
@@ -34,7 +36,7 @@ export function dmName(c: Channel, meId: string | undefined): string {
 
 function HomeSidebar() {
   const { state, view, setView } = useApp();
-  const { setNavOpen: closeNav } = useUi();
+  const { setNavOpen: closeNav, setSwitcher } = useUi();
   const { t } = useT();
   const dms = useMemo(
     () =>
@@ -47,7 +49,9 @@ function HomeSidebar() {
   return (
     <>
       <header className="sidebar-header">
-        <h2>{state.instanceName}</h2>
+        <button className="find-button" onClick={() => setSwitcher(true)}>
+          {t("common.switcher.find")}
+        </button>
       </header>
       <nav className="channel-list" aria-label={t("common.nav.direct_messages")}>
         <button
@@ -67,7 +71,7 @@ function HomeSidebar() {
             return (
               <li key={c.id}>
                 <button
-                  className={`channel dm ${active ? "active" : ""}`}
+                  className={`channel dm ${active ? "active" : ""} ${!active && isUnread(state, c) ? "unread" : ""}`}
                   onClick={() => {
                     setView({ kind: "home", dmId: c.id });
                     closeNav(false);
@@ -76,6 +80,7 @@ function HomeSidebar() {
                 >
                   <Avatar user={other} size={28} status={other ? state.presences[other.id] ?? "offline" : undefined} />
                   <span className="truncate">{dmName(c, meId)}</span>
+                  <MentionBadge count={mentionCount(state, c.id)} />
                 </button>
               </li>
             );
@@ -94,6 +99,8 @@ function ServerSidebar({ serverId }: { serverId: string }) {
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
   const [modal, setModal] = useState<"invite" | "channel" | "settings" | null>(null);
+  const [editing, setEditing] = useState<Channel | null>(null);
+  const canManageChannels = !!server && has(server.permissions, Perm.MANAGE_CHANNELS);
 
   const groups = useMemo(() => {
     if (!server) return [];
@@ -159,7 +166,16 @@ function ServerSidebar({ serverId }: { serverId: string }) {
         <EventsButton server={server} />
         {groups.map(({ cat, items }) => (
           <div key={cat?.id ?? "loose"}>
-            {cat && <h3 className="category">{cat.name}</h3>}
+            {cat && (
+              <h3 className="category">
+                <span className="truncate">{cat.name}</span>
+                {canManageChannels && (
+                  <button className="icon-button channel-gear" onClick={() => setEditing(cat)} aria-label={t("common.channel.edit", { name: cat.name ?? "" })} title={t("common.channel.edit", { name: cat.name ?? "" })}>
+                    ⚙
+                  </button>
+                )}
+              </h3>
+            )}
             <ul>
               {items.map((c) => {
                 const active = view.kind === "server" && view.channelId === c.id;
@@ -167,7 +183,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 return (
                   <li key={c.id}>
                     <button
-                      className={`channel ${active ? "active" : ""}`}
+                      className={`channel ${active ? "active" : ""} ${!voice && !active && isUnread(state, c) ? "unread" : ""}`}
                       onClick={() => {
                         setView({ kind: "server", serverId, channelId: c.id });
                         closeNav(false);
@@ -180,7 +196,13 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                         {CHANNEL_ICONS[c.type] ?? "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
+                      <MentionBadge count={mentionCount(state, c.id)} />
                     </button>
+                    {canManageChannels && (
+                      <button className="icon-button channel-gear" onClick={() => setEditing(c)} aria-label={t("common.channel.edit", { name: c.name ?? "" })} title={t("common.channel.edit", { name: c.name ?? "" })}>
+                        ⚙
+                      </button>
+                    )}
                     {voice && <VoiceChannelMembers channelId={c.id} />}
                     <SidebarThreads server={server} channel={c} />
                   </li>
@@ -193,6 +215,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
       {modal === "settings" && <ServerSettings server={server} onClose={() => setModal(null)} />}
+      {editing && <ChannelSettings server={server} channel={server.channels.find((c) => c.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -308,6 +331,16 @@ function CreateChannelModal({ server, onClose }: { server: Server; onClose: () =
         </button>
       </form>
     </Modal>
+  );
+}
+
+export function MentionBadge({ count }: { count: number }) {
+  const { t } = useT();
+  if (!count) return null;
+  return (
+    <span className="mention-badge" aria-label={t("common.unread.mentions", { count })}>
+      {count > 99 ? "99+" : count}
+    </span>
   );
 }
 

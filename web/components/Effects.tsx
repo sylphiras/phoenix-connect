@@ -96,7 +96,10 @@ export function Effects() {
     const key = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
-      if (e.key === ",") {
+      if (e.key.toLowerCase() === "k" && !e.shiftKey) {
+        e.preventDefault();
+        ui.setSwitcher(!ui.switcher);
+      } else if (e.key === ",") {
         e.preventDefault();
         if (ui.settings) ui.closeSettings();
         else ui.openSettings();

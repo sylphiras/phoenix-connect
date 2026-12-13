@@ -380,6 +380,41 @@ check(await refused(() => call("POST", "/users/@me/channels", a.token, { recipie
 check(await refused(() => call("DELETE", "/users/@me", dana.token, { password: "wrong" })), "deleting your account needs your password");
 await call("DELETE", "/users/@me", dana.token, { password: "correct horse battery" });
 check((await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${dana.token}` } })).status === 401, "deleting your account signs you out everywhere");
+// Mentions, unread state, pins, and search
+const ping = await call("POST", `/channels/${general.id}/messages`, a.token, { content: `hey <@${b.user.id}> look at this https://example.com/x` });
+const pingEv = await gb.next("MESSAGE_CREATE", (m) => m.id === ping.id);
+check(pingEv.mentions.includes(b.user.id) && !pingEv.mention_everyone, "mentions are parsed when you send");
+await new Promise((r) => setTimeout(r, 300));
+const ready2 = await call("GET", "/users/@me", b.token).then(() => gateway(b.token));
+const rs = ready2.ready.read_states.find((x) => x.channel_id === general.id);
+check(rs && rs.mention_count >= 1, "mentioned people get a mention badge");
+ready2.ws.close();
+await call("POST", `/channels/${general.id}/messages/${ping.id}/ack`, b.token);
+const ackEv = await gb.next("MESSAGE_ACK", (x) => x.channel_id === general.id);
+check(ackEv.message_id === ping.id, "reading a channel clears it on all your devices");
+const ready3 = await gateway(b.token);
+check(ready3.ready.read_states.find((x) => x.channel_id === general.id).mention_count === 0, "the mention badge clears once read");
+ready3.ws.close();
+const everyoneMsg = await call("POST", `/channels/${general.id}/messages`, b.token, { content: "@everyone hello" });
+check(everyoneMsg.mention_everyone === false, "@everyone needs permission");
+await call("PUT", `/channels/${general.id}/pins/${ping.id}`, a.token);
+const pinUpd = await gb.next("MESSAGE_UPDATE", (m) => m.id === ping.id && m.pinned);
+const pinSys = await gb.next("MESSAGE_CREATE", (m) => m.type === 6 && m.reply_to_id === ping.id);
+check(pinUpd.pinned && pinSys, "pinning a message tells everyone");
+let pinDenied = false;
+try { await call("PUT", `/channels/${general.id}/pins/${everyoneMsg.id}`, b.token); } catch { pinDenied = true; }
+check(pinDenied, "pinning needs Manage Messages");
+const pinList = await call("GET", `/channels/${general.id}/pins`, b.token);
+check(pinList.length === 1 && pinList[0].id === ping.id, "pinned messages list");
+const foundWords = await call("GET", `/servers/${server.id}/messages/search?q=look`, b.token);
+check(foundWords.total >= 1 && foundWords.messages.some((m) => m.id === ping.id), "search finds messages by words");
+const foundLinks = await call("GET", `/servers/${server.id}/messages/search?has=link&author_id=${a.user.id}`, b.token);
+check(foundLinks.messages.every((m) => m.author.id === a.user.id) && foundLinks.messages.some((m) => m.id === ping.id), "search filters by author and links");
+const foundMention = await call("GET", `/servers/${server.id}/messages/search?mentions=${b.user.id}`, b.token);
+check(foundMention.messages.some((m) => m.id === ping.id), "search finds mentions of you");
+await call("DELETE", `/channels/${general.id}/pins/${ping.id}`, a.token);
+check((await call("GET", `/channels/${general.id}/pins`, b.token)).length === 0, "unpinning works");
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");

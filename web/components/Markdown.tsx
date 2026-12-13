@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { ChannelMention, RoleMention, UserMention } from "./Mention";
 
 // A small, safe Markdown subset for chat. It builds React elements (never raw HTML),
 // so message content can't inject markup or scripts.
@@ -6,6 +7,10 @@ import { Fragment, type ReactNode } from "react";
 
 const INLINE: [RegExp, (m: RegExpExecArray, key: number) => ReactNode][] = [
   [/`([^`\n]+)`/, (m, k) => <code key={k}>{m[1]}</code>],
+  [/<@!?(\d+)>/, (m, k) => <UserMention key={k} id={m[1]} />],
+  [/<@&(\d+)>/, (m, k) => <RoleMention key={k} id={m[1]} />],
+  [/<#(\d+)>/, (m, k) => <ChannelMention key={k} id={m[1]} />],
+  [/@(everyone|here)\b/, (m, k) => <span key={k} className="mention">{m[0]}</span>],
   [/\*\*([\s\S]+?)\*\*/, (m, k) => <strong key={k}>{inline(m[1])}</strong>],
   [/__([\s\S]+?)__/, (m, k) => <u key={k}>{inline(m[1])}</u>],
   [/\*([^*\n]+)\*/, (m, k) => <em key={k}>{inline(m[1])}</em>],

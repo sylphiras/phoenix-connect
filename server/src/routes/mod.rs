@@ -8,6 +8,7 @@ pub mod messages;
 pub mod misc;
 pub mod moderation;
 pub mod profile;
+pub mod reading;
 pub mod servers;
 pub mod threads;
 pub mod users;
@@ -195,6 +196,25 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(messages::react).delete(messages::unreact),
         )
         // Files and link previews
+        // Read states, pins, and search
+        .route(
+            "/channels/{channel_id}/messages/{message_id}/ack",
+            post(reading::ack),
+        )
+        .route("/servers/{server_id}/ack", post(reading::ack_server))
+        .route("/channels/{channel_id}/pins", get(reading::pins))
+        .route(
+            "/channels/{channel_id}/pins/{message_id}",
+            put(reading::pin).delete(reading::unpin),
+        )
+        .route(
+            "/channels/{channel_id}/messages/search",
+            get(reading::search_channel),
+        )
+        .route(
+            "/servers/{server_id}/messages/search",
+            get(reading::search_server),
+        )
         .route(
             "/channels/{channel_id}/attachments",
             post(attachments::upload).layer(axum::extract::DefaultBodyLimit::max(upload_limit)),

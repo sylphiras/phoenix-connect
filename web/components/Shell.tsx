@@ -17,6 +17,8 @@ import { MobileTabs } from "./MobileTabs";
 import { ProfileProvider } from "./Profile";
 import { ServerRail } from "./ServerRail";
 import { UserSettings } from "./Settings";
+import { SearchPanel } from "./Search";
+import { QuickSwitcher } from "./QuickSwitcher";
 import { Sidebar } from "./Sidebar";
 import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
@@ -132,9 +134,11 @@ function Layout() {
     }
   }
 
+  if (ui.search && view.kind !== "discover") members = <SearchPanel key={JSON.stringify(ui.search)} search={ui.search} />;
+
   return (
     <div
-      className={`app ${ui.navOpen ? "nav-open" : ""} ${ui.sideOpen ? "side-open" : ""} ${members && !threadId && !ui.showMembers ? "hide-members" : ""} ${members ? "" : "no-side"}`}
+      className={`app ${ui.navOpen ? "nav-open" : ""} ${ui.sideOpen ? "side-open" : ""} ${members && !threadId && !ui.search && !ui.showMembers ? "hide-members" : ""} ${members ? "" : "no-side"}`}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
@@ -169,6 +173,7 @@ function Layout() {
       <EventReminder />
       <Effects />
       {ui.settings && <UserSettings />}
+      {ui.switcher && <QuickSwitcher onClose={() => ui.setSwitcher(false)} />}
     </div>
   );
 }

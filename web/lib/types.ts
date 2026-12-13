@@ -40,7 +40,16 @@ export interface UserSettings {
   dm_from_server_members?: boolean;
   friend_requests?: { everyone?: boolean; mutual_friends?: boolean; mutual_servers?: boolean };
   notifications?: { desktop?: boolean; sounds?: boolean; mentions_only?: boolean };
+  /** Server rail order and folders. A folder with id null is a server on its own. */
+  server_folders?: ServerFolder[];
   voice?: { input_device?: string; output_device?: string; noise_suppression?: boolean; echo_cancellation?: boolean; auto_gain?: boolean };
+}
+
+export interface ServerFolder {
+  id: string | null;
+  name?: string | null;
+  color?: number | null;
+  server_ids: Id[];
 }
 
 export interface Session {
@@ -75,6 +84,7 @@ export interface Channel {
   slowmode_seconds: number;
   owner_id: Id | null;
   last_message_id: Id | null;
+  permission_overwrites?: { id: Id; type: number; allow: string; deny: string }[];
   recipients?: User[];
   available_tags?: ForumTag[];
   default_sort?: number;
@@ -238,7 +248,7 @@ export interface Embed {
   image?: string;
 }
 
-export const MessageType = { DEFAULT: 0, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
+export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
 
 export interface Message {
   id: Id;
@@ -256,6 +266,15 @@ export interface Message {
   thread?: { id: Id; name: string; message_count: number; archived: boolean };
   nonce?: string | null;
   pending?: boolean;
+  pinned?: boolean;
+  mentions?: Id[];
+  mention_roles?: Id[];
+  mention_everyone?: boolean;
+}
+
+export interface ReadState {
+  last_read_id: Id;
+  mention_count: number;
 }
 
 export interface Relationship {
@@ -287,6 +306,7 @@ export interface Ready {
   voice_states: VoiceState[];
   voice_enabled: boolean;
   instance: { name: string; version: string };
+  read_states?: ({ channel_id: Id } & ReadState)[];
 }
 
 export const Perm = {
@@ -313,6 +333,7 @@ export const Perm = {
   SEND_MESSAGES: 1n << 11n,
   MANAGE_MESSAGES: 1n << 13n,
   MANAGE_ROLES: 1n << 28n,
+  MENTION_EVERYONE: 1n << 17n,
 } as const;
 
 export function has(perms: string | undefined, bit: bigint): boolean {
