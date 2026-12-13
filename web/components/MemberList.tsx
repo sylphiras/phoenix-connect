@@ -7,6 +7,7 @@ import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { useProfile } from "./Profile";
+import { Crown, Hourglass } from "lucide-react";
 
 export function MemberList({ server }: { server: Server }) {
   const { state, dispatch } = useApp();
@@ -60,12 +61,12 @@ export function MemberList({ server }: { server: Server }) {
                 </span>
                 {timedOut(m) && (
                   <span title={t("common.mod.timeout")} aria-label={t("common.mod.timeout")}>
-                    ⏳
+                    <Hourglass />
                   </span>
                 )}
                 {server.owner_id === m.user.id && (
                   <span title="Server owner" aria-label="Server owner">
-                    👑
+                    <Crown className="owner-crown" />
                   </span>
                 )}
                 </button>

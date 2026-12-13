@@ -9,6 +9,7 @@ import { ChannelType, displayName, has, Perm, type Channel, type CustomEmoji, ty
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
+import { Check, ChevronDown, ChevronUp, Slash, SmilePlus, X } from "lucide-react";
 
 /** Every permission people can set, grouped like the settings screens people know. Keys match locale keys. */
 export const PERM_GROUPS: { group: string; perms: [string, number][] }[] = [
@@ -115,10 +116,10 @@ export function RolesTab({ server }: { server: Server }) {
               {r.id !== server.id && (
                 <span className="role-move">
                   <button className="icon-button" onClick={() => move(r, 1)} aria-label={t("common.roles.move_up")} title={t("common.roles.move_up")}>
-                    ▲
+                    <ChevronUp />
                   </button>
                   <button className="icon-button" onClick={() => move(r, -1)} aria-label={t("common.roles.move_down")} title={t("common.roles.move_down")}>
-                    ▼
+                    <ChevronDown />
                   </button>
                 </span>
               )}
@@ -551,7 +552,7 @@ function ChannelPermissions({ server, channel }: { server: Server; channel: Chan
                     <span className="tri" role="radiogroup" aria-label={t(`common.perms.${k}`)}>
                       {(["deny", "neutral", "allow"] as const).map((x) => (
                         <button key={x} role="radio" aria-checked={v === x} className={`tri-${x} ${v === x ? "active" : ""}`} onClick={() => set(n, x)} title={t(`common.channel.${x}`)} aria-label={t(`common.channel.${x}`)}>
-                          {x === "deny" ? "✕" : x === "allow" ? "✓" : "/"}
+                          {x === "deny" ? <X /> : x === "allow" ? <Check /> : <Slash />}
                         </button>
                       ))}
                     </span>
@@ -589,7 +590,7 @@ function ChannelPermissions({ server, channel }: { server: Server; channel: Chan
   );
 }
 
-/** Server settings → Emoji: upload, rename, and remove custom emoji. */
+/** Server settings: Emoji tab: upload, rename, and remove custom emoji. */
 export function EmojiTab({ server }: { server: Server }) {
   const { t } = useT();
   const { dispatch } = useApp();
@@ -633,7 +634,7 @@ export function EmojiTab({ server }: { server: Server }) {
       {error && <p className="error" role="alert">{error}</p>}
       {emojis.length === 0 ? (
         <div className="empty-state">
-          <span aria-hidden="true">😶</span>
+          <SmilePlus aria-hidden="true" />
           <p>{t("common.emoji_admin.none")}</p>
         </div>
       ) : (
@@ -678,7 +679,7 @@ function EmojiRow({ server, emoji, onError }: { server: Server; emoji: CustomEmo
       </td>
       <td>
         <button className="icon-button danger" onClick={() => api("DELETE", `/servers/${server.id}/emojis/${emoji.id}`).catch(() => {})} aria-label={t("common.emoji_admin.delete", { name: emoji.name })} title={t("common.emoji_admin.delete", { name: emoji.name })}>
-          ✕
+          <X />
         </button>
       </td>
     </tr>

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { Logo } from "./Logo";
 
 interface Instance {
   name: string;
@@ -71,7 +72,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <main className="auth">
       <form className="auth-card stack" onSubmit={submit} aria-labelledby="auth-title">
-        <div className="auth-logo" aria-hidden="true">🔥</div>
+        <div className="auth-logo" aria-hidden="true"><Logo size={56} /></div>
         <h1 id="auth-title">{title}</h1>
         {instance && <p className="muted">{instance.name}</p>}
         {owner && <p className="notice">{t("common.auth.owner_hint")}</p>}

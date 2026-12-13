@@ -4,6 +4,7 @@ import { useT } from "@/lib/i18n";
 import { useUi } from "@/lib/ui";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
+import { Compass, House, Users } from "lucide-react";
 
 /** Phones: the bottom bar under the server and channel drawer. */
 export function MobileTabs() {
@@ -12,9 +13,9 @@ export function MobileTabs() {
   const ui = useUi();
   const incoming = Object.values(state.relationships).filter((r) => r.type === 3).length;
   const tabs = [
-    { key: "servers", icon: "🏠", label: t("common.nav.tab_home"), active: view.kind !== "discover" && !ui.settings, go: () => view.kind === "discover" && setView({ kind: "home" }) },
-    { key: "friends", icon: "👥", label: t("common.nav.tab_friends"), active: false, badge: incoming, go: () => { setView({ kind: "home" }); ui.setNavOpen(false); } },
-    { key: "discover", icon: "🧭", label: t("common.nav.tab_discover"), active: view.kind === "discover", go: () => setView({ kind: "discover" }) },
+    { key: "servers", icon: <House />, label: t("common.nav.tab_home"), active: view.kind !== "discover" && !ui.settings, go: () => view.kind === "discover" && setView({ kind: "home" }) },
+    { key: "friends", icon: <Users />, label: t("common.nav.tab_friends"), active: false, badge: incoming, go: () => { setView({ kind: "home" }); ui.setNavOpen(false); } },
+    { key: "discover", icon: <Compass />, label: t("common.nav.tab_discover"), active: view.kind === "discover", go: () => setView({ kind: "discover" }) },
   ];
   return (
     <nav className="mobile-tabs" aria-label={t("common.nav.tabs")}>

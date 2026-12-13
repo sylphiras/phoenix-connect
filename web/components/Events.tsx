@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n";
 import { ChannelType, EventStatus, EventType, has, Perm, type ScheduledEvent, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Modal } from "./Modal";
+import { CalendarDays, Check, CircleDot, MapPin, Radio, Star, Volume2, X } from "lucide-react";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
@@ -31,7 +32,7 @@ function useEvents(server: Server) {
   return state.events[server.id];
 }
 
-/** "📅 N Events" at the top of the channel list. */
+/** "N Events" at the top of the channel list. */
 export function EventsButton({ server }: { server: Server }) {
   const { t } = useT();
   const events = useEvents(server);
@@ -41,7 +42,7 @@ export function EventsButton({ server }: { server: Server }) {
     <>
       <button className={`channel events-button ${live ? "live" : ""}`} onClick={() => setOpen(true)}>
         <span className="channel-icon" aria-hidden="true">
-          📅
+          <CalendarDays />
         </span>
         <span className="truncate">{live ? t("common.events.live_now", { name: live.name }) : t("common.events.count", { count: events?.length ?? 0 })}</span>
       </button>
@@ -88,13 +89,13 @@ function EventCard({ server, event: e, onEdit }: { server: Server; event: Schedu
   return (
     <li className={`event-card ${live ? "live" : ""}`}>
       <div className="row">
-        <span className={`event-when ${live ? "live" : ""}`}>{live ? `🔴 ${t("common.events.live")}` : when(e.start_at)}</span>
+        <span className={`event-when ${live ? "live" : ""}`}>{live ? <><CircleDot className="live-dot" /> {t("common.events.live")}</> : when(e.start_at)}</span>
         {e.recurrence > 0 && <span className="tag-chip">{t(`common.events.repeat_${e.recurrence}`)}</span>}
       </div>
       <strong className="event-name">{e.name}</strong>
       {e.description && <p className="muted small event-desc">{e.description}</p>}
       <span className="muted small">
-        {e.entity_type === EventType.EXTERNAL ? `📍 ${e.location}` : `${e.entity_type === EventType.STAGE ? "📡" : "🔊"} ${channel?.name ?? "?"}`} ·{" "}
+        {e.entity_type === EventType.EXTERNAL ? <><MapPin /> {e.location}</> : <>{e.entity_type === EventType.STAGE ? <Radio /> : <Volume2 />} {channel?.name ?? "?"}</>} ·{" "}
         {t("common.events.interested_count", { count: e.user_count })}
       </span>
       <div className="row wrap">
@@ -103,7 +104,7 @@ function EventCard({ server, event: e, onEdit }: { server: Server; event: Schedu
           aria-pressed={!!e.me}
           onClick={() => act(api(e.me ? "DELETE" : "PUT", `/servers/${server.id}/events/${e.id}/users/@me`))}
         >
-          {e.me ? "✓ " : "☆ "}
+          {e.me ? <Check /> : <Star />}{" "}
           {t("common.events.interested")}
         </button>
         {live && channel && (
@@ -180,9 +181,9 @@ function EventForm({ server, event, onClose }: { server: Server; event?: Schedul
         <fieldset className="row wrap">
           <legend>{t("common.events.where")}</legend>
           {[
-            [EventType.STAGE, "📡", "common.events.type_stage"],
-            [EventType.VOICE, "🔊", "common.events.type_voice"],
-            [EventType.EXTERNAL, "📍", "common.events.type_external"],
+            [EventType.STAGE, <Radio key="s" />, "common.events.type_stage"],
+            [EventType.VOICE, <Volume2 key="v" />, "common.events.type_voice"],
+            [EventType.EXTERNAL, <MapPin key="e" />, "common.events.type_external"],
           ].map(([k, icon, label]) => (
             <label key={k as number} className="check">
               <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k as number)} /> {icon} {t(label as string)}
@@ -263,7 +264,7 @@ export function EventReminder() {
   return (
     <div className="toast" role="status">
       <span>
-        📅 {t("common.events.reminder", { name: e.name, time: new Date(e.start_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) })}
+        <CalendarDays /> {t("common.events.reminder", { name: e.name, time: new Date(e.start_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) })}
       </span>
       {e.channel_id && (
         <button
@@ -277,7 +278,7 @@ export function EventReminder() {
         </button>
       )}
       <button className="icon-button" onClick={() => dispatch({ type: "dismiss_reminder" })} aria-label={t("common.actions.cancel")}>
-        ✕
+        <X />
       </button>
     </div>
   );

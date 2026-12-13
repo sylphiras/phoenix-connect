@@ -8,6 +8,7 @@ import { displayName, has, Perm, type Channel, type Message } from "@/lib/types"
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
+import { Paperclip, Pin, X } from "lucide-react";
 
 /** Header button with a popover of pinned messages. */
 export function PinsButton({ channel }: { channel: Channel }) {
@@ -21,7 +22,7 @@ export function PinsButton({ channel }: { channel: Channel }) {
   return (
     <div className="pins-anchor">
       <button className={`icon-button pins-button ${open ? "on" : ""}`} onClick={() => setOpen(!open)} aria-expanded={open} title={t("common.pins.title")} aria-label={t("common.pins.title")}>
-        📌
+        <Pin />
       </button>
       {open && <PinsPopover channel={channel} onClose={() => setOpen(false)} />}
     </div>
@@ -74,13 +75,13 @@ function PinsPopover({ channel, onClose }: { channel: Channel; onClose: () => vo
   return (
     <div className="popover-panel pins-popover" ref={ref} role="dialog" aria-label={t("common.pins.title")}>
       <header>
-        <h3>📌 {t("common.pins.title")}</h3>
+        <h3 className="with-icon"><Pin /> {t("common.pins.title")}</h3>
       </header>
       <div className="popover-scroll">
         {pins === null && <p className="muted center">{t("common.pins.loading")}</p>}
         {pins?.length === 0 && (
           <div className="empty-state">
-            <span aria-hidden="true">📌</span>
+            <Pin aria-hidden="true" />
             <p>{t("common.pins.empty")}</p>
           </div>
         )}
@@ -92,7 +93,7 @@ function PinsPopover({ channel, onClose }: { channel: Channel; onClose: () => vo
                 <button onClick={() => jump(m)}>{t("common.pins.jump")}</button>
                 {canManage && (
                   <button className="danger" onClick={() => api("DELETE", `/channels/${channel.id}/pins/${m.id}`).catch(() => {})} aria-label={t("common.pins.unpin")} title={t("common.pins.unpin")}>
-                    ✕
+                    <X />
                   </button>
                 )}
               </div>
@@ -118,9 +119,9 @@ export function ResultMessage({ message: m, channelName }: { message: Message; c
           </time>
         </div>
         <div className="message-content">
-          <Markdown text={m.content || m.forwarded?.content || (m.poll ? `📊 ${m.poll.question}` : "")} />
+          <Markdown text={m.content || m.forwarded?.content || (m.poll ? m.poll.question : "")} />
         </div>
-        {m.attachments.length > 0 && <div className="muted small">📎 {m.attachments.map((a) => a.filename).join(", ")}</div>}
+        {m.attachments.length > 0 && <div className="muted small with-icon"><Paperclip /> {m.attachments.map((a) => a.filename).join(", ")}</div>}
       </div>
     </div>
   );

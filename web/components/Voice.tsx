@@ -9,6 +9,7 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { dmName } from "./Sidebar";
+import { Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
 
 function VideoTrack({ pub, label }: { pub: TrackPublication; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -52,10 +53,10 @@ function Tile({ p, screen, actions }: { p: Participant; screen?: boolean; action
         <span className="truncate">
           {name} {isLocal && <span className="muted">{t("common.voice.you")}</span>}
         </span>
-        {micMuted && !screen && <span aria-label={t("common.voice.mute")} title={t("common.voice.mute")}>🔇</span>}
+        {micMuted && !screen && <span aria-label={t("common.voice.mute")} title={t("common.voice.mute")}><MicOff /></span>}
         {!isLocal && !screen && (
           <button className="icon-button" onClick={() => setShowVolume(!showVolume)} aria-label={t("common.voice.volume", { name })} title={t("common.voice.volume", { name })}>
-            🔈
+            <Volume1 />
           </button>
         )}
         {actions}
@@ -84,26 +85,26 @@ export function VoiceControls({ compact = false }: { compact?: boolean }) {
     <div className={`voice-controls ${compact ? "compact" : ""}`} role="toolbar" aria-label={t("common.voice.connected")}>
       {v.stage && !compact && <StageButtons />}
       {v.canSpeak && <button onClick={v.toggleMute} aria-pressed={v.muted} className={v.muted ? "off" : ""} title={t(v.muted ? "common.voice.unmute" : "common.voice.mute")} aria-label={t(v.muted ? "common.voice.unmute" : "common.voice.mute")}>
-        {v.muted ? "🔇" : "🎙️"}
+        {v.muted ? <MicOff /> : <Mic />}
       </button>}
       <button onClick={v.toggleDeafen} aria-pressed={v.deafened} className={v.deafened ? "off" : ""} title={t(v.deafened ? "common.voice.undeafen" : "common.voice.deafen")} aria-label={t(v.deafened ? "common.voice.undeafen" : "common.voice.deafen")}>
-        {v.deafened ? "🙉" : "🎧"}
+        {v.deafened ? <HeadphoneOff /> : <Headphones />}
       </button>
       {!compact && v.canSpeak && (
         <>
           <button onClick={v.toggleCamera} aria-pressed={v.camera} className={v.camera ? "on" : ""} title={t(v.camera ? "common.voice.camera_off" : "common.voice.camera_on")} aria-label={t(v.camera ? "common.voice.camera_off" : "common.voice.camera_on")}>
-            📷
+            <Video />
           </button>
           <button onClick={v.toggleScreen} aria-pressed={v.screen} className={v.screen ? "on" : ""} title={t(v.screen ? "common.voice.stop_sharing" : "common.voice.share_screen")} aria-label={t(v.screen ? "common.voice.stop_sharing" : "common.voice.share_screen")}>
-            🖥️
+            <MonitorUp />
           </button>
         </>
       )}
       <button onClick={() => setSettings(true)} title={t("common.voice.settings")} aria-label={t("common.voice.settings")}>
-        ⚙️
+        <Settings />
       </button>
       <button onClick={v.leave} className="danger-bg" title={t("common.voice.leave")} aria-label={t("common.voice.leave")}>
-        📞
+        <PhoneOff />
       </button>
       {settings && <VoiceSettingsModal onClose={() => setSettings(false)} />}
     </div>
@@ -132,7 +133,7 @@ function StageButtons() {
         </button>
       )}
       <button className={`stage-button ${raised ? "on" : ""}`} aria-pressed={raised} onClick={() => v.raiseHand(!raised)}>
-        ✋ {t(raised ? "common.stage.lower_hand" : "common.stage.request_to_speak")}
+        <Hand /> {t(raised ? "common.stage.lower_hand" : "common.stage.request_to_speak")}
       </button>
     </>
   );
@@ -187,7 +188,7 @@ function StageView({ channel }: { channel: Channel }) {
             <li key={s.user_id} className={raised ? "raised" : ""}>
               <Avatar user={u} size={40} />
               <span className="truncate">{u ? displayName(u) : "…"}</span>
-              {raised && <span title={t("common.stage.hand_raised")} aria-label={t("common.stage.hand_raised")}>✋</span>}
+              {raised && <span title={t("common.stage.hand_raised")} aria-label={t("common.stage.hand_raised")}><Hand /></span>}
               {v.moderator && s.user_id !== state.me?.id && (
                 <button className="stage-mini" onClick={() => v.setSuppress(s.user_id, false)}>
                   {t("common.stage.invite_to_speak")}
@@ -288,10 +289,10 @@ export function VoiceChannelMembers({ channelId }: { channelId: string }) {
           <li key={s.user_id} className={v.speaking.has(s.user_id) ? "speaking" : ""}>
             <Avatar user={u} size={20} />
             <span className="truncate">{u ? displayName(u) : "…"}</span>
-            {s.request_to_speak_timestamp && <span aria-label="✋">✋</span>}
+            {s.request_to_speak_timestamp && <Hand aria-label="Hand raised" />}
             {s.self_stream && <span className="live-badge">LIVE</span>}
-            {s.self_video && <span aria-hidden="true">📷</span>}
-            {s.suppress ? null : s.self_deaf ? <span aria-hidden="true">🙉</span> : s.self_mute ? <span aria-hidden="true">🔇</span> : null}
+            {s.self_video && <Video aria-hidden="true" />}
+            {s.suppress ? null : s.self_deaf ? <HeadphoneOff aria-hidden="true" /> : s.self_mute ? <MicOff aria-hidden="true" /> : null}
           </li>
         );
       })}

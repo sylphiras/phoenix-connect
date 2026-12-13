@@ -8,6 +8,8 @@ import { useUi, type SearchState } from "@/lib/ui";
 import type { Channel, Message, Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { ResultMessage } from "./Pins";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { Search as SearchIcon } from "lucide-react";
 
 const HAS = ["link", "file", "image", "video", "embed"];
 
@@ -32,7 +34,7 @@ export function SearchBox({ channel }: { channel: Channel }) {
         title={t("common.search.hint")}
       />
       <span className="search-icon" aria-hidden="true">
-        🔍
+        <SearchIcon />
       </span>
     </form>
   );
@@ -136,7 +138,7 @@ export function SearchPanel({ search }: { search: SearchState }) {
       <header className="search-panel-header">
         <strong>{result ? t("common.search.count", { count: result.total }) : t("common.search.searching")}</strong>
         <button className="icon-button" onClick={() => ui.setSearch(null)} aria-label={t("common.search.close")} title={t("common.search.close")}>
-          ✕
+          <X />
         </button>
       </header>
       <p className="muted small search-query">“{search.query}”</p>
@@ -147,7 +149,7 @@ export function SearchPanel({ search }: { search: SearchState }) {
       )}
       {result?.messages.length === 0 && !error && (
         <div className="empty-state">
-          <span aria-hidden="true">🔍</span>
+          <SearchIcon aria-hidden="true" />
           <p>{t("common.search.none")}</p>
         </div>
       )}
@@ -164,13 +166,13 @@ export function SearchPanel({ search }: { search: SearchState }) {
       {pages > 1 && (
         <nav className="row pager" aria-label={t("common.search.pages")}>
           <button disabled={page === 0} onClick={() => setPage(page - 1)}>
-            ←
+            <ArrowLeft />
           </button>
           <span className="muted small">
             {page + 1} / {pages}
           </span>
           <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-            →
+            <ArrowRight />
           </button>
         </nav>
       )}

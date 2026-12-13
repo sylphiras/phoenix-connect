@@ -8,6 +8,7 @@ import { useSettings } from "@/lib/settings";
 import type { Channel, NotifyLevel, NotifyOverride, Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Modal } from "./Modal";
+import { Bell, BellOff } from "lucide-react";
 
 const LEVELS: NotifyLevel[] = ["all", "mentions", "none"];
 
@@ -84,7 +85,7 @@ export function ChannelNotifyButton({ channel }: { channel: Channel }) {
   return (
     <div className="pins-anchor" ref={ref}>
       <button className={`icon-button ${p.muted ? "on" : ""}`} onClick={() => setOpen(!open)} aria-expanded={open} title={t("common.notify.channel_title")} aria-label={t("common.notify.channel_title")}>
-        {p.muted ? "🔕" : "🔔"}
+        {p.muted ? <BellOff /> : <Bell />}
       </button>
       {open && (
         <div className="popover-panel notify-popover" role="dialog" aria-label={t("common.notify.channel_title")}>

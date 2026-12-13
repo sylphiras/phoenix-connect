@@ -29,6 +29,8 @@ import { JoinMessage, openScreening } from "./Community";
 import { dmName } from "./Sidebar";
 import { VoiceView } from "./Voice";
 import { useVoice } from "@/lib/voice";
+import { ChartBar, CirclePlus, CornerDownRight, Flag, Forward, Hash, Hourglass, ListChecks, Megaphone, MessageSquareText, Paperclip, Pencil, Phone, Pin, Plus, Reply, ScrollText, Smile, SmilePlus, Trash2, Volume2, X } from "lucide-react";
+import { Logo } from "./Logo";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -209,7 +211,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           <InboxButton />
           {channel.server_id && canManage && (
             <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>
-              ☑️
+              <ListChecks />
             </button>
           )}
           {!channel.server_id && state.voiceEnabled && voice.channelId !== channel.id && (
@@ -220,7 +222,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
               title={t("common.voice.call")}
               aria-label={t("common.voice.call")}
             >
-              📞
+              <Phone />
             </button>
           )}
           {server && <MembersToggle />}
@@ -416,7 +418,7 @@ function MessageRow({
       <li className="message system" id={`msg-${m.id}`}>
         {selecting && <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />}
         <div className="join-message pin-message">
-          <span aria-hidden="true">📌</span>
+          <Pin aria-hidden="true" />
           <span>
             <strong>{displayName(m.author)}</strong> {t("common.pins.pinned_a")}{" "}
             <button className="link" onClick={() => m.reply_to_id && onJump?.(m.reply_to_id)}>
@@ -464,7 +466,7 @@ function MessageRow({
       )}
       {m.reply_to_id && (
         <button className="reply-ref muted truncate" onClick={() => m.reply_to_id && onJump?.(m.reply_to_id)}>
-          ↳ {replied ? <><strong>{displayName(replied.author)}</strong> {fromTokens(replied.content, state, server).slice(0, 100)}</> : "…"}
+          <CornerDownRight aria-hidden="true" /> {replied ? <><strong>{displayName(replied.author)}</strong> {fromTokens(replied.content, state, server).slice(0, 100)}</> : "…"}
         </button>
       )}
       {!grouped && (
@@ -478,7 +480,7 @@ function MessageRow({
             <button className="author" onClick={showProfile} style={{ color: hexColor(topRole?.color) }}>
               {member?.nickname || displayName(m.author)}
             </button>
-            {m.author?.badges.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}>🔥</span>}
+            {m.author?.badges.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}
             </time>
@@ -519,7 +521,7 @@ function MessageRow({
         <Embeds items={m.embeds ?? []} />
         {m.thread && (
           <button className="thread-chip" onClick={() => onOpenThread?.(m.thread!.id)} title={t("common.threads.open")}>
-            <span aria-hidden="true">🧵</span> <strong className="truncate">{m.thread.name}</strong>{" "}
+            <MessageSquareText aria-hidden="true" /> <strong className="truncate">{m.thread.name}</strong>{" "}
             <span className="muted small">{t("common.threads.count", { count: m.thread.message_count })}</span>
           </button>
         )}
@@ -542,39 +544,39 @@ function MessageRow({
       {!m.pending && !editing && (
         <div className={`message-actions ${fullPicker || picker ? "open" : ""}`} role="toolbar" aria-label="Message actions">
           <button onClick={() => setPicker(!picker)} aria-label={t("common.chat.react")} title={t("common.chat.react")}>
-            ☺
+            <SmilePlus />
           </button>
           <button onClick={onReply} aria-label={t("common.chat.reply")} title={t("common.chat.reply")}>
-            ↩
+            <Reply />
           </button>
           {onThread && (
             <button onClick={onThread} aria-label={t("common.threads.start")} title={t("common.threads.start")}>
-              🧵
+              <MessageSquareText />
             </button>
           )}
           {!m.pending && (m.type ?? 0) === 0 && (
             <button onClick={() => setForwarding(true)} aria-label={t("common.forward.action")} title={t("common.forward.action")}>
-              ↪
+              <Forward />
             </button>
           )}
           {mine && !m.poll && !m.forwarded && (
             <button onClick={startEdit} aria-label={t("common.chat.edit")} title={t("common.chat.edit")}>
-              ✎
+              <Pencil />
             </button>
           )}
           {canPin && (m.type ?? 0) === 0 && (
             <button onClick={togglePin} className={m.pinned ? "on" : ""} aria-label={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")} title={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")}>
-              📌
+              <Pin />
             </button>
           )}
           {!mine && (
             <button onClick={() => setReporting(true)} aria-label={t("common.chat.report")} title={t("common.chat.report")}>
-              ⚑
+              <Flag />
             </button>
           )}
           {(mine || canManage) && (
             <button onClick={remove} className="danger" aria-label={t("common.chat.delete")} title={t("common.chat.delete")}>
-              🗑
+              <Trash2 />
             </button>
           )}
           {picker && (
@@ -591,7 +593,7 @@ function MessageRow({
                 </button>
               ))}
               <button onClick={() => { setPicker(false); setFullPicker(true); }} aria-label={t("common.emoji.more")} title={t("common.emoji.more")}>
-                ➕
+                <Plus />
               </button>
             </div>
           )}
@@ -621,7 +623,7 @@ interface Suggestion {
   token: string;
   title: string;
   sub?: string;
-  icon?: string;
+  icon?: React.ReactNode;
   img?: string;
   color?: number;
   user?: User;
@@ -771,7 +773,7 @@ function Composer({
       return server.channels
         .filter((c) => c.type !== ChannelType.CATEGORY && hit(c.name))
         .slice(0, 8)
-        .map((c) => ({ key: c.id, label: `#${c.name}`, token: `<#${c.id}>`, icon: c.type === ChannelType.VOICE ? "🔊" : "#", title: c.name ?? "" }));
+        .map((c) => ({ key: c.id, label: `#${c.name}`, token: `<#${c.id}>`, icon: c.type === ChannelType.VOICE ? <Volume2 /> : <Hash />, title: c.name ?? "" }));
     }
     const out: Suggestion[] = [];
     for (const u of people) {
@@ -787,7 +789,7 @@ function Composer({
       }
       if (everyone)
         for (const k of ["everyone", "here"])
-          if (k.startsWith(query)) out.push({ key: k, label: `@${k}`, token: `@${k}`, icon: "📣", title: `@${k}`, sub: t(`common.mentions.${k}`) });
+          if (k.startsWith(query)) out.push({ key: k, label: `@${k}`, token: `@${k}`, icon: <Megaphone />, title: `@${k}`, sub: t(`common.mentions.${k}`) });
     }
     return out.slice(0, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -868,7 +870,7 @@ function Composer({
   if (myMember?.pending && channel.server_id && state.servers[channel.server_id]?.screening?.enabled) {
     return (
       <p className="composer muted timeout-notice" role="status">
-        📜 {t("common.community.pending_composer")}{" "}
+        <ScrollText /> {t("common.community.pending_composer")}{" "}
         <button className="link" onClick={() => openScreening(channel.server_id!)}>
           {t("common.community.read_rules")}
         </button>
@@ -878,7 +880,7 @@ function Composer({
   if (timedOut(myMember)) {
     return (
       <p className="composer muted timeout-notice" role="status">
-        ⏳ {t("common.mod.timed_out_composer", { date: new Date(myMember!.communication_disabled_until!).toLocaleString() })}
+        <Hourglass /> {t("common.mod.timed_out_composer", { date: new Date(myMember!.communication_disabled_until!).toLocaleString() })}
       </p>
     );
   }
@@ -907,7 +909,7 @@ function Composer({
                 onClick={() => setFiles((cur) => cur.filter((p) => p.key !== f.key))}
                 aria-label={t("common.chat.remove_file", { name: f.name })}
               >
-                ✕
+                <X />
               </button>
             </li>
           ))}
@@ -937,18 +939,18 @@ function Composer({
       <div className="composer-row">
       <div className="attach-anchor">
         <button className="attach-button" onClick={() => setPlusOpen(!plusOpen)} aria-label={t("common.chat.more")} title={t("common.chat.more")} aria-expanded={plusOpen} aria-haspopup="menu">
-          +
+          <CirclePlus />
         </button>
         {plusOpen && (
           <ul className="menu plus-menu" role="menu" onClick={() => setPlusOpen(false)}>
             <li role="none">
               <button role="menuitem" onClick={() => fileInput.current?.click()}>
-                <span aria-hidden="true">📎</span> {t("common.chat.attach")}
+                <Paperclip aria-hidden="true" /> {t("common.chat.attach")}
               </button>
             </li>
             <li role="none">
               <button role="menuitem" onClick={() => setPollOpen(true)}>
-                <span aria-hidden="true">📊</span> {t("common.poll.create")}
+                <ChartBar aria-hidden="true" /> {t("common.poll.create")}
               </button>
             </li>
           </ul>
@@ -1010,7 +1012,7 @@ function Composer({
         }}
       />
       <button className="emoji-button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label={t("common.emoji.title")} title={t("common.emoji.title")} aria-expanded={emojiOpen}>
-        😊
+        <Smile />
       </button>
       {emojiOpen && (
         <EmojiPicker

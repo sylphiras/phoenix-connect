@@ -7,18 +7,22 @@ import { ServerIcon } from "./Avatar";
 import { allCustomEmoji, emojiToken, emojiUrl } from "@/lib/customEmoji";
 import type { CustomEmoji } from "@/lib/types";
 import { getTone, loadEmoji, recentEmoji, setTone, TONES, rememberEmoji as remember, withTone, type EmojiGroup, type EmojiItem } from "@/lib/emoji";
+import { Clock, Flag, Hand, Heart, Lightbulb, PawPrint, Plane, Smile, Utensils, Volleyball } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
-const GROUP_ICONS: Record<string, string> = {
-  smileys_emotion: "😀",
-  people_body: "👋",
-  animals_nature: "🐻",
-  food_drink: "🍔",
-  travel_places: "✈️",
-  activities: "⚽",
-  objects: "💡",
-  symbols: "❤️",
-  flags: "🏳️",
+const GROUP_ICONS: Record<string, LucideIcon> = {
+  smileys_emotion: Smile,
+  people_body: Hand,
+  animals_nature: PawPrint,
+  food_drink: Utensils,
+  travel_places: Plane,
+  activities: Volleyball,
+  objects: Lightbulb,
+  symbols: Heart,
+  flags: Flag,
 };
+/** Skin tone swatches, light to dark; the first is the default yellow. */
+const TONE_COLORS = ["#fbcb3d", "#f6dcc2", "#e0bb95", "#bf8f68", "#9b643d", "#594539"];
 
 /** A full emoji picker with search, categories, recents, and skin tones. */
 export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (emoji: string) => void; onClose: () => void; className?: string }) {
@@ -103,14 +107,14 @@ export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (emoj
           aria-label={t("common.emoji.skin_tone")}
           title={t("common.emoji.skin_tone")}
         >
-          {"👋" + TONES[tone]}
+          <span className="tone-swatch" style={{ background: TONE_COLORS[tone] }} />
         </button>
       </div>
       {!query && groups && (
         <nav className="emoji-tabs" aria-label={t("common.emoji.categories")}>
           {recent.length > 0 && (
             <button onClick={() => scroller.current?.querySelector("#emoji-recent")?.scrollIntoView()} title={t("common.emoji.recent")} aria-label={t("common.emoji.recent")}>
-              🕘
+              <Clock />
             </button>
           )}
           {custom.map(({ server }) => (
@@ -120,7 +124,7 @@ export function EmojiPicker({ onPick, onClose, className = "" }: { onPick: (emoj
           ))}
           {groups.map((g) => (
             <button key={g.slug} onClick={() => scroller.current?.querySelector(`#emoji-${g.slug}`)?.scrollIntoView()} title={g.name} aria-label={g.name}>
-              {GROUP_ICONS[g.slug] ?? g.emojis[0]?.emoji}
+              {(() => { const I = GROUP_ICONS[g.slug] ?? Smile; return <I />; })()}
             </button>
           ))}
         </nav>

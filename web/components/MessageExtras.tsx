@@ -2,6 +2,7 @@
 
 import { useT } from "@/lib/i18n";
 import type { Attachment, Embed } from "@/lib/types";
+import { FileText } from "lucide-react";
 
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -45,7 +46,7 @@ export function Attachments({ items }: { items: Attachment[] }) {
         }
         return (
           <div key={a.id} className="attachment-file">
-            <span aria-hidden="true">📄</span>
+            <FileText aria-hidden="true" />
             <div className="attachment-file-name">
               <a href={`${a.url}&download=1`} download={a.filename} aria-label={t("common.chat.download", { name: a.filename })}>
                 {a.filename}
