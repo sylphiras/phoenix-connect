@@ -95,7 +95,11 @@ pub async fn create_account(state: &AppState, email: &str) -> ApiResult<String> 
         state,
         "/accounts",
         &[
-            kv("type", "express"),
+            // An Express account, described with controller properties (Stripe's current way).
+            kv("controller[stripe_dashboard][type]", "express"),
+            kv("controller[fees][payer]", "application"),
+            kv("controller[losses][payments]", "application"),
+            kv("controller[requirement_collection]", "stripe"),
             kv("email", email),
             kv("capabilities[transfers][requested]", true),
         ],

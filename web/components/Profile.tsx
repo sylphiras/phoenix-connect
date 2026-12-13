@@ -11,9 +11,10 @@ import { Avatar, ServerIcon } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";
 import { MemberModal } from "./Moderation";
-import { Bug, Egg, Hammer, Handshake, Heart, Hourglass, Languages, LifeBuoy, MessageCircle, PartyPopper, Pencil, Shield, ShieldCheck, Star, UserCheck, UserPlus, Wrench } from "lucide-react";
+import { Bug, Egg, Flame, Gem, Hammer, Handshake, Heart, Hourglass, Languages, LifeBuoy, MessageCircle, PartyPopper, Pencil, Shield, ShieldCheck, Star, UserCheck, UserPlus, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "./Logo";
+import { ProfileEffect } from "./Cosmetics";
 
 const BADGE_ICONS: Record<string, LucideIcon> = {
   early_phoenix: Egg,
@@ -21,6 +22,8 @@ const BADGE_ICONS: Record<string, LucideIcon> = {
   translator: Languages,
   partner: Handshake,
   supporter: Heart,
+  plus: Gem,
+  flare: Flame,
   staff: Shield,
   moderator: Hammer,
   developer: Wrench,
@@ -133,6 +136,7 @@ export function ProfileCard({
   const roles = server && member ? server.roles.filter((r) => member.roles.includes(r.id)).sort((a, b) => b.position - a.position) : [];
   return (
     <div className={`profile-card ${big ? "big" : ""}`} style={{ "--profile-accent": accent } as React.CSSProperties}>
+      <ProfileEffect user={user} />
       <div className="profile-banner" style={user.banner_url ? { backgroundImage: `url("${user.banner_url}")` } : undefined} />
       <div className="profile-head">
         <span className="profile-avatar">
