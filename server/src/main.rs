@@ -14,6 +14,7 @@ mod i18n;
 mod ids;
 mod models;
 mod perms;
+mod privacy;
 mod routes;
 mod sign;
 mod state;
@@ -207,6 +208,7 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
+    tokio::spawn(privacy::expiry_loop(state.clone()));
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))

@@ -7,3 +7,4 @@ public/locales/
 *.tsbuildinfo
 .env*.local
 AGENTS.md
+public/livekit-e2ee-worker.mjs

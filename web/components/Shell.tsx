@@ -10,6 +10,7 @@ import { ChatView } from "./ChatView";
 import { MembersToggle, NavButton } from "./HeaderControls";
 import { CommunityGate, DiscoverView } from "./Community";
 import { Effects } from "./Effects";
+import { E2eeEffects } from "./Privacy";
 import { SoundboardEffects } from "./Expressions";
 import { ShortcutsModal } from "./Shortcuts";
 import { Tooltips } from "./Tooltips";
@@ -177,6 +178,7 @@ function Layout() {
       {gate}
       <EventReminder />
       <Effects />
+      <E2eeEffects />
       <SoundboardEffects />
       <ShortcutsModal />
       <Tooltips />

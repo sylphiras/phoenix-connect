@@ -1270,3 +1270,15 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 4
   .settings-modal > .tabs button { white-space: nowrap; }
 }
 label .muted.small { text-transform: none; font-weight: 400; letter-spacing: 0; }
+
+/* Phase 6: end-to-end encryption and disappearing messages */
+.e2ee-note { display: flex; align-items: center; gap: 6px; font-style: italic; }
+.e2ee-note svg, .e2ee-unverified svg, .expiry-badge svg, .e2ee-call svg { width: 14px; height: 14px; vertical-align: -2px; }
+.e2ee-unverified { color: var(--warning, #e0a800); }
+.expiry-badge { display: inline-flex; margin-left: 4px; }
+.icon-button.e2ee-on { color: var(--success); }
+.e2ee-call { display: inline-flex; align-items: center; padding: 0 6px; color: var(--success); }
+.safety-number { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.08)); }
+.safety-number .row { display: flex; align-items: center; gap: 8px; }
+.safety-digits { font-family: ui-monospace, monospace; font-size: 15px; letter-spacing: .04em; word-spacing: .4em; line-height: 1.7; }
+.device-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: min(560px, 92vw); padding: 10px 14px; border-radius: 10px; background: var(--bg-3, #222); box-shadow: 0 6px 24px rgba(0,0,0,.35); }

@@ -103,6 +103,10 @@ export interface Channel {
   available_tags?: ForumTag[];
   default_sort?: number;
   thread_metadata?: ThreadMeta;
+  /** DMs and group DMs: new messages are end-to-end encrypted. */
+  e2ee?: boolean;
+  /** Messages disappear this many seconds after they're sent (0 = off). */
+  disappear_seconds?: number;
 }
 
 export interface ForumTag {
@@ -281,7 +285,7 @@ export interface Embed {
   timestamp?: string;
 }
 
-export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
+export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24, PRIVACY_CHANGE: 40 } as const;
 
 export interface Message {
   id: Id;
@@ -309,6 +313,10 @@ export interface Message {
   flags?: number;
   sticker_items?: StickerItem[];
   webhook_id?: Id;
+  /** End-to-end encrypted messages: the envelope (content is empty). */
+  e2ee?: import("./e2ee").Envelope;
+  /** Disappearing messages: when this one is deleted. */
+  expires_at?: string;
 }
 
 export interface StickerItem {

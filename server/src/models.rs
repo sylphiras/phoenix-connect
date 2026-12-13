@@ -196,6 +196,10 @@ pub struct Channel {
     pub available_tags: Option<Vec<ForumTag>>,
     /// Forum and media channels: 0 latest activity, 1 newest posts.
     pub default_sort: u8,
+    /// DMs and group DMs: new messages are end-to-end encrypted.
+    pub e2ee: bool,
+    /// Messages disappear this many seconds after they're sent (0 = off).
+    pub disappear_seconds: u32,
     /// Threads only.
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -288,7 +292,7 @@ pub struct OverwriteJson {
 }
 
 pub const CHANNEL_COLS: &str =
-    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id, available_tags, default_sort";
+    "id, server_id, type, name, topic, parent_id, position, slowmode_seconds, owner_id, last_message_id, available_tags, default_sort, e2ee, disappear_seconds";
 
 pub mod channel_type {
     pub const TEXT: u8 = 0;
@@ -567,10 +571,20 @@ pub struct Message {
     #[serde(skip)]
     #[sqlx(rename = "webhook_author")]
     pub webhook_author_json: Option<String>,
+    /// End-to-end encrypted envelope, as stored (JSON); clients get it parsed as `e2ee`.
+    #[serde(skip)]
+    #[sqlx(rename = "e2ee")]
+    pub e2ee_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub e2ee: Option<serde_json::Value>,
+    /// Disappearing messages: when this one is deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags, sticker, webhook_id, webhook_author";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags, sticker, webhook_id, webhook_author, e2ee, expires_at";
 
 /// Who a message mentions, as stored in `messages.mentions`.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -717,6 +731,10 @@ pub async fn hydrate_messages(
             m.mention_roles = parsed.roles.iter().map(u64::to_string).collect();
             m.mention_everyone = parsed.everyone;
         }
+        m.e2ee = m
+            .e2ee_json
+            .as_deref()
+            .and_then(|f| serde_json::from_str(f).ok());
         m.forwarded = m
             .forward_json
             .as_deref()

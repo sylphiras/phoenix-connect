@@ -14,6 +14,7 @@ import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
+import { DeviceKeysSection } from "./Privacy";
 import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -680,6 +681,7 @@ function DevicesSection() {
           </div>
         </Group>
       )}
+      <DeviceKeysSection />
     </div>
   );
 }

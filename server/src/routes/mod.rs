@@ -92,6 +92,19 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(users::put_relationship).delete(users::delete_relationship),
         )
         .route("/users/{user_id}", get(users::get_user))
+        // End-to-end encryption and disappearing messages
+        .route(
+            "/users/@me/devices",
+            get(crate::privacy::my_devices).post(crate::privacy::add_device),
+        )
+        .route(
+            "/users/@me/devices/{device_id}",
+            put(crate::privacy::touch_device).delete(crate::privacy::remove_device),
+        )
+        .route("/users/{user_id}/devices", get(crate::privacy::user_devices))
+        .route("/channels/{channel_id}/devices", get(crate::privacy::channel_devices))
+        .route("/channels/{channel_id}/e2ee/signal", post(crate::privacy::signal))
+        .route("/channels/{channel_id}/privacy", patch(crate::privacy::update_settings))
         // Servers
         .route("/servers", post(servers::create))
         .route(

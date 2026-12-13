@@ -9,7 +9,7 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { dmName } from "./Sidebar";
-import { Captions, Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
+import { Lock, Captions, Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
 import { findUser } from "@/lib/mentions";
 import { SoundboardButton, useSoundBubbles } from "./Expressions";
 
@@ -109,7 +109,12 @@ export function VoiceControls({ compact = false }: { compact?: boolean }) {
           </button>
         </>
       )}
-      {!compact && state.transcription.live_captions && (
+      {v.encrypted && (
+        <span className="e2ee-call" title={t("privacy.call_encrypted")} aria-label={t("privacy.call_encrypted")} role="img">
+          <Lock />
+        </span>
+      )}
+      {!compact && state.transcription.live_captions && !v.encrypted && (
         <button onClick={v.toggleCaptions} aria-pressed={v.captions} className={v.captions ? "on" : ""} title={t(v.captions ? "common.captions.turn_off" : "common.captions.turn_on")} aria-label={t(v.captions ? "common.captions.turn_off" : "common.captions.turn_on")}>
           <Captions />
         </button>
