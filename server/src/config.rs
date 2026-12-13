@@ -14,6 +14,38 @@ pub struct Config {
     pub safety: SafetyConfig,
     pub embeds: EmbedsConfig,
     pub voice: VoiceConfig,
+    pub transcription: TranscriptionConfig,
+}
+
+/// Speech to text for voice messages and live captions, with a local whisper.cpp server.
+/// Nothing leaves your machine, and it costs nothing.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct TranscriptionConfig {
+    pub enabled: bool,
+    /// whisper.cpp's `whisper-server` inference endpoint.
+    pub url: String,
+    /// A language code like "en", or "auto" to detect it.
+    pub language: String,
+    /// Live captions in voice channels (speech is sent in short clips while someone has captions on).
+    pub live_captions: bool,
+    /// Longest voice message to transcribe, in seconds.
+    pub max_seconds: f32,
+    /// How many clips to transcribe at once.
+    pub workers: usize,
+}
+
+impl Default for TranscriptionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: "http://127.0.0.1:8178/inference".into(),
+            language: "auto".into(),
+            live_captions: true,
+            max_seconds: 600.0,
+            workers: 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -124,6 +156,7 @@ impl Default for Config {
             safety: SafetyConfig::default(),
             embeds: EmbedsConfig::default(),
             voice: VoiceConfig::default(),
+            transcription: TranscriptionConfig::default(),
         }
     }
 }
@@ -195,6 +228,10 @@ impl Config {
             if let Ok(u) = std::env::var("LIVEKIT_API_URL") {
                 cfg.voice.api_url = u;
             }
+        }
+        if let Ok(v) = std::env::var("PHOENIX_WHISPER_URL") {
+            cfg.transcription.enabled = !v.is_empty();
+            cfg.transcription.url = v;
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;

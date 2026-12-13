@@ -11,6 +11,8 @@ import { loadEmoji, type EmojiGroup } from "@/lib/emoji";
 import { openPins, PinsButton } from "./Pins";
 import { ChannelNotifyButton } from "./Notify";
 import { PollCreateModal, PollView } from "./Poll";
+import { isVoiceMessage, VoiceMessagePlayer, VoiceRecordButton } from "./VoiceMessage";
+import { recordingSupported } from "@/lib/recorder";
 import { ForwardedView, ForwardModal, InboxButton } from "./Forward";
 import { CustomEmojiImg } from "./Markdown";
 import { allCustomEmoji, emojiUrl, parseReaction, reactionKey } from "@/lib/customEmoji";
@@ -517,7 +519,7 @@ function MessageRow({
         )}
         {m.forwarded && <ForwardedView snap={m.forwarded} />}
         {m.poll && <PollView message={m} canEnd={mine || canManage} />}
-        <Attachments items={m.attachments ?? []} />
+        {isVoiceMessage(m) ? <VoiceMessagePlayer message={m} /> : <Attachments items={m.attachments ?? []} />}
         <Embeds items={m.embeds ?? []} />
         {m.thread && (
           <button className="thread-chip" onClick={() => onOpenThread?.(m.thread!.id)} title={t("common.threads.open")}>
@@ -559,7 +561,7 @@ function MessageRow({
               <Forward />
             </button>
           )}
-          {mine && !m.poll && !m.forwarded && (
+          {mine && !m.poll && !m.forwarded && !isVoiceMessage(m) && (
             <button onClick={startEdit} aria-label={t("common.chat.edit")} title={t("common.chat.edit")}>
               <Pencil />
             </button>
@@ -737,6 +739,9 @@ function Composer({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [canRecord, setCanRecord] = useState(false);
+  useEffect(() => setCanRecord(recordingSupported()), []);
   useEffect(() => {
     if (!plusOpen) return;
     const close = (e: MouseEvent) => !(e.target as Element).closest?.(".attach-anchor") && setPlusOpen(false);
@@ -936,7 +941,7 @@ function Composer({
           ))}
         </ul>
       )}
-      <div className="composer-row">
+      <div className={`composer-row ${recording ? "recording" : ""}`}>
       <div className="attach-anchor">
         <button className="attach-button" onClick={() => setPlusOpen(!plusOpen)} aria-label={t("common.chat.more")} title={t("common.chat.more")} aria-expanded={plusOpen} aria-haspopup="menu">
           <CirclePlus />
@@ -1030,6 +1035,9 @@ function Composer({
             });
           }}
         />
+      )}
+      {!text.trim() && !files.length && canRecord && (
+        <VoiceRecordButton channel={channel} onError={setError} onRecording={setRecording} />
       )}
       </div>
     </div>

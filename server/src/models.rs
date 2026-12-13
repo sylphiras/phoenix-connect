@@ -547,10 +547,12 @@ pub struct Message {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<serde_json::Value>,
+    /// Bit flags: 8192 is a voice message.
+    pub flags: u32,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward, flags";
 
 /// Who a message mentions, as stored in `messages.mentions`.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -573,11 +575,29 @@ pub struct Attachment {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_secs: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waveform: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
+    /// "pending", "done", or "failed" while a transcript exists or is being made.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "transcript_state")]
+    pub transcript_status: Option<u8>,
     #[sqlx(skip)]
     pub url: String,
 }
 
-const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description";
+fn transcript_state<S: serde::Serializer>(v: &Option<u8>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(match v {
+        Some(1) => "pending",
+        Some(2) => "done",
+        Some(3) => "failed",
+        _ => "none",
+    })
+}
+
+const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description, duration_secs, waveform, transcript, NULLIF(transcript_status, 0) AS transcript_status";
 
 fn attachment_url(state: &AppState, a: &Attachment) -> String {
     let sig = crate::sign::sign(&state.secret, &format!("att:{}", a.id));

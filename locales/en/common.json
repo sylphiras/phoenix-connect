@@ -910,5 +910,27 @@
     "name": "Name",
     "delete": "Delete :{name}:",
     "too_big": "{name} is bigger than 512 KB."
+  },
+  "voicemsg": {
+    "record": "Record a voice message",
+    "recording": "Recording…",
+    "discard": "Discard recording",
+    "send": "Send voice message",
+    "play": "Play voice message",
+    "pause": "Pause",
+    "position": "Playback position",
+    "speed": "Playback speed {speed}x",
+    "transcript": "Show transcript",
+    "transcribing": "Transcribing…",
+    "no_speech": "No speech was heard in this message.",
+    "failed": "Couldn't transcribe this message.",
+    "not_yet": "This message hasn't been transcribed.",
+    "retry": "Try again",
+    "mic_blocked": "Phoenix can't use your microphone. Allow it in your browser's site settings."
+  },
+  "captions": {
+    "turn_on": "Turn on live captions",
+    "turn_off": "Turn off live captions",
+    "on_here": "Live captions are on in this call"
   }
 }

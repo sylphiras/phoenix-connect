@@ -1,5 +1,5 @@
 import { channelPrefs, serverPrefs } from "./notify";
-import type { Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
+import type { Caption, Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
@@ -16,6 +16,9 @@ export interface State {
   /** Who is in which call, by user id. */
   voice: Record<string, VoiceState>;
   voiceEnabled: boolean;
+  transcription: { enabled: boolean; live_captions: boolean };
+  /** Recent live captions per voice channel, newest last. */
+  captions: Record<string, Caption[]>;
   /** Upcoming and live events by server, once loaded. */
   events: Record<string, ScheduledEvent[]>;
   /** The latest "starting soon" reminder, until dismissed. */
@@ -38,6 +41,8 @@ export const initialState: State = {
   instanceName: "Phoenix Connect",
   voice: {},
   voiceEnabled: false,
+  transcription: { enabled: false, live_captions: false },
+  captions: {},
   events: {},
   reminder: null,
   readStates: {},
@@ -222,6 +227,7 @@ function applyDispatch(state: State, t: string, d: any): State {
         instanceName: r.instance.name,
         voice: Object.fromEntries((r.voice_states ?? []).map((v) => [v.user_id, v])),
         voiceEnabled: !!r.voice_enabled,
+        transcription: r.transcription ?? { enabled: false, live_captions: false },
         readStates: Object.fromEntries((r.read_states ?? []).map((x) => [x.channel_id, { last_read_id: x.last_read_id, mention_count: x.mention_count }])),
       };
     }
@@ -400,6 +406,11 @@ function applyDispatch(state: State, t: string, d: any): State {
           [d.channel_id]: { ...state.typing[d.channel_id], [d.user_id]: { username: d.username, until: Date.now() + 10_000 } },
         },
       };
+    }
+    case "VOICE_CAPTION": {
+      const c = d as Caption;
+      const list = [...(state.captions[c.channel_id] ?? []), c].slice(-30);
+      return { ...state, captions: { ...state.captions, [c.channel_id]: list } };
     }
     case "VOICE_STATE_UPDATE": {
       const v = d as VoiceState;

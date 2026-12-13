@@ -9,7 +9,8 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { dmName } from "./Sidebar";
-import { Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
+import { Captions, Hand, HeadphoneOff, Headphones, Mic, MicOff, MonitorUp, PhoneOff, Settings, Video, Volume1 } from "lucide-react";
+import { findUser } from "@/lib/mentions";
 
 function VideoTrack({ pub, label }: { pub: TrackPublication; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -79,6 +80,7 @@ function Tile({ p, screen, actions }: { p: Participant; screen?: boolean; action
 
 export function VoiceControls({ compact = false }: { compact?: boolean }) {
   const v = useVoice();
+  const { state } = useApp();
   const { t } = useT();
   const [settings, setSettings] = useState(false);
   return (
@@ -99,6 +101,11 @@ export function VoiceControls({ compact = false }: { compact?: boolean }) {
             <MonitorUp />
           </button>
         </>
+      )}
+      {!compact && state.transcription.live_captions && (
+        <button onClick={v.toggleCaptions} aria-pressed={v.captions} className={v.captions ? "on" : ""} title={t(v.captions ? "common.captions.turn_off" : "common.captions.turn_on")} aria-label={t(v.captions ? "common.captions.turn_off" : "common.captions.turn_on")}>
+          <Captions />
+        </button>
       )}
       <button onClick={() => setSettings(true)} title={t("common.voice.settings")} aria-label={t("common.voice.settings")}>
         <Settings />
@@ -199,6 +206,7 @@ function StageView({ channel }: { channel: Channel }) {
         })}
       </ul>
       {v.error && <p className="error" role="alert">{v.error}</p>}
+      <LiveCaptions channelId={channel.id} />
       <VoiceControls />
     </div>
   );
@@ -244,8 +252,41 @@ export function VoiceView({ channel, title }: { channel: Channel; title: string 
           <Tile key={p.identity} p={p} />
         ))}
       </div>
+      <LiveCaptions channelId={channel.id} />
       {v.error && <p className="error" role="alert">{v.error}</p>}
       <VoiceControls />
+    </div>
+  );
+}
+
+/** Live captions: the last few things said in the call, while you have captions on. */
+export function LiveCaptions({ channelId }: { channelId: string }) {
+  const v = useVoice();
+  const { state } = useApp();
+  const { t } = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const someoneOn = Object.values(state.voice).some((s) => s.channel_id === channelId && s.self_captions);
+  if (!someoneOn) return null;
+  const recent = (state.captions[channelId] ?? []).filter((c) => now - new Date(c.at).getTime() < 20_000).slice(-3);
+  const nameOf = (id: string) => {
+    const p = v.participants.find((x) => x.identity === id);
+    return p?.name || findUser(state, id)?.display_name || findUser(state, id)?.username || "?";
+  };
+  return (
+    <div className="live-captions" aria-live="polite">
+      <span className="captions-on muted small with-icon">
+        <Captions /> {t("common.captions.on_here")}
+      </span>
+      {v.captions &&
+        recent.map((c) => (
+          <p key={`${c.user_id}-${c.at}`}>
+            <strong>{nameOf(c.user_id)}:</strong> {c.text}
+          </p>
+        ))}
     </div>
   );
 }

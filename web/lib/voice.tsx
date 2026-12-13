@@ -9,6 +9,7 @@ import {
   VideoPresets,
   type Participant,
 } from "livekit-client";
+import { captureSpeech, extensionFor } from "./recorder";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/components/AppContext";
 import { api, ApiError } from "./api";
@@ -81,6 +82,9 @@ interface Voice {
   raiseHand: (raise: boolean) => Promise<void>;
   /** Stage: bring someone up to speak (false) or move them to the audience (true). "@me" for yourself. */
   setSuppress: (userId: string, suppress: boolean) => Promise<void>;
+  /** Live captions: you see what people say as text. */
+  captions: boolean;
+  toggleCaptions: () => void;
 }
 
 const Ctx = createContext<Voice | null>(null);
@@ -93,7 +97,8 @@ function livekitUrl(url: string) {
 }
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
-  const { send } = useApp();
+  const { send, state } = useApp();
+  const [captions, setCaptions] = useState(false);
   const [room, setRoom] = useState<Room | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -124,8 +129,28 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       self_deaf: deafened,
       self_video: camera,
       self_stream: screen,
+      self_captions: captions,
     });
-  }, [channelId, room, muted, deafened, camera, screen, send]);
+  }, [channelId, room, muted, deafened, camera, screen, captions, send]);
+
+  // While anyone in the call has captions on, send short clips of your own speech to be transcribed.
+  const someoneWantsCaptions =
+    !!channelId && state.transcription.live_captions && Object.values(state.voice).some((v) => v.channel_id === channelId && v.self_captions);
+  const micId = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack.id;
+  useEffect(() => {
+    if (!room || !channelId || muted || !canSpeak || !someoneWantsCaptions || !micId) return;
+    const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
+    if (!mic) return;
+    return captureSpeech(mic, (blob, type) => {
+      const form = new FormData();
+      form.append("file", new File([blob], `clip.${extensionFor(type)}`, { type: type.split(";")[0] }));
+      fetch(`/api/v1/channels/${channelId}/voice/captions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${localStorage.getItem("phoenix_token")}` },
+        body: form,
+      }).catch(() => {});
+    });
+  }, [room, channelId, muted, canSpeak, someoneWantsCaptions, micId]);
 
   const applyVolumes = useCallback(
     (r: Room, deaf: boolean, s: VoiceSettings) => {
@@ -138,6 +163,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const r = room;
     setRoom(null);
     setChannelId(null);
+    setCaptions(false);
     setCamera(false);
     setScreen(false);
     setSpeaking(new Set());
@@ -413,6 +439,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         moderator,
         raiseHand,
         setSuppress,
+        captions,
+        toggleCaptions: () => setCaptions((c) => !c),
       }}
     >
       {children}

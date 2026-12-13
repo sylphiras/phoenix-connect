@@ -26,6 +26,8 @@ LOG_DIR="/var/log/phoenix"
 STORAGE="disk"
 WITH_VOICE=1
 WITH_SEARCH=1
+WITH_TRANSCRIPTION=1
+WHISPER_MODEL="base"
 DRY_RUN=0
 MODE="install"      # install | update
 SKIP_DEPS=0
@@ -37,6 +39,8 @@ MIN_NODE="20.9.0"
 NODE_VERSION="22.12.0"   # used only when the system Node.js is missing or too old
 LIVEKIT_VERSION="v1.14.0" # voice and video server, built from source with Go
 GO_BOOTSTRAP="1.24.7"     # any Go 1.21+ works; Go fetches the exact toolchain LiveKit needs (checksum-verified)
+WHISPER_VERSION="v1.9.6"  # speech-to-text (whisper.cpp), built from source
+WHISPER_PORT=8178
 VOICE_TCP_PORT=7881
 VOICE_UDP_PORT=7882
 
@@ -88,6 +92,9 @@ Usage: install.sh [options]
   --prefix <path>        Install location (default /opt/phoenix).
   --no-voice             Skip voice and video (LiveKit). Recorded for when voice lands in phase 2.
   --no-search            Skip Meilisearch and use basic database search.
+  --no-transcription     Skip local speech-to-text (whisper.cpp) for voice messages and live captions.
+  --whisper-model <name> Whisper model to download (default base). tiny is fastest; small and medium
+                         are more accurate but need more memory and CPU. Add .en for English-only models.
   --storage <disk|s3>    Where uploads are stored (default disk).
   --skip-deps            Don't install system packages (you installed them yourself).
   --dry-run              Show what would happen without changing anything.
@@ -109,6 +116,8 @@ while [ $# -gt 0 ]; do
     --prefix) PREFIX="${2:?--prefix needs a value}"; shift 2 ;;
     --no-voice) WITH_VOICE=0; shift ;;
     --no-search) WITH_SEARCH=0; shift ;;
+    --no-transcription) WITH_TRANSCRIPTION=0; shift ;;
+    --whisper-model) WHISPER_MODEL="${2:?--whisper-model needs a value}"; shift 2 ;;
     --storage) STORAGE="${2:?--storage needs a value}"; shift 2 ;;
     --skip-deps) SKIP_DEPS=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -119,6 +128,7 @@ while [ $# -gt 0 ]; do
 done
 
 case "$STORAGE" in disk|s3) ;; *) die "--storage must be disk or s3" ;; esac
+if ! [[ "$WHISPER_MODEL" =~ ^[a-z0-9.-]+$ ]]; then die "--whisper-model should be a name like base, small or base.en"; fi
 [ -n "$VERSION" ] && [ -n "$REF" ] && die "Use --version or --ref, not both."
 if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then die "--domain should look like chat.example.com"; fi
 
@@ -215,6 +225,7 @@ install_packages() {
       export DEBIAN_FRONTEND=noninteractive
       run apt-get update -qq
       run apt-get install -y -qq git curl ca-certificates build-essential pkg-config mariadb-server mariadb-client gzip tar
+      if [ "$WITH_TRANSCRIPTION" = 1 ]; then run apt-get install -y -qq cmake ffmpeg; fi
       if apt-cache show caddy >/dev/null 2>&1; then
         run apt-get install -y -qq caddy
       else
@@ -230,15 +241,18 @@ install_packages() {
       ;;
     dnf)
       run dnf install -y -q git curl ca-certificates gcc gcc-c++ make pkgconf-pkg-config mariadb-server mariadb gzip tar caddy
+      if [ "$WITH_TRANSCRIPTION" = 1 ]; then run dnf install -y -q cmake ffmpeg-free; fi
       ;;
     pacman)
       run pacman -Sy --needed --noconfirm git curl ca-certificates base-devel mariadb caddy gzip tar
+      if [ "$WITH_TRANSCRIPTION" = 1 ]; then run pacman -S --needed --noconfirm cmake ffmpeg; fi
       if [ "$DRY_RUN" = 0 ] && [ ! -d /var/lib/mysql/mysql ]; then
         mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql >/dev/null
       fi
       ;;
     *)
       warn "Unknown distro. Please install: git, curl, a C compiler, MariaDB 10.6+, and Caddy 2. Then rerun with --skip-deps."
+      [ "$WITH_TRANSCRIPTION" = 1 ] && warn "For transcription also install cmake and ffmpeg, or use --no-transcription."
       for c in git curl cc mariadb caddy; do command -v "$c" >/dev/null || die "Missing $c"; done
       ;;
   esac
@@ -318,6 +332,56 @@ build_livekit() {
     ok "LiveKit built"
   fi
   [ "$DRY_RUN" = 1 ] || ln -sfn "$out" "$TOOLS/livekit/livekit-server"
+}
+
+# Speech-to-text for voice messages and live captions: whisper.cpp, built from source,
+# runs on this machine only. Audio never leaves the server.
+build_whisper() {
+  [ "$WITH_TRANSCRIPTION" = 1 ] || return 0
+  step "Building speech-to-text (whisper.cpp $WHISPER_VERSION, model $WHISPER_MODEL)"
+  local dir="$TOOLS/whisper/src-$WHISPER_VERSION" models="$PREFIX/data/whisper"
+  local out="$TOOLS/whisper/whisper-server-$WHISPER_VERSION"
+  if ! command -v cmake >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
+    if [ "$SKIP_DEPS" = 0 ]; then
+      case "$(pkg_family)" in
+        apt) run apt-get install -y -qq cmake ffmpeg ;;
+        dnf) run dnf install -y -q cmake ffmpeg-free ;;
+        pacman) run pacman -S --needed --noconfirm cmake ffmpeg ;;
+      esac
+    fi
+    if [ "$DRY_RUN" = 0 ] && { ! command -v cmake >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; }; then
+      warn "cmake and ffmpeg are needed for transcription. Install them and run \`phoenix update\`. Skipping for now."
+      WITH_TRANSCRIPTION=0; return 0
+    fi
+  fi
+  if [ -x "$out" ]; then
+    ok "Already built"
+  else
+    run mkdir -p "$TOOLS/whisper"
+    [ -d "$dir/.git" ] || run git clone --quiet --depth 1 --branch "$WHISPER_VERSION" https://github.com/ggml-org/whisper.cpp "$dir"
+    if [ "$DRY_RUN" = 0 ]; then
+      (cd "$dir" \
+        && cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF >/dev/null \
+        && cmake --build build -j "$(nproc 2>/dev/null || echo 2)" --config Release --target whisper-server >/dev/null) \
+        || die "Couldn't build whisper.cpp. Rerun with --no-transcription to skip it."
+      cp "$dir/build/bin/whisper-server" "$out"
+    fi
+    ok "whisper.cpp built"
+  fi
+  [ "$DRY_RUN" = 1 ] || ln -sfn "$out" "$TOOLS/whisper/whisper-server"
+  run mkdir -p "$models"
+  if [ -f "$models/ggml-$WHISPER_MODEL.bin" ]; then
+    ok "Model $WHISPER_MODEL already downloaded"
+  else
+    info "Downloading the $WHISPER_MODEL model (free, from Hugging Face)"
+    if [ "$DRY_RUN" = 0 ]; then
+      sh "$dir/models/download-ggml-model.sh" "$WHISPER_MODEL" "$models" >/dev/null \
+        || [ -f "$models/ggml-$WHISPER_MODEL.bin" ] \
+        || die "Couldn't download the Whisper model $WHISPER_MODEL. Check the name, or use --no-transcription."
+    fi
+    ok "Model ready"
+  fi
+  [ "$DRY_RUN" = 1 ] || ln -sfn "$models/ggml-$WHISPER_MODEL.bin" "$models/model.bin"
 }
 
 install_node() {
@@ -538,6 +602,8 @@ DOMAIN="$DOMAIN"
 STORAGE="$STORAGE"
 WITH_VOICE=$WITH_VOICE
 WITH_SEARCH=$WITH_SEARCH
+WITH_TRANSCRIPTION=$WITH_TRANSCRIPTION
+WHISPER_MODEL="$WHISPER_MODEL"
 API_PORT=$API_PORT
 WEB_PORT=$WEB_PORT
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
@@ -573,6 +639,12 @@ upgrade_config() {
     info "Added [voice] to $CONFIG"
   fi
   if [ "$WITH_VOICE" = 1 ]; then write_livekit_config; fi
+  if [ "$WITH_TRANSCRIPTION" = 1 ] && ! grep -q '^\[transcription\]' "$CONFIG"; then
+    printf '%s\n' '' '[transcription]' \
+      '# Voice message transcripts and live captions, made on this server by whisper.cpp.' \
+      'enabled = true' "url = \"http://127.0.0.1:$WHISPER_PORT/inference\"" 'live_captions = true' >> "$CONFIG"
+    info "Added [transcription] to $CONFIG"
+  fi
   mkdir -p "$PREFIX/data/uploads"
   if id "$SERVICE_USER" >/dev/null 2>&1; then chown -R "$SERVICE_USER:$SERVICE_USER" "$PREFIX/data"; fi
 }
@@ -731,6 +803,30 @@ WantedBy=multi-user.target
 EOF
     units="$units phoenix-voice"
   fi
+  if [ "$WITH_TRANSCRIPTION" = 1 ]; then
+    cat > /etc/systemd/system/phoenix-whisper.service <<EOF
+[Unit]
+Description=Phoenix Connect speech-to-text (whisper.cpp)
+After=network-online.target
+
+[Service]
+User=$SERVICE_USER
+WorkingDirectory=$PREFIX/data/whisper
+ExecStart=$TOOLS/whisper/whisper-server --host 127.0.0.1 --port $WHISPER_PORT -m $PREFIX/data/whisper/model.bin --convert -l auto -t $(( $(nproc 2>/dev/null || echo 2) > 4 ? 4 : $(nproc 2>/dev/null || echo 2) ))
+Restart=on-failure
+RestartSec=3
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=$PREFIX/data/whisper
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    units="$units phoenix-whisper"
+  fi
   # The distro's own caddy.service serves a placeholder page on :80; Phoenix runs its own Caddy instead.
   if systemctl is-enabled caddy >/dev/null 2>&1 && grep -q '/usr/share/caddy' /etc/caddy/Caddyfile 2>/dev/null; then
     systemctl disable --now caddy >/dev/null 2>&1 || true
@@ -778,7 +874,7 @@ finish() {
   local url
   url="http://$(hostname -I 2>/dev/null | awk '{print $1}')"
   [ -n "$DOMAIN" ] && url="https://$DOMAIN"
-  printf '\n%s🔥 Phoenix Connect is %s.%s\n\n' "$GREEN$BOLD" "$([ "$MODE" = update ] && echo updated || echo installed)" "$RESET"
+  printf '\n%sPhoenix Connect is %s.%s\n\n' "$GREEN$BOLD" "$([ "$MODE" = update ] && echo updated || echo installed)" "$RESET"
   printf '  Version:  %s (%s)\n' "$BUILD_REF" "${COMMIT:0:12}"
   printf '  Open:     %s\n' "$url"
   if [ "$MODE" = install ]; then
@@ -787,11 +883,14 @@ finish() {
   if [ "$WITH_VOICE" = 1 ]; then
     printf '\n  Voice and video need these ports open in your firewall: TCP 80, 443, %s and UDP %s.\n' "$VOICE_TCP_PORT" "$VOICE_UDP_PORT"
   fi
+  if [ "$WITH_TRANSCRIPTION" = 1 ]; then
+    printf '\n  Voice messages and live captions are transcribed on this server (whisper.cpp, model %s).\n' "$WHISPER_MODEL"
+  fi
   printf '\n  Useful commands:  phoenix status   phoenix logs   phoenix update   phoenix help\n\n'
 }
 
 main() {
-  printf '%s🔥 Phoenix Connect %s%s\n' "$ORANGE$BOLD" "$([ "$MODE" = update ] && echo updater || echo installer)" "$RESET"
+  printf '%sPhoenix Connect %s%s\n' "$ORANGE$BOLD" "$([ "$MODE" = update ] && echo updater || echo installer)" "$RESET"
   [ "$DRY_RUN" = 1 ] && printf '%s   Dry run: nothing will be changed.%s\n' "$YELLOW" "$RESET"
   check_system
   if [ "$MODE" = install ]; then install_packages; else install_rust; install_node; fi
@@ -799,6 +898,7 @@ main() {
   fetch_source
   build
   build_livekit
+  build_whisper
   if [ "$MODE" = install ]; then
     setup_database
     write_config

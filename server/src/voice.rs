@@ -156,6 +156,9 @@ pub struct VoiceState {
     pub self_video: bool,
     #[serde(default)]
     pub self_stream: bool,
+    /// This person has live captions turned on (so speakers send their speech to be transcribed).
+    #[serde(default)]
+    pub self_captions: bool,
     /// Stage only: true while in the audience.
     #[serde(default)]
     pub suppress: bool,
@@ -176,6 +179,8 @@ pub struct VoiceStateUpdate {
     pub self_video: bool,
     #[serde(default)]
     pub self_stream: bool,
+    #[serde(default)]
+    pub self_captions: bool,
 }
 
 async fn target_of(state: &AppState, vs: &VoiceState) -> Option<Target> {
@@ -221,6 +226,7 @@ pub async fn update_state(state: &AppState, user_id: u64, upd: VoiceStateUpdate)
             server_id: ch.server_id.map(|s| s.to_string()),
             self_mute: upd.self_mute,
             self_deaf: upd.self_deaf,
+            self_captions: upd.self_captions && state.cfg.transcription.enabled && state.cfg.transcription.live_captions,
         })
     });
     // Tell the old channel the user left, if they moved.
@@ -383,6 +389,7 @@ pub async fn disconnect(state: &AppState, user_id: u64, server: Option<u64>) {
             self_deaf: false,
             self_video: false,
             self_stream: false,
+            self_captions: false,
         },
     )
     .await;

@@ -454,6 +454,40 @@ check(await refused(() => call("PUT", `/channels/${general.id}/messages/${ping.i
 await call("DELETE", `/servers/${server.id}/emojis/${emo.id}`, a.token);
 check((await call("GET", `/servers/${server.id}/emojis`, b.token)).length === 0, "custom emoji can be removed");
 
+// Voice messages and transcripts
+function wav(seconds = 1, rate = 8000) {
+  const n = seconds * rate, buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVEfmt ", 8);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 440) * 8000), 44 + i * 2);
+  return buf;
+}
+async function uploadVoice(token, channelId, fields = { duration_secs: "1.0", waveform: Buffer.from([10, 200, 90, 30]).toString("base64") }) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.append(k, v);
+  f.append("file", new Blob([wav()], { type: "audio/wav" }), "voice-message.wav");
+  const r = await fetch(`${API}/channels/${channelId}/attachments`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: f });
+  return r.json();
+}
+const vAtt = await uploadVoice(a.token, general.id);
+check(vAtt.duration_secs === 1 && vAtt.waveform && vAtt.content_type.startsWith("audio/"), "voice recordings keep their length and waveform");
+check(await refused(() => call("POST", `/channels/${general.id}/messages`, a.token, { content: "hi", attachment_ids: [vAtt.id], flags: 8192 })), "a voice message can't have text");
+const noLen = await uploadVoice(a.token, general.id, {});
+check(await refused(() => call("POST", `/channels/${general.id}/messages`, a.token, { attachment_ids: [noLen.id], flags: 8192 })), "a voice message needs its length");
+const vMsg = await call("POST", `/channels/${general.id}/messages`, a.token, { attachment_ids: [vAtt.id], flags: 8192 });
+check(vMsg.flags === 8192 && vMsg.attachments[0].duration_secs === 1, "voice messages can be sent");
+check(await refused(() => call("PATCH", `/channels/${general.id}/messages/${vMsg.id}`, a.token, { content: "edited" })), "voice messages can't be edited");
+if (ga.ready.transcription?.enabled) {
+  const done = await gb.next("MESSAGE_UPDATE", (m) => m.id === vMsg.id && m.attachments?.[0]?.transcript_status === "done", 30000);
+  check(done.attachments[0].transcript.length > 0, "voice messages are transcribed");
+  const fresh = (await call("GET", `/channels/${general.id}/messages?limit=10`, b.token)).find((m) => m.id === vMsg.id);
+  check(fresh.attachments[0].transcript === done.attachments[0].transcript, "transcripts are saved");
+  check(await refused(() => fetch(`${API}/channels/${general.id}/voice/captions`, { method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: new FormData() }).then(async (r) => { if (!r.ok) throw new Error(` ${r.status} `); })), "live captions need you in the voice channel");
+} else {
+  check(await refused(() => call("POST", `/channels/${general.id}/messages/${vMsg.id}/transcribe`, a.token)), "transcription says when it isn't set up");
+}
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");
