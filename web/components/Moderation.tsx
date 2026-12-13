@@ -20,7 +20,7 @@ import { useApp } from "./AppContext";
 import { CommunityTab } from "./Community";
 import { Avatar, ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
-import { InvitesTab, RolesTab } from "./ServerAdmin";
+import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
 import { uploadMedia } from "@/lib/settings";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
@@ -287,7 +287,7 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "roles" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "roles" | "emoji" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
@@ -295,6 +295,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
   const tabs: Tab[] = [];
   if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview");
   if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
+  if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji");
   if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
@@ -312,6 +313,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         <div className="settings-pane">
           {tab === "overview" && <OverviewTab server={server} />}
           {tab === "roles" && <RolesTab server={server} />}
+          {tab === "emoji" && <EmojiTab server={server} />}
           {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}

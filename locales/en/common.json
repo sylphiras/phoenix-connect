@@ -84,7 +84,8 @@
     "too_big": "{name} is too big. Files can be up to {mb} MB.",
     "drop_here": "Drop files to upload them to {channel}",
     "download": "Download {name}",
-    "report": "Report"
+    "report": "Report",
+    "more": "More options"
   },
   "friends": {
     "title": "Friends",
@@ -288,7 +289,8 @@
     "tab_invites": "Invites",
     "icon_upload": "Upload icon",
     "icon_remove": "Remove icon",
-    "icon_hint": "PNG, JPEG, GIF or WebP, up to 8 MB. Square images look best."
+    "icon_hint": "PNG, JPEG, GIF or WebP, up to 8 MB. Square images look best.",
+    "tab_emoji": "Emoji"
   },
   "automod": {
     "intro": "AutoMod checks every message before it's posted. People with Manage Server are never checked.",
@@ -358,7 +360,10 @@
     "event_create": "{actor} created an event",
     "event_update": "{actor} updated an event",
     "event_delete": "{actor} deleted an event",
-    "thread_delete": "{actor} deleted a thread"
+    "thread_delete": "{actor} deleted a thread",
+    "emoji_create": "{actor} added an emoji",
+    "emoji_update": "{actor} renamed an emoji",
+    "emoji_delete": "{actor} removed an emoji"
   },
   "threads": {
     "title": "Threads",
@@ -767,7 +772,9 @@
     "mute_members": "Mute members",
     "mute_members_hint": "Mute other people in voice.",
     "move_members": "Move members",
-    "move_members_hint": "Move people between voice channels."
+    "move_members_hint": "Move people between voice channels.",
+    "manage_expressions": "Manage expressions",
+    "manage_expressions_hint": "Add, rename, and remove custom emoji."
   },
   "invites": {
     "hint": "Invite links that still work. Revoke one to stop anyone else using it.",
@@ -848,5 +855,60 @@
     "server_profile": "Edit server profile",
     "nickname": "Nickname",
     "nickname_hint": "Your nickname shows only in this server. Leave it empty to use your display name."
+  },
+  "poll": {
+    "create": "Create poll",
+    "question": "Question",
+    "question_placeholder": "What do you want to ask?",
+    "answers": "Answers",
+    "answer_placeholder": "Type your answer",
+    "answer_n": "Answer {n}",
+    "remove_answer": "Remove answer",
+    "pick_emoji": "Pick an emoji",
+    "duration": "Duration",
+    "hours": "{count, plural, one {# hour} other {# hours}}",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "weeks": "{count, plural, one {# week} other {# weeks}}",
+    "multi": "Allow multiple answers",
+    "post": "Post",
+    "select_one": "Select one answer",
+    "select_many": "Select one or more answers",
+    "votes": "{count, plural, one {# vote} other {# votes}}",
+    "closed": "Poll closed",
+    "minutes_left": "{count, plural, one {# minute left} other {# minutes left}}",
+    "hours_left": "{count, plural, one {# hour left} other {# hours left}}",
+    "days_left": "{count, plural, one {# day left} other {# days left}}",
+    "vote": "Vote",
+    "remove_vote": "Remove vote",
+    "show_results": "Show results",
+    "go_back": "Go back to vote",
+    "end": "End poll now"
+  },
+  "forward": {
+    "action": "Forward",
+    "title": "Forward to",
+    "search": "Search for channels or people",
+    "none": "Nothing found.",
+    "note": "Add an optional message",
+    "send": "{count, plural, =0 {Send} one {Send} other {Send to #}}",
+    "forwarded": "Forwarded",
+    "go_to": "Go to original"
+  },
+  "inbox": {
+    "title": "Inbox",
+    "mentions": "Mentions",
+    "include_everyone": "Include @everyone and roles",
+    "empty": "Nobody has mentioned you lately.",
+    "more": "Load more"
+  },
+  "emoji_admin": {
+    "hint": "Add up to {max} custom emoji. Everyone can use them in any server or DM. Names are letters, numbers, and underscores. Images up to 512 KB; GIFs are animated.",
+    "upload": "Upload emoji",
+    "count": "{count} of {max} used",
+    "none": "No custom emoji yet.",
+    "image": "Image",
+    "name": "Name",
+    "delete": "Delete :{name}:",
+    "too_big": "{name} is bigger than 512 KB."
   }
 }

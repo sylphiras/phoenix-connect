@@ -517,5 +517,6 @@ pub async fn server_payload(
         .collect::<Vec<_>>());
     v["member"] = serde_json::to_value(member).unwrap();
     v["permissions"] = json!(my_perms.to_string());
+    v["emojis"] = serde_json::to_value(crate::routes::expression::load_emojis(db, server_id).await?).unwrap();
     Ok(Some(v))
 }

@@ -159,6 +159,7 @@ export interface Server {
   created_at: string;
   channels: Channel[];
   roles: Role[];
+  emojis?: CustomEmoji[];
   member: Member | null;
   permissions: string;
   threads?: Channel[];
@@ -280,6 +281,47 @@ export interface Message {
   mentions?: Id[];
   mention_roles?: Id[];
   mention_everyone?: boolean;
+  poll?: Poll;
+  forwarded?: ForwardSnapshot;
+}
+
+export interface PollAnswer {
+  id: number;
+  text: string;
+  emoji?: string | null;
+  count: number;
+  me: boolean;
+}
+
+export interface Poll {
+  question: string;
+  answers: PollAnswer[];
+  allow_multiselect: boolean;
+  expires_at: string;
+  total: number;
+}
+
+/** A copy of a forwarded message, taken when it was forwarded. */
+export interface ForwardSnapshot {
+  message_id: Id;
+  channel_id: Id;
+  server_id: Id | null;
+  channel_name: string | null;
+  content: string;
+  author: Pick<User, "id" | "username" | "display_name" | "avatar_url"> | null;
+  attachments: Attachment[];
+  embeds: Embed[];
+  poll_question?: string | null;
+  created_at: string;
+}
+
+export interface CustomEmoji {
+  id: Id;
+  server_id: Id;
+  name: string;
+  url: string;
+  animated: boolean;
+  creator_id: Id | null;
 }
 
 export interface ReadState {
@@ -343,6 +385,7 @@ export const Perm = {
   SEND_MESSAGES: 1n << 11n,
   MANAGE_MESSAGES: 1n << 13n,
   MANAGE_ROLES: 1n << 28n,
+  MANAGE_EXPRESSIONS: 1n << 30n,
   MENTION_EVERYONE: 1n << 17n,
   CHANGE_NICKNAME: 1n << 26n,
   MANAGE_NICKNAMES: 1n << 27n,

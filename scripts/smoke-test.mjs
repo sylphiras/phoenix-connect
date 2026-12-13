@@ -416,6 +416,44 @@ check(foundMention.messages.some((m) => m.id === ping.id), "search finds mention
 await call("DELETE", `/channels/${general.id}/pins/${ping.id}`, a.token);
 check((await call("GET", `/channels/${general.id}/pins`, b.token)).length === 0, "unpinning works");
 
+// Mentions inbox, polls, forwarding, and custom emoji
+const inbox = await call("GET", "/users/@me/mentions", b.token);
+check(inbox.some((m) => m.id === ping.id), "the mentions inbox lists messages that mention you");
+const pollMsg = await call("POST", `/channels/${general.id}/messages`, a.token, { poll: { question: "Pizza or tacos?", answers: [{ text: "Pizza" }, { text: "Tacos", emoji: "🌮" }], duration: 1 } });
+check(pollMsg.poll && pollMsg.poll.answers.length === 2 && pollMsg.poll.total === 0, "a message can carry a poll");
+check(await refused(() => call("POST", `/channels/${general.id}/messages`, a.token, { poll: { question: "One?", answers: [{ text: "Only" }] } })), "a poll needs at least two answers");
+await call("PUT", `/channels/${general.id}/polls/${pollMsg.id}/answers/@me`, b.token, { answer_ids: [2] });
+const voteEv = await ga.next("MESSAGE_POLL_VOTE", (d) => d.message_id === pollMsg.id);
+check(voteEv.total === 1 && voteEv.counts.find((c) => c.id === 2).count === 1, "votes reach everyone in the channel");
+check(await refused(() => call("PUT", `/channels/${general.id}/polls/${pollMsg.id}/answers/@me`, b.token, { answer_ids: [1, 2] })), "single-choice polls take one answer");
+check(await refused(() => call("POST", `/channels/${general.id}/polls/${pollMsg.id}/expire`, b.token)), "only the author or moderators can end a poll");
+await call("POST", `/channels/${general.id}/polls/${pollMsg.id}/expire`, a.token);
+check(await refused(() => call("PUT", `/channels/${general.id}/polls/${pollMsg.id}/answers/@me`, b.token, { answer_ids: [1] })), "ended polls don't take votes");
+const reloaded = (await call("GET", `/channels/${general.id}/messages?limit=5`, b.token)).find((m) => m.id === pollMsg.id);
+check(reloaded.poll.answers.find((x) => x.id === 2).me === true, "you can see which answer you picked");
+const fwdTo = await call("POST", `/servers/${server.id}/channels`, a.token, { name: "forwards", type: 0 });
+const fwd = await call("POST", `/channels/${fwdTo.id}/messages`, a.token, { forward: { channel_id: general.id, message_id: ping.id } });
+check(fwd.forwarded && fwd.forwarded.content === ping.content && fwd.forwarded.message_id === ping.id, "messages can be forwarded");
+const outsider = await call("POST", "/auth/register", null, { username: `eve_${tag}`, email: `eve_${tag}@example.com`, password: "correct horse battery" });
+const eveHome = await call("POST", "/servers", outsider.token, { name: `Eve ${tag}` });
+const sneaky = await call("POST", `/channels/${eveHome.channels.find((c) => c.type === 0).id}/messages`, outsider.token, { forward: { channel_id: general.id, message_id: ping.id } }).then(() => "sent", (e) => e.message);
+check(/ 404 /.test(sneaky), "you can't forward what you can't read");
+const emojiForm = new FormData();
+emojiForm.append("file", new Blob([png], { type: "image/png" }), "blob.png");
+const emojiImg = await (await fetch(`${API}/media`, { method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: emojiForm })).json();
+check(await refused(() => call("POST", `/servers/${server.id}/emojis`, b.token, { name: "blob", url: emojiImg.url })), "adding emoji needs Manage Expressions");
+const emo = await call("POST", `/servers/${server.id}/emojis`, a.token, { name: "blob wave", url: emojiImg.url });
+const emoEv = await gb.next("SERVER_EMOJIS_UPDATE", (d) => d.server_id === server.id);
+check(emo.name === "blob_wave" && emoEv.emojis.some((e) => e.id === emo.id), "servers can add custom emoji");
+check(await refused(() => call("POST", `/servers/${server.id}/emojis`, a.token, { name: "blob_wave", url: emojiImg.url })), "emoji names are unique in a server");
+const emoRes = await fetch(`${API}/emojis/${emo.id}`, { redirect: "manual" });
+check(emoRes.status === 302 && emoRes.headers.get("location") === emojiImg.url, "custom emoji images load anywhere");
+await call("PUT", `/channels/${general.id}/messages/${ping.id}/reactions/${encodeURIComponent(`blob_wave:${emo.id}`)}/@me`, b.token);
+check(true, "people can react with custom emoji");
+check(await refused(() => call("PUT", `/channels/${general.id}/messages/${ping.id}/reactions/${encodeURIComponent("fake:123")}/@me`, b.token)), "made-up custom emoji are refused");
+await call("DELETE", `/servers/${server.id}/emojis/${emo.id}`, a.token);
+check((await call("GET", `/servers/${server.id}/emojis`, b.token)).length === 0, "custom emoji can be removed");
+
 await call("DELETE", `/servers/${server.id}/members/@me`, b.token);
 await gb.next("SERVER_DELETE", (d) => d.id === server.id);
 check(true, "leaving a server works");

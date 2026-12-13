@@ -1,3 +1,4 @@
+import { emojiToken, findCustomByName } from "./customEmoji";
 import type { State } from "./store";
 import type { Channel, Server, User } from "./types";
 
@@ -44,7 +45,8 @@ export function fromTokens(text: string, state: State, server?: Server | null): 
     .replace(/<#(\d+)>/g, (all, id) => {
       const c = server?.channels.find((x) => x.id === id);
       return c?.name && !/\s/.test(c.name) ? `#${c.name}` : all;
-    });
+    })
+    .replace(/<a?:(\w{2,32}):(\d+)>/g, (all, name: string, id: string) => (findCustomByName(state, name, server)?.id === id ? `:${name}:` : all));
 }
 
 /**
@@ -75,6 +77,10 @@ export function toTokens(text: string, state: State, server: Server | null | und
           return c ? `${pre}<#${c.id}>` : all;
         });
       }
+      out = out.replace(/(^|[^\w<]):(\w{2,32}):/g, (all, pre, name: string) => {
+        const e = findCustomByName(state, name, server);
+        return e ? `${pre}${emojiToken(e)}` : all;
+      });
       return out;
     })
     .join("");

@@ -140,7 +140,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 </button>
               </li>
             )}
-            {(has(perms, Perm.MANAGE_SERVER) || has(perms, Perm.VIEW_AUDIT_LOG) || has(perms, Perm.BAN_MEMBERS)) && (
+            {(has(perms, Perm.MANAGE_SERVER) || has(perms, Perm.MANAGE_ROLES) || has(perms, Perm.MANAGE_EXPRESSIONS) || has(perms, Perm.VIEW_AUDIT_LOG) || has(perms, Perm.BAN_MEMBERS)) && (
               <li role="none">
                 <button role="menuitem" onClick={() => setModal("settings")}>
                   {t("common.settings.open")}

@@ -324,7 +324,7 @@ function applyDispatch(state: State, t: string, d: any): State {
       if (!list) return state;
       return {
         ...state,
-        messages: { ...state.messages, [m.channel_id]: list.map((x) => (x.id === m.id ? { ...x, ...m, reactions: x.reactions } : x)) },
+        messages: { ...state.messages, [m.channel_id]: list.map((x) => (x.id === m.id ? { ...x, ...m, reactions: x.reactions, poll: x.poll ?? m.poll } : x)) },
       };
     }
     case "MESSAGE_DELETE_BULK": {
@@ -337,6 +337,31 @@ function applyDispatch(state: State, t: string, d: any): State {
       const list = state.messages[d.channel_id];
       if (!list) return state;
       return { ...state, messages: { ...state.messages, [d.channel_id]: list.filter((x) => x.id !== d.id) } };
+    }
+    case "SERVER_EMOJIS_UPDATE":
+      return patchServer(state, d.server_id, (s) => ({ ...s, emojis: d.emojis }));
+    case "MESSAGE_POLL_VOTE":
+    case "MESSAGE_POLL_END": {
+      const list = state.messages[d.channel_id];
+      if (!list) return state;
+      const mine = d.user_id === state.me?.id;
+      return {
+        ...state,
+        messages: {
+          ...state.messages,
+          [d.channel_id]: list.map((m) => {
+            if (m.id !== d.message_id || !m.poll) return m;
+            if (t === "MESSAGE_POLL_END") return { ...m, poll: { ...m.poll, expires_at: d.expires_at } };
+            const counts = d.counts as { id: number; count: number }[];
+            const answers = m.poll.answers.map((a) => ({
+              ...a,
+              count: counts.find((c) => c.id === a.id)?.count ?? 0,
+              me: mine ? (d.answer_ids as number[]).includes(a.id) : a.me,
+            }));
+            return { ...m, poll: { ...m.poll, answers, total: d.total } };
+          }),
+        },
+      };
     }
     case "REACTION_ADD":
     case "REACTION_REMOVE": {

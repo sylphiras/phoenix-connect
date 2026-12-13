@@ -118,7 +118,7 @@ export function ResultMessage({ message: m, channelName }: { message: Message; c
           </time>
         </div>
         <div className="message-content">
-          <Markdown text={m.content} />
+          <Markdown text={m.content || m.forwarded?.content || (m.poll ? `📊 ${m.poll.question}` : "")} />
         </div>
         {m.attachments.length > 0 && <div className="muted small">📎 {m.attachments.map((a) => a.filename).join(", ")}</div>}
       </div>

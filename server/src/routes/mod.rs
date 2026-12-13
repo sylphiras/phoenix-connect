@@ -3,6 +3,7 @@ pub mod auth;
 pub mod channels;
 pub mod community;
 pub mod events;
+pub mod expression;
 pub mod invites;
 pub mod messages;
 pub mod misc;
@@ -229,6 +230,25 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(attachments::serve),
         )
         .route("/media-proxy", get(crate::embeds::media_proxy))
+        // Polls, custom emoji, and the mentions inbox
+        .route(
+            "/channels/{channel_id}/polls/{message_id}/answers/@me",
+            put(expression::vote),
+        )
+        .route(
+            "/channels/{channel_id}/polls/{message_id}/expire",
+            post(expression::end_poll),
+        )
+        .route(
+            "/servers/{server_id}/emojis",
+            get(expression::list_emojis).post(expression::create_emoji),
+        )
+        .route(
+            "/servers/{server_id}/emojis/{emoji_id}",
+            patch(expression::rename_emoji).delete(expression::delete_emoji),
+        )
+        .route("/emojis/{emoji_id}", get(expression::emoji_image))
+        .route("/users/@me/mentions", get(expression::mentions_inbox))
         // Invites
         .route(
             "/invites/{code}",

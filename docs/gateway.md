@@ -26,6 +26,9 @@ A bad token closes the socket with code `4004`. Missing two heartbeats closes th
 | `MESSAGE_CREATE` / `MESSAGE_UPDATE` / `MESSAGE_DELETE` | Messages in channels you can see. `MESSAGE_CREATE` echoes the sender's `nonce` |
 | `MESSAGE_ACK` | You read a channel up to a message, on any device (sent only to you) |
 | `CHANNEL_PINS_UPDATE` | A message in a channel was pinned or unpinned |
+| `MESSAGE_POLL_VOTE` | Someone voted in a poll: new counts, the voter, and their answers |
+| `MESSAGE_POLL_END` | A poll was ended early |
+| `SERVER_EMOJIS_UPDATE` | A server's custom emoji changed (the full list) |
 | `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
 | `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |
 | `SCHEDULED_EVENT_CREATE` / `SCHEDULED_EVENT_UPDATE` / `SCHEDULED_EVENT_DELETE` | Events in your servers (only those in channels you can see) |

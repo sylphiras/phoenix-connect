@@ -105,6 +105,10 @@ pub struct CreateMessage {
     mention_reply: Option<bool>,
     /// Client-generated value echoed back so the sender can match its optimistic message.
     nonce: Option<String>,
+    /// Attach a poll to the message.
+    poll: Option<super::expression::PollInput>,
+    /// Forward another message you can read.
+    forward: Option<super::expression::ForwardInput>,
 }
 
 pub async fn create(
@@ -136,7 +140,12 @@ pub async fn create(
         .iter()
         .map(|s| id(s))
         .collect::<Result<_, _>>()?;
-    if content.trim().is_empty() && attachment_ids.is_empty() {
+    let poll = body.poll.map(super::expression::check_poll).transpose()?;
+    let forward = match &body.forward {
+        Some(f) => Some(super::expression::forward_snapshot(&state, user.id, f).await?),
+        None => None,
+    };
+    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
     for aid in &attachment_ids {
@@ -214,15 +223,19 @@ pub async fn create(
     let mentions_json =
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions) VALUES (?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
         .bind(&content)
         .bind(reply_to)
         .bind(mentions_json)
+        .bind(forward)
         .execute(&state.db)
         .await?;
+    if let Some(p) = &poll {
+        super::expression::store_poll(&state, mid, p).await?;
+    }
     for aid in &attachment_ids {
         sqlx::query("UPDATE attachments SET message_id = ? WHERE id = ?")
             .bind(mid)
@@ -362,7 +375,7 @@ pub async fn remove(
 fn valid_emoji(e: &str) -> bool {
     // Unicode emoji (short, no spaces) or a custom emoji written as name:id.
     !e.is_empty()
-        && e.chars().count() <= 32
+        && e.chars().count() <= 64
         && !e.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
@@ -383,7 +396,7 @@ async fn reaction_change(
     )?;
     // Axum already percent-decoded the path segment.
     let emoji = emoji.to_owned();
-    if !valid_emoji(&emoji) {
+    if !valid_emoji(&emoji) || (add && !super::expression::custom_emoji_exists(state, &emoji).await?) {
         return Err(ApiError::bad("Bad emoji."));
     }
     models::load_message(&state, cid, mid, user.id)

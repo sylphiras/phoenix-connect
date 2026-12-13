@@ -10,6 +10,10 @@ import { EmojiPicker } from "./EmojiPicker";
 import { loadEmoji, type EmojiGroup } from "@/lib/emoji";
 import { openPins, PinsButton } from "./Pins";
 import { ChannelNotifyButton } from "./Notify";
+import { PollCreateModal, PollView } from "./Poll";
+import { ForwardedView, ForwardModal, InboxButton } from "./Forward";
+import { CustomEmojiImg } from "./Markdown";
+import { allCustomEmoji, emojiUrl, parseReaction, reactionKey } from "@/lib/customEmoji";
 import { SearchBox } from "./Search";
 import { fromTokens, toTokens } from "@/lib/mentions";
 import { mentionsMe } from "@/lib/store";
@@ -202,6 +206,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           {server && threadable && <ThreadsButton server={server} channel={channel} />}
           <ChannelNotifyButton channel={channel} />
           <PinsButton channel={channel} />
+          <InboxButton />
           {channel.server_id && canManage && (
             <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>
               ☑️
@@ -374,6 +379,7 @@ function MessageRow({
   const [picker, setPicker] = useState(false);
   const [fullPicker, setFullPicker] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
   const { state } = useApp();
   const { settings } = useSettings();
   const { openProfile } = useProfile();
@@ -502,11 +508,13 @@ function MessageRow({
         ) : (
           m.content && (
             <div className="message-content">
-              <Markdown text={m.content} />
+              <Markdown text={m.content} jumbo />
               {m.edited_at && <span className="muted edited"> {t("common.chat.edited")}</span>}
             </div>
           )
         )}
+        {m.forwarded && <ForwardedView snap={m.forwarded} />}
+        {m.poll && <PollView message={m} canEnd={mine || canManage} />}
         <Attachments items={m.attachments ?? []} />
         <Embeds items={m.embeds ?? []} />
         {m.thread && (
@@ -523,8 +531,9 @@ function MessageRow({
                 className={`reaction ${r.me ? "me" : ""}`}
                 aria-pressed={r.me}
                 onClick={() => react(r.emoji, !r.me)}
+                title={parseReaction(r.emoji) ? `:${parseReaction(r.emoji)!.name}:` : undefined}
               >
-                {r.emoji} {r.count}
+                {parseReaction(r.emoji) ? <CustomEmojiImg name={parseReaction(r.emoji)!.name} id={parseReaction(r.emoji)!.id} /> : r.emoji} {r.count}
               </button>
             ))}
           </div>
@@ -543,7 +552,12 @@ function MessageRow({
               🧵
             </button>
           )}
-          {mine && (
+          {!m.pending && (m.type ?? 0) === 0 && (
+            <button onClick={() => setForwarding(true)} aria-label={t("common.forward.action")} title={t("common.forward.action")}>
+              ↪
+            </button>
+          )}
+          {mine && !m.poll && !m.forwarded && (
             <button onClick={startEdit} aria-label={t("common.chat.edit")} title={t("common.chat.edit")}>
               ✎
             </button>
@@ -586,7 +600,7 @@ function MessageRow({
               className="reaction-picker"
               onClose={() => setFullPicker(false)}
               onPick={(e) => {
-                react(e, true);
+                react(reactionKey(e), true);
                 setFullPicker(false);
               }}
             />
@@ -594,6 +608,7 @@ function MessageRow({
         </div>
       )}
       {reporting && <ReportModal targetType="message" targetId={m.id} onClose={() => setReporting(false)} />}
+      {forwarding && <ForwardModal message={m} onClose={() => setForwarding(false)} />}
     </li>
   );
 }
@@ -607,6 +622,7 @@ interface Suggestion {
   title: string;
   sub?: string;
   icon?: string;
+  img?: string;
   color?: number;
   user?: User;
 }
@@ -717,14 +733,32 @@ function Composer({
     if (wantsEmoji && !emojiData) loadEmoji().then(setEmojiData);
   }, [wantsEmoji, emojiData]);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [pollOpen, setPollOpen] = useState(false);
+  useEffect(() => {
+    if (!plusOpen) return;
+    const close = (e: MouseEvent) => !(e.target as Element).closest?.(".attach-anchor") && setPlusOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setPlusOpen(false);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", key);
+    };
+  }, [plusOpen]);
   const suggestions = useMemo((): Suggestion[] => {
     if (!trigger || dismissed) return [];
     const [, , kind, q] = trigger;
     const query = q.toLowerCase();
     const hit = (...names: (string | null | undefined)[]) => names.some((n) => n?.toLowerCase().includes(query));
     if (kind === ":") {
-      if (query.length < 2 || !emojiData) return [];
+      if (query.length < 2) return [];
       const out: Suggestion[] = [];
+      for (const { emojis } of allCustomEmoji(state, server))
+        for (const e of emojis)
+          if (e.name.toLowerCase().includes(query) && out.length < 5 && !out.some((o) => o.label === `:${e.name}:`))
+            out.push({ key: e.id, label: `:${e.name}:`, token: `:${e.name}:`, img: emojiUrl(e.id), title: `:${e.name}:` });
+      if (!emojiData) return out;
       for (const g of emojiData)
         for (const e of g.emojis) {
           if (e.slug.startsWith(query) || (query.length >= 3 && e.slug.includes(query))) out.push({ key: e.slug, label: e.emoji, token: e.emoji, icon: e.emoji, title: `:${e.slug}:` });
@@ -757,7 +791,7 @@ function Composer({
     }
     return out.slice(0, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger?.[0], dismissed, people, server, members, t, emojiData]);
+  }, [trigger?.[0], dismissed, people, server, members, t, emojiData, state.servers]);
   useEffect(() => setSel(0), [suggestions.length]);
   const choose = (sug: Suggestion) => {
     if (!trigger) return;
@@ -892,7 +926,7 @@ function Composer({
                 onMouseEnter={() => setSel(i)}
                 onClick={() => choose(sug)}
               >
-                {sug.user ? <Avatar user={sug.user} size={24} /> : <span className="autocomplete-icon" style={sug.color ? { color: hexColor(sug.color) } : undefined}>{sug.icon}</span>}
+                {sug.user ? <Avatar user={sug.user} size={24} /> : sug.img ? <img src={sug.img} alt="" className="custom-emoji autocomplete-icon" /> : <span className="autocomplete-icon" style={sug.color ? { color: hexColor(sug.color) } : undefined}>{sug.icon}</span>}
                 <span className="truncate">{sug.title}</span>
                 {sug.sub && <span className="muted small truncate">{sug.sub}</span>}
               </button>
@@ -901,14 +935,26 @@ function Composer({
         </ul>
       )}
       <div className="composer-row">
-      <button
-        className="attach-button"
-        onClick={() => fileInput.current?.click()}
-        aria-label={t("common.chat.attach")}
-        title={t("common.chat.attach")}
-      >
-        +
-      </button>
+      <div className="attach-anchor">
+        <button className="attach-button" onClick={() => setPlusOpen(!plusOpen)} aria-label={t("common.chat.more")} title={t("common.chat.more")} aria-expanded={plusOpen} aria-haspopup="menu">
+          +
+        </button>
+        {plusOpen && (
+          <ul className="menu plus-menu" role="menu" onClick={() => setPlusOpen(false)}>
+            <li role="none">
+              <button role="menuitem" onClick={() => fileInput.current?.click()}>
+                <span aria-hidden="true">📎</span> {t("common.chat.attach")}
+              </button>
+            </li>
+            <li role="none">
+              <button role="menuitem" onClick={() => setPollOpen(true)}>
+                <span aria-hidden="true">📊</span> {t("common.poll.create")}
+              </button>
+            </li>
+          </ul>
+        )}
+      </div>
+      {pollOpen && <PollCreateModal channel={channel} onClose={() => setPollOpen(false)} />}
       <input
         ref={fileInput}
         type="file"
@@ -970,7 +1016,8 @@ function Composer({
         <EmojiPicker
           className="composer-picker"
           onClose={() => setEmojiOpen(false)}
-          onPick={(e) => {
+          onPick={(picked) => {
+            const e = fromTokens(picked, state, server);
             const pos = ref.current?.selectionStart ?? text.length;
             const next = text.slice(0, pos) + e + text.slice(pos);
             setText(next);

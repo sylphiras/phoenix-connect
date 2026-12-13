@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { hexColor } from "@/lib/settings";
-import { ChannelType, displayName, has, Perm, type Channel, type Role, type Server, type User } from "@/lib/types";
+import { hexColor, uploadMedia } from "@/lib/settings";
+import { emojiUrl } from "@/lib/customEmoji";
+import { ChannelType, displayName, has, Perm, type Channel, type CustomEmoji, type Role, type Server, type User } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
@@ -17,6 +18,7 @@ export const PERM_GROUPS: { group: string; perms: [string, number][] }[] = [
       ["view_channel", 10],
       ["manage_channels", 4],
       ["manage_roles", 28],
+      ["manage_expressions", 30],
       ["manage_server", 5],
       ["view_audit_log", 7],
       ["create_invite", 0],
@@ -584,5 +586,101 @@ function ChannelPermissions({ server, channel }: { server: Server; channel: Chan
         </div>
       )}
     </div>
+  );
+}
+
+/** Server settings → Emoji: upload, rename, and remove custom emoji. */
+export function EmojiTab({ server }: { server: Server }) {
+  const { t } = useT();
+  const { dispatch } = useApp();
+  const emojis = server.emojis ?? [];
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(
+    () =>
+      api<CustomEmoji[]>("GET", `/servers/${server.id}/emojis`)
+        .then((list) => dispatch({ type: "dispatch", t: "SERVER_EMOJIS_UPDATE", d: { server_id: server.id, emojis: list } }))
+        .catch(() => {}),
+    [server.id, dispatch],
+  );
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setError("");
+    setBusy(true);
+    for (const f of Array.from(files).slice(0, 20)) {
+      try {
+        if (f.size > 512 * 1024) throw new Error(t("common.emoji_admin.too_big", { name: f.name }));
+        const url = await uploadMedia(f);
+        const name = f.name.replace(/\.[^.]+$/, "").replace(/[^\w]+/g, "_").slice(0, 32).padEnd(2, "_");
+        await api("POST", `/servers/${server.id}/emojis`, { name, url });
+      } catch (e) {
+        setError(e instanceof ApiError || e instanceof Error ? e.message : String(e));
+      }
+    }
+    setBusy(false);
+    refresh();
+  };
+  return (
+    <div className="stack emoji-admin">
+      <p className="muted small">{t("common.emoji_admin.hint", { max: 250 })}</p>
+      <div className="row">
+        <label className="button-like primary">
+          {busy ? t("common.usettings.uploading") : t("common.emoji_admin.upload")}
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden disabled={busy} onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
+        </label>
+        <span className="muted small">{t("common.emoji_admin.count", { count: emojis.length, max: 250 })}</span>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {emojis.length === 0 ? (
+        <div className="empty-state">
+          <span aria-hidden="true">😶</span>
+          <p>{t("common.emoji_admin.none")}</p>
+        </div>
+      ) : (
+        <table className="emoji-table">
+          <thead>
+            <tr>
+              <th>{t("common.emoji_admin.image")}</th>
+              <th>{t("common.emoji_admin.name")}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {emojis.map((e) => (
+              <EmojiRow key={e.id} server={server} emoji={e} onError={setError} />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function EmojiRow({ server, emoji, onError }: { server: Server; emoji: CustomEmoji; onError: (e: string) => void }) {
+  const { t } = useT();
+  const [name, setName] = useState(emoji.name);
+  useEffect(() => setName(emoji.name), [emoji.name]);
+  const rename = () => {
+    if (name === emoji.name) return;
+    api("PATCH", `/servers/${server.id}/emojis/${emoji.id}`, { name }).catch((e) => {
+      onError(e instanceof ApiError ? e.message : String(e));
+      setName(emoji.name);
+    });
+  };
+  return (
+    <tr>
+      <td>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={emojiUrl(emoji.id)} alt="" className="custom-emoji emoji-admin-img" />
+      </td>
+      <td>
+        <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} aria-label={t("common.emoji_admin.name")} />
+      </td>
+      <td>
+        <button className="icon-button danger" onClick={() => api("DELETE", `/servers/${server.id}/emojis/${emoji.id}`).catch(() => {})} aria-label={t("common.emoji_admin.delete", { name: emoji.name })} title={t("common.emoji_admin.delete", { name: emoji.name })}>
+          ✕
+        </button>
+      </td>
+    </tr>
   );
 }

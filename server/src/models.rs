@@ -537,10 +537,20 @@ pub struct Message {
     pub mention_roles: Vec<String>,
     #[sqlx(skip)]
     pub mention_everyone: bool,
+    /// Snapshot of a forwarded message, as stored (JSON); clients get `forwarded`.
+    #[serde(skip)]
+    #[sqlx(rename = "forward")]
+    pub forward_json: Option<String>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forwarded: Option<serde_json::Value>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll: Option<serde_json::Value>,
 }
 
 pub const MESSAGE_COLS: &str =
-    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions";
+    "id, channel_id, author_id, content, type, reply_to_id, edited_at, created_at, embeds, pinned, mentions, forward";
 
 /// Who a message mentions, as stored in `messages.mentions`.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -644,6 +654,11 @@ pub async fn hydrate_messages(
             m.mention_roles = parsed.roles.iter().map(u64::to_string).collect();
             m.mention_everyone = parsed.everyone;
         }
+        m.forwarded = m
+            .forward_json
+            .as_deref()
+            .and_then(|f| serde_json::from_str(f).ok());
+        m.poll = crate::routes::expression::poll_payload(state, m.id, viewer).await?;
         let thread: Option<(String, u32, bool)> = sqlx::query_as(
             "SELECT c.name, t.message_count, t.archived FROM channels c JOIN threads t ON t.channel_id = c.id \
              WHERE c.id = ? AND c.type = 11",
