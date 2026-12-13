@@ -261,13 +261,15 @@ export interface Attachment {
 }
 
 export interface Embed {
-  type: "link" | "image" | "automod" | "rich";
+  type: "link" | "image" | "gif" | "automod" | "rich";
   url: string;
   title?: string;
   description?: string;
   site_name?: string;
   color?: string;
   image?: string;
+  width?: number;
+  height?: number;
   /** Rich embeds, from webhooks. */
   thumbnail?: string;
   author_name?: string;

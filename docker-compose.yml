@@ -28,6 +28,8 @@ services:
       LIVEKIT_API_KEY: phoenix
       LIVEKIT_API_URL: http://voice:7880
       LIVEKIT_API_SECRET: ${PHOENIX_VOICE_SECRET:-change-me-to-a-long-random-string-0123456789}
+      # GIF picker: a free key from https://partner.klipy.com (see docs/self-hosting.md).
+      PHOENIX_GIF_API_KEY: ${PHOENIX_GIF_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy

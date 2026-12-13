@@ -85,6 +85,16 @@ impl Gateway {
             .unwrap_or(false)
     }
 
+    /// How many people have the app open right now.
+    pub fn online_count(&self) -> usize {
+        self.presence
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|p| p.connections > 0)
+            .count()
+    }
+
     pub fn voice_state(&self, user_id: u64) -> Option<crate::voice::VoiceState> {
         self.voice.lock().unwrap().get(&user_id).cloned()
     }

@@ -14,7 +14,7 @@ import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, Smartphone, User, X } from "lucide-react";
+import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
@@ -47,7 +47,7 @@ function errText(e: unknown) {
 export function UserSettings() {
   const { t } = useT();
   const ui = useUi();
-  const { logout } = useApp();
+  const { logout, state } = useApp();
   const section = (ui.settings ?? "account") as Section;
   // On phones the list and the section take turns; this tracks which one shows.
   const [showing, setShowing] = useState(ui.settings !== "account");
@@ -90,6 +90,14 @@ export function UserSettings() {
               <hr />
             </div>
           ))}
+          {state.me?.staff_rank && (
+            <>
+              <a className="settings-staff-link" href="/staff">
+                <SectionIcon Icon={ShieldCheck} /> {t("staff.open_dashboard")}
+              </a>
+              <hr />
+            </>
+          )}
           <button className="danger settings-logout" onClick={logout}>
             <LogOut /> {t("common.nav.log_out")}
           </button>

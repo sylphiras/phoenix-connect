@@ -27,6 +27,10 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Json<Value>> {
             "message_length": state.cfg.limits.message_length,
             "max_upload_mb": state.cfg.storage.max_upload_mb,
         },
+        "gifs": {
+            "enabled": crate::gifs::enabled(&state),
+            "provider": state.cfg.gifs.provider,
+        },
     })))
 }
 

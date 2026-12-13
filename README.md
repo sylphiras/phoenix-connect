@@ -747,7 +747,29 @@ Each rank gets its matching staff-only badge (see [Badges](#badges)). The Owner 
 
 ### Staff admin dashboard
 
-A private web dashboard, reachable only by staff accounts:
+A private web dashboard, reachable only by staff accounts. Open it at **`/staff`** on your instance, or from **User Settings > Staff dashboard** (the link only shows for staff).
+
+**Available today:** an overview of the instance (people online, open reports, sign-ups and messages per day), the report queue (claim, resolve, dismiss, remove the reported message), user lookup (ban, suspend for a set time, sign out everywhere, reset two-factor, give or remove badges, change staff rank), server lookup (take a server out of Discovery, delete it), the staff team, the staff audit log, and system health. Every serious action asks for a reason, which goes in the audit log with the staff member's name and IP.
+
+| Tool | Owner | Admin | Moderator | Support | Developer | Community |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Overview | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Look up users | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Ban, suspend, sign out | ✓ | ✓ | ✓ | sign out only | | |
+| Reset two-factor | ✓ | ✓ | | ✓ | | |
+| Give badges (Bug Hunter, Translator, Partner, Supporter) | ✓ | ✓ | | | | ✓ |
+| Give staff badges, change staff ranks | ✓ | ✓ (below Admin) | | | | |
+| Look up servers | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Take servers out of Discovery | ✓ | ✓ | ✓ | | | ✓ |
+| Delete servers | ✓ | ✓ | | | | |
+| Report queue | ✓ | ✓ | ✓ | read only | | |
+| Remove reported messages | ✓ | ✓ | ✓ | | | |
+| Staff audit log | everything | ranks below Admin | | | | |
+| System health | ✓ | ✓ | | | ✓ | |
+
+Nobody can act on themselves, on the Owner, or on anyone at or above their own rank. The Owner rank can only be moved with the `phoenix` CLI on the host.
+
+**Planned:**
 
 - **User lookup:** search by username, ID, or email; view profile, badges, servers, Plus/Flare status, past reports, and moderation history
 - **Server lookup:** owner, members, Flare level, reports, and moderation history

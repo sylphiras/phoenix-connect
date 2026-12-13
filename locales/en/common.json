@@ -840,6 +840,17 @@
     "neutral": "Use the role's setting",
     "tab_integrations": "Integrations"
   },
+  "gifs": {
+    "open": "Send a GIF",
+    "title": "GIFs",
+    "search": "Search {provider}",
+    "clear": "Clear search",
+    "trending": "Trending",
+    "none": "No GIFs match that.",
+    "loading": "Loading GIFs…",
+    "gif": "GIF",
+    "powered_by": "Powered by {provider}"
+  },
   "emoji": {
     "title": "Emoji",
     "search": "Find the perfect emoji",

@@ -369,6 +369,8 @@ fn convert(e: InEmbed) -> Embed {
             .map(|f| EmbedField { name: f.name.chars().take(256).collect(), value: f.value.chars().take(1024).collect(), inline: f.inline })
             .collect(),
         timestamp: e.timestamp.filter(|t| chrono::DateTime::parse_from_rfc3339(t).is_ok()),
+        width: None,
+        height: None,
     }
 }
 
