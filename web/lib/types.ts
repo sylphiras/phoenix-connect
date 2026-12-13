@@ -40,9 +40,19 @@ export interface UserSettings {
   dm_from_server_members?: boolean;
   friend_requests?: { everyone?: boolean; mutual_friends?: boolean; mutual_servers?: boolean };
   notifications?: { desktop?: boolean; sounds?: boolean; mentions_only?: boolean };
+  /** Per-server and per-channel notification choices, keyed by server or channel id. */
+  notification_overrides?: Record<string, NotifyOverride>;
   /** Server rail order and folders. A folder with id null is a server on its own. */
   server_folders?: ServerFolder[];
   voice?: { input_device?: string; output_device?: string; noise_suppression?: boolean; echo_cancellation?: boolean; auto_gain?: boolean };
+}
+
+export type NotifyLevel = "all" | "mentions" | "none";
+export interface NotifyOverride {
+  /** Unset on a channel means "use the server's setting". */
+  level?: NotifyLevel | null;
+  muted?: boolean;
+  suppress_everyone?: boolean;
 }
 
 export interface ServerFolder {
@@ -334,6 +344,8 @@ export const Perm = {
   MANAGE_MESSAGES: 1n << 13n,
   MANAGE_ROLES: 1n << 28n,
   MENTION_EVERYONE: 1n << 17n,
+  CHANGE_NICKNAME: 1n << 26n,
+  MANAGE_NICKNAMES: 1n << 27n,
 } as const;
 
 export function has(perms: string | undefined, bit: bigint): boolean {

@@ -7,6 +7,8 @@ import { THEMES, useUi, type Theme } from "@/lib/ui";
 import { useVoice } from "@/lib/voice";
 import { ChannelType, displayName, type Message } from "@/lib/types";
 import { useApp } from "./AppContext";
+import { mentionsMe } from "@/lib/store";
+import { shouldNotify } from "@/lib/notify";
 
 /** Applies synced settings to the page, and runs notifications and global shortcuts. Renders nothing. */
 export function Effects() {
@@ -64,9 +66,9 @@ export function Effects() {
       const me = state.me;
       if (!me || d.author?.id === me.id || d.type !== 0) return;
       const dm = state.dms[d.channel_id];
-      const mentioned = d.content.includes(`<@${me.id}>`) || new RegExp(`(^|\\W)@${me.username}\\b`, "i").test(d.content) || /(^|\s)@(everyone|here)\b/.test(d.content);
+      const mentioned = mentionsMe(state, d);
       const direct = !!dm && (dm.type === ChannelType.DM || dm.type === ChannelType.GROUP_DM);
-      if (!direct && !mentioned) return;
+      if (!shouldNotify(state, d, mentioned)) return;
       if (settings.notifications.mentions_only && !mentioned && dm?.type === ChannelType.GROUP_DM) return;
       const viewing =
         document.visibilityState === "visible" &&

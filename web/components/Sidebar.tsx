@@ -12,6 +12,8 @@ import { ServerSettings } from "./Moderation";
 import { ChannelSettings } from "./ServerAdmin";
 import { SidebarThreads } from "./Threads";
 import { EventsButton } from "./Events";
+import { NicknameModal, ServerNotifyModal } from "./Notify";
+import { channelPrefs } from "@/lib/notify";
 import { useVoice } from "@/lib/voice";
 import { THEMES, useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
@@ -98,7 +100,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
   const voiceCtx = useVoice();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
-  const [modal, setModal] = useState<"invite" | "channel" | "settings" | null>(null);
+  const [modal, setModal] = useState<"invite" | "channel" | "settings" | "notify" | "nick" | null>(null);
   const [editing, setEditing] = useState<Channel | null>(null);
   const canManageChannels = !!server && has(server.permissions, Perm.MANAGE_CHANNELS);
 
@@ -152,6 +154,23 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 </button>
               </li>
             )}
+            <li role="none">
+              <button role="menuitem" onClick={() => api("POST", `/servers/${server.id}/ack`).catch(() => {})}>
+                {t("common.notify.mark_read")}
+              </button>
+            </li>
+            <li role="none">
+              <button role="menuitem" onClick={() => setModal("notify")}>
+                {t("common.notify.menu")}
+              </button>
+            </li>
+            {has(perms, Perm.CHANGE_NICKNAME) && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("nick")}>
+                  {t("common.notify.server_profile")}
+                </button>
+              </li>
+            )}
             {!isOwner && (
               <li role="none">
                 <button role="menuitem" className="danger" onClick={leave}>
@@ -180,10 +199,11 @@ function ServerSidebar({ serverId }: { serverId: string }) {
               {items.map((c) => {
                 const active = view.kind === "server" && view.channelId === c.id;
                 const voice = c.type === ChannelType.VOICE || c.type === ChannelType.STAGE;
+                const pref = channelPrefs(state, c.id, serverId);
                 return (
                   <li key={c.id}>
                     <button
-                      className={`channel ${active ? "active" : ""} ${!voice && !active && isUnread(state, c) ? "unread" : ""}`}
+                      className={`channel ${active ? "active" : ""} ${pref.muted ? "muted" : ""} ${!voice && !active && !pref.muted && isUnread(state, c) ? "unread" : ""}`}
                       onClick={() => {
                         setView({ kind: "server", serverId, channelId: c.id });
                         closeNav(false);
@@ -196,7 +216,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                         {CHANNEL_ICONS[c.type] ?? "#"}
                       </span>
                       <span className="truncate">{c.name}</span>
-                      <MentionBadge count={mentionCount(state, c.id)} />
+                      <MentionBadge count={pref.level === "none" ? 0 : mentionCount(state, c.id)} />
                     </button>
                     {canManageChannels && (
                       <button className="icon-button channel-gear" onClick={() => setEditing(c)} aria-label={t("common.channel.edit", { name: c.name ?? "" })} title={t("common.channel.edit", { name: c.name ?? "" })}>
@@ -215,6 +235,8 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       {modal === "invite" && <InviteModal server={server} onClose={() => setModal(null)} />}
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
       {modal === "settings" && <ServerSettings server={server} onClose={() => setModal(null)} />}
+      {modal === "notify" && <ServerNotifyModal server={server} onClose={() => setModal(null)} />}
+      {modal === "nick" && <NicknameModal server={server} onClose={() => setModal(null)} />}
       {editing && <ChannelSettings server={server} channel={server.channels.find((c) => c.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
     </>
   );

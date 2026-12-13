@@ -285,7 +285,10 @@
     "mfa_owner_only": "Only the server owner can change this.",
     "tab_community": "Community",
     "tab_roles": "Roles",
-    "tab_invites": "Invites"
+    "tab_invites": "Invites",
+    "icon_upload": "Upload icon",
+    "icon_remove": "Remove icon",
+    "icon_hint": "PNG, JPEG, GIF or WebP, up to 8 MB. Square images look best."
   },
   "automod": {
     "intro": "AutoMod checks every message before it's posted. People with Manage Server are never checked.",
@@ -827,5 +830,23 @@
     "color": "Folder color",
     "default_color": "Default color",
     "ungroup": "Ungroup servers"
+  },
+  "notify": {
+    "menu": "Notification settings",
+    "mark_read": "Mark as read",
+    "server_title": "Notifications for {name}",
+    "mute_server": "Mute server",
+    "mute_server_hint": "Muted servers don't show unread dots, sounds or desktop alerts.",
+    "level": "Notify me about",
+    "level_all": "All messages",
+    "level_mentions": "Only @mentions",
+    "level_none": "Nothing",
+    "suppress_everyone": "Ignore @everyone and @here",
+    "channel_title": "Channel notifications",
+    "mute_channel": "Mute channel",
+    "use_server": "Use server default",
+    "server_profile": "Edit server profile",
+    "nickname": "Nickname",
+    "nickname_hint": "Your nickname shows only in this server. Leave it empty to use your display name."
   }
 }

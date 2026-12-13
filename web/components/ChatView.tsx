@@ -9,6 +9,7 @@ import { useProfile } from "./Profile";
 import { EmojiPicker } from "./EmojiPicker";
 import { loadEmoji, type EmojiGroup } from "@/lib/emoji";
 import { openPins, PinsButton } from "./Pins";
+import { ChannelNotifyButton } from "./Notify";
 import { SearchBox } from "./Search";
 import { fromTokens, toTokens } from "@/lib/mentions";
 import { mentionsMe } from "@/lib/store";
@@ -199,6 +200,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           </h1>
           {channel.topic && <p className="muted truncate">{channel.topic}</p>}
           {server && threadable && <ThreadsButton server={server} channel={channel} />}
+          <ChannelNotifyButton channel={channel} />
           <PinsButton channel={channel} />
           {channel.server_id && canManage && (
             <button className={`icon-button select-button ${selecting ? "on" : ""}`} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }} title={t("common.mod.select")} aria-pressed={selecting} aria-label={t("common.mod.select")}>

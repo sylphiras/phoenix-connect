@@ -378,6 +378,7 @@ const refused = async (fn) => { try { await fn(); return false; } catch (e) { re
 check(await refused(() => call("POST", "/users/@me/relationships", a.token, { username: `dana_${tag}` })), "people can turn off friend requests");
 check(await refused(() => call("POST", "/users/@me/channels", a.token, { recipient_ids: [dana.user.id] })), "strangers with no shared server can't DM you");
 check(await refused(() => call("DELETE", "/users/@me", dana.token, { password: "wrong" })), "deleting your account needs your password");
+check(await refused(() => call("PATCH", `/servers/${server.id}`, a.token, { icon_url: "https://example.com/x.png" })), "server icons must be uploaded here first");
 await call("DELETE", "/users/@me", dana.token, { password: "correct horse battery" });
 check((await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${dana.token}` } })).status === 401, "deleting your account signs you out everywhere");
 // Mentions, unread state, pins, and search

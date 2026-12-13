@@ -1,3 +1,4 @@
+import { channelPrefs, serverPrefs } from "./notify";
 import type { Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
@@ -456,10 +457,12 @@ export function mentionCount(state: State, channelId: string): number {
 export function serverUnread(state: State, s: Server): { unread: boolean; mentions: number } {
   let unread = false;
   let mentions = 0;
+  const server = serverPrefs(state, s.id);
   for (const c of s.channels) {
     if (c.type === 2 || c.type === 4 || c.type === 13) continue;
-    if (isUnread(state, c)) unread = true;
-    mentions += mentionCount(state, c.id);
+    const p = channelPrefs(state, c.id, s.id);
+    if (!p.muted && isUnread(state, c)) unread = true;
+    if (p.level !== "none") mentions += mentionCount(state, c.id);
   }
-  return { unread, mentions };
+  return { unread: unread && !server.muted, mentions };
 }

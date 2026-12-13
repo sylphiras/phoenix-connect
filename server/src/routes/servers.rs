@@ -65,6 +65,13 @@ pub async fn create(
             state.cfg.limits.max_servers_per_user
         )));
     }
+    if body
+        .icon_url
+        .as_deref()
+        .is_some_and(|i| !i.is_empty() && !i.starts_with("/api/v1/attachments/"))
+    {
+        return Err(ApiError::bad("Upload the icon to this server first."));
+    }
     let sid = state.id();
     let mut tx = state.db.begin().await?;
     sqlx::query(
@@ -76,7 +83,7 @@ pub async fn create(
         body.description
             .map(|d| d.chars().take(1024).collect::<String>()),
     )
-    .bind(body.icon_url)
+    .bind(body.icon_url.filter(|i| !i.is_empty()))
     .bind(user.id)
     .execute(&mut *tx)
     .await?;
@@ -198,6 +205,9 @@ pub async fn update(
             .await?;
     }
     if let Some(icon) = body.icon_url {
+        if !icon.is_empty() && !icon.starts_with("/api/v1/attachments/") {
+            return Err(ApiError::bad("Upload the icon to this server first."));
+        }
         sqlx::query("UPDATE servers SET icon_url = ? WHERE id = ?")
             .bind((!icon.is_empty()).then_some(icon))
             .bind(sid)
