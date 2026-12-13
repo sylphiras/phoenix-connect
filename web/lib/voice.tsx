@@ -179,7 +179,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setConnecting(true);
       try {
         if (room) await leave();
-        const grant = await api<{ url: string; token: string; can_speak: boolean; stage?: boolean; moderator?: boolean }>(
+        const grant = await api<{ url: string; token: string; can_speak: boolean; stage?: boolean; moderator?: boolean; limits?: { audio_kbps?: number } }>(
           "POST",
           `/channels/${cid}/voice`,
         );
@@ -196,6 +196,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           audioOutput: { deviceId: s.outputId },
           videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
           publishDefaults: {
+            // Flares raise a server's voice quality.
+            audioPreset: { maxBitrate: (grant.limits?.audio_kbps ?? 96) * 1000 },
             videoEncoding: VideoPresets.h720.encoding,
             screenShareEncoding: ScreenSharePresets.h720fps30.encoding,
           },
