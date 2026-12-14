@@ -371,7 +371,9 @@ pub async fn check(
     let Some(server_id) = ch.server_id else {
         return Ok(());
     };
-    let p = member_perms(state, server_id, user_id).await?;
+    // Apps someone added to their own account post in servers they aren't members of: AutoMod
+    // still applies to them, with no permissions.
+    let p = member_perms(state, server_id, user_id).await.unwrap_or(0);
     if p & (perms::MANAGE_SERVER | perms::ADMINISTRATOR) != 0 {
         return Ok(());
     }

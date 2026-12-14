@@ -49,6 +49,7 @@ export const PERM_GROUPS: { group: string; perms: [string, number][] }[] = [
       ["manage_messages", 13],
       ["manage_threads", 34],
       ["read_message_history", 16],
+      ["use_external_apps", 50],
     ],
   },
   {

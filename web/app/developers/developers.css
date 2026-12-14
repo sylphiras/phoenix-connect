@@ -1,0 +1,102 @@
+/* Developer portal (/developers) and the add-an-app page (/oauth2/authorize). */
+.dev-portal { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; background: var(--bg-2); }
+.dev-nav { background: var(--bg-1); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dev-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dev-nav li button { display: flex; align-items: center; gap: 8px; width: 100%; background: none; text-align: start; padding: 6px 8px; }
+.dev-nav li button.active { background: var(--bg-4); }
+.dev-nav h2 { text-transform: uppercase; letter-spacing: 0.03em; margin-top: 8px; }
+.dev-nav .lucide { width: 16px; height: 16px; }
+.dev-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
+.dev-back { display: flex; align-items: center; gap: 4px; text-decoration: none; }
+.dev-docs { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
+.dev-docs a { display: flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+.dev-docs a:hover { color: var(--text); }
+.dot.online { width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-inline-start: auto; }
+.dev-main { padding: 32px; max-width: 900px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.dev-main .tabs .lucide { width: 16px; height: 16px; vertical-align: -3px; }
+.dev-header { display: flex; align-items: center; gap: 14px; }
+.dev-header h1 { font-size: 24px; }
+.dev-card { background: var(--bg-1); border-radius: 12px; padding: 20px; }
+.dev-card h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; }
+.dev-card h3 .lucide { width: 18px; height: 18px; }
+.dev-empty { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 20px; }
+.dev-empty > .lucide { width: 48px; height: 48px; color: var(--accent); }
+.dev-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.dev-row > div { flex: 1; }
+.dev-icon-row { display: flex; align-items: center; gap: 12px; }
+.dev-actions { justify-content: space-between; }
+.dev-actions .lucide { width: 16px; height: 16px; vertical-align: -3px; }
+.copy-field { display: flex; gap: 6px; }
+.copy-field input { flex: 1; font-family: ui-monospace, monospace; font-size: 13px; }
+.copy-field button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.copy-field .lucide { width: 14px; height: 14px; }
+.dev-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.dev-perms legend { font-weight: 700; font-size: 13px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.dev-perms label.check { font-size: 14px; }
+textarea.code { font-family: ui-monospace, monospace; font-size: 13px; }
+.dev-commands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dev-commands li { display: flex; align-items: center; gap: 10px; background: var(--bg-2); border-radius: 8px; padding: 8px 10px; }
+.dev-commands li > div { flex: 1; min-width: 0; }
+.dev-commands p { margin: 0; }
+.dev-kind { min-width: 28px; text-align: center; font-weight: 700; color: var(--accent); font-size: 12px; }
+.warning { color: var(--warning); }
+@media (max-width: 720px) {
+  .dev-portal { grid-template-columns: 1fr; }
+  .dev-main { padding: 16px; }
+}
+.authorize-page .auth-card { text-align: start; }
+.authorize-head { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.authorize-link { color: var(--muted); letter-spacing: 4px; }
+.authorize-page h1 { text-align: center; font-size: 22px; }
+.authorize-scopes, .authorize-perms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.authorize-scopes li, .authorize-perms li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.authorize-scopes .lucide, .authorize-perms .lucide { width: 16px; height: 16px; color: var(--success); flex-shrink: 0; }
+.authorize-done { align-items: center; text-align: center; }
+.authorize-done > .lucide { width: 56px; height: 56px; color: var(--success); }
+.dev-card label small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Discord bots: compatibility checker */
+.compat-score { display: flex; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg-2); }
+.compat-score strong { font-size: 28px; }
+.compat-score.ok strong { color: var(--success, #3ba55d); }
+.compat-score.warn strong { color: var(--warning, #faa61a); }
+.compat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.compat-list li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--bg-2); }
+.compat-list li svg { width: 16px; height: 16px; color: var(--success, #3ba55d); flex: none; }
+.compat-list li code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.compat-list li.bad { border-left: 3px solid var(--warning, #faa61a); }
+.dev-card h4 { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
+
+/* App Directory (/apps) */
+.apps-page { min-height: 100vh; background: var(--bg-2); }
+.apps-header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; background: var(--bg-1); }
+.apps-header a:not(.dev-brand) { color: var(--muted); text-decoration: none; }
+.apps-header a:not(.dev-brand):hover { color: var(--text); }
+.apps-hero { text-align: center; padding: 48px 20px 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, var(--bg-1)), var(--bg-2)); }
+.apps-hero h1 { font-size: 32px; margin: 0; }
+.apps-search { display: flex; align-items: center; gap: 8px; width: min(560px, 100%); background: var(--bg-1); border-radius: 10px; padding: 4px 12px; }
+.apps-search input { flex: 1; border: none; background: none; font-size: 16px; padding: 8px 0; }
+.apps-search .lucide { width: 18px; height: 18px; color: var(--muted); }
+.apps-body { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 24px; max-width: 1200px; margin: 0 auto; }
+.apps-cats { display: flex; flex-direction: column; gap: 2px; }
+.apps-cats button { background: none; text-align: start; padding: 8px 10px; border-radius: 6px; }
+.apps-cats button.active { background: var(--bg-4); color: var(--text); }
+.apps-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.apps-card { display: flex; gap: 12px; padding: 16px; border-radius: 12px; background: var(--bg-1); color: var(--text); text-decoration: none; height: 100%; border: 1px solid transparent; }
+.apps-card:hover, .apps-card:focus-visible { border-color: var(--accent); }
+.apps-card p { margin: 4px 0 0; }
+.apps-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+.apps-empty { text-align: center; padding: 40px; }
+.apps-detail { max-width: 860px; margin: 0 auto; padding: 24px; }
+.apps-detail-head { display: flex; gap: 20px; align-items: center; }
+.apps-detail-head h1 { margin: 0; font-size: 28px; }
+.apps-detail .button .lucide, .apps-link .lucide { width: 16px; height: 16px; vertical-align: -3px; }
+.apps-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.apps-tags a { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--bg-1); color: var(--muted); text-decoration: none; font-size: 13px; }
+.apps-details { white-space: pre-wrap; margin: 0; }
+.apps-link { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .apps-body { grid-template-columns: 1fr; }
+  .apps-cats { flex-direction: row; flex-wrap: wrap; }
+}
+.apps-detail .tag { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); font-size: 12px; white-space: nowrap; }

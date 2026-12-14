@@ -62,6 +62,11 @@ pub async fn remove_member(state: &AppState, server_id: u64, user_id: u64) -> Ap
         return Ok(());
     };
     crate::voice::disconnect(state, user_id, Some(server_id)).await;
+    if m.user.bot {
+        // Kicking or banning a bot takes its app (commands, role) out of the server too.
+        crate::routes::apps::remove_from_server(state, server_id, user_id, None).await?;
+        return Ok(());
+    }
     state.gateway.dispatch(
         Target::Server(server_id),
         "MEMBER_REMOVE",

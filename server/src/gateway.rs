@@ -50,7 +50,7 @@ struct Presence {
 }
 
 pub struct Gateway {
-    tx: broadcast::Sender<Arc<Event>>,
+    pub(crate) tx: broadcast::Sender<Arc<Event>>,
     presence: Mutex<HashMap<u64, Presence>>,
     voice: Mutex<HashMap<u64, crate::voice::VoiceState>>,
 }
@@ -148,7 +148,7 @@ impl Gateway {
     }
 
     /// Returns the visible status if it changed.
-    fn connect(&self, user_id: u64) -> Option<String> {
+    pub(crate) fn connect(&self, user_id: u64) -> Option<String> {
         let mut map = self.presence.lock().unwrap();
         let p = map.entry(user_id).or_insert_with(|| Presence {
             status: "online".into(),
@@ -158,7 +158,7 @@ impl Gateway {
         (p.connections == 1 && p.status != "invisible").then(|| p.status.clone())
     }
 
-    fn disconnect(&self, user_id: u64) -> bool {
+    pub(crate) fn disconnect(&self, user_id: u64) -> bool {
         let mut map = self.presence.lock().unwrap();
         if let Some(p) = map.get_mut(&user_id) {
             p.connections = p.connections.saturating_sub(1);
@@ -171,7 +171,7 @@ impl Gateway {
         false
     }
 
-    fn set_status(&self, user_id: u64, status: &str) -> String {
+    pub(crate) fn set_status(&self, user_id: u64, status: &str) -> String {
         let mut map = self.presence.lock().unwrap();
         if let Some(p) = map.get_mut(&user_id) {
             p.status = status.into();
@@ -269,6 +269,14 @@ async fn run(socket: WebSocket, state: AppState) {
                 .collect()
         })
         .unwrap_or_default();
+    // Bots without the Message Content intent only see text that's meant for them.
+    let redact = user.bot && !crate::routes::apps::has_message_content(&state, user.id).await;
+    let mut ready = ready;
+    if user.bot {
+        if let Ok(Some(app)) = crate::routes::apps::load_app(&state, user.id).await {
+            ready["application"] = json!({ "id": app.id.to_string(), "flags": app.flags });
+        }
+    }
     let mut seq = 1u64;
     if tx.send(dispatch_frame("READY", seq, &ready)).await.is_err() {
         return;
@@ -332,7 +340,14 @@ async fn run(socket: WebSocket, state: AppState) {
                     break;
                 }
                 seq += 1;
-                if tx.send(dispatch_frame(ev.name, seq, &ev.data)).await.is_err() { break; }
+                let sent = if redact && matches!(ev.name, "MESSAGE_CREATE" | "MESSAGE_UPDATE") {
+                    let mut data = ev.data.clone();
+                    crate::routes::apps::redact_for_bot(&mut data, user.id);
+                    tx.send(dispatch_frame(ev.name, seq, &data)).await
+                } else {
+                    tx.send(dispatch_frame(ev.name, seq, &ev.data)).await
+                };
+                if sent.is_err() { break; }
             }
             _ = check.tick() => {
                 if last_beat.elapsed() > Duration::from_millis(HEARTBEAT_MS * 2) {
@@ -365,7 +380,7 @@ async fn run(socket: WebSocket, state: AppState) {
     }
 }
 
-async fn wants(
+pub(crate) async fn wants(
     state: &AppState,
     user: &AuthUser,
     servers: &HashSet<u64>,
@@ -395,7 +410,7 @@ async fn wants(
     }
 }
 
-fn track_membership(
+pub(crate) fn track_membership(
     me: u64,
     servers: &mut HashSet<u64>,
     cache: &mut HashMap<u64, bool>,

@@ -26,17 +26,17 @@ const MAX_PER_CHANNEL: i64 = 15;
 const MAX_EMBEDS: usize = 10;
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    id: u64,
-    server_id: u64,
-    channel_id: u64,
-    name: String,
-    avatar_url: Option<String>,
-    token: String,
-    creator_id: u64,
+pub struct Row {
+    pub id: u64,
+    pub server_id: u64,
+    pub channel_id: u64,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub token: String,
+    pub creator_id: u64,
 }
 
-const COLS: &str = "id, server_id, channel_id, name, avatar_url, token, creator_id";
+pub const COLS: &str = "id, server_id, channel_id, name, avatar_url, token, creator_id";
 
 #[derive(Serialize)]
 pub struct Webhook {
@@ -279,7 +279,7 @@ pub async fn remove(State(state): State<AppState>, user: AuthUser, Path(webhook_
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn by_token(state: &AppState, wid: &str, token: &str) -> ApiResult<Row> {
+pub async fn by_token(state: &AppState, wid: &str, token: &str) -> ApiResult<Row> {
     let r = load(state, id(wid)?).await?;
     // Compare in constant time so the token can't be guessed byte by byte.
     let (a, b) = (r.token.as_bytes(), token.as_bytes());
@@ -309,7 +309,7 @@ pub struct ExecuteBody {
 }
 
 #[derive(Deserialize, Default)]
-struct InEmbed {
+pub struct InEmbed {
     title: Option<String>,
     description: Option<String>,
     url: Option<String>,
@@ -339,7 +339,7 @@ struct InUrl {
     url: String,
 }
 
-fn web_url(u: Option<String>) -> Option<String> {
+pub fn web_url(u: Option<String>) -> Option<String> {
     u.filter(|u| (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 2048)
 }
 
@@ -347,7 +347,7 @@ fn cut(s: Option<String>, max: usize) -> Option<String> {
     s.map(|s| s.chars().take(max).collect::<String>()).filter(|s| !s.trim().is_empty())
 }
 
-fn convert(e: InEmbed) -> Embed {
+pub fn convert(e: InEmbed) -> Embed {
     Embed {
         kind: "rich".into(),
         url: web_url(e.url).unwrap_or_default(),
@@ -398,9 +398,16 @@ pub async fn execute(
     State(state): State<AppState>,
     Path((wid, token)): Path<(String, String)>,
     Query(q): Query<ExecuteQuery>,
-    Json(body): Json<ExecuteBody>,
+    raw: axum::body::Bytes,
 ) -> ApiResult<Response> {
-    let w = by_token(&state, &wid, &token).await?;
+    let raw: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| ApiError::bad("Send a JSON body."))?;
+    let w = match by_token(&state, &wid, &token).await {
+        Ok(w) => w,
+        // Not a channel webhook: maybe an app following up on an interaction (Discord's shape).
+        Err(ApiError::NotFound(_)) => return super::interactions::followup(&state, &wid, &token, raw).await,
+        Err(e) => return Err(e),
+    };
+    let body: ExecuteBody = serde_json::from_value(raw).map_err(|e| ApiError::bad(format!("Bad webhook body: {e}")))?;
     if !rate_ok(w.id) {
         return Err(ApiError::bad("You are being rate limited."));
     }

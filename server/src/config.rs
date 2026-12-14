@@ -16,7 +16,21 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
     pub gifs: GifsConfig,
+    pub developers: DevelopersConfig,
     pub payments: PaymentsConfig,
+}
+
+/// Bots, apps, and outgoing requests to developers' servers.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct DevelopersConfig {
+    /// Let interactions endpoints and outgoing webhooks point at private addresses (localhost, LAN).
+    /// Handy when your bots run on the same machine; leave off on a public instance.
+    pub allow_private_endpoints: bool,
+    /// Where the Discord importer reads servers from. Leave empty for https://discord.com/api/v10.
+    pub discord_api_url: String,
+    /// Where it downloads emoji, icons, avatars and files from. Empty means https://cdn.discordapp.com.
+    pub discord_cdn_url: String,
 }
 
 /// Phoenix Plus, Flares, the Phoenix Shop, donations, and the creator and app marketplace.
@@ -241,6 +255,7 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
+            developers: DevelopersConfig::default(),
             payments: PaymentsConfig::default(),
         }
     }
@@ -326,6 +341,15 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DISCORD_API_URL") {
+            cfg.developers.discord_api_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DISCORD_CDN_URL") {
+            cfg.developers.discord_cdn_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_ALLOW_PRIVATE_ENDPOINTS") {
+            cfg.developers.allow_private_endpoints = matches!(v.as_str(), "1" | "true" | "yes");
         }
         // PHOENIX_PAYMENTS=stripe|test|off
         if let Ok(v) = std::env::var("PHOENIX_PAYMENTS") {

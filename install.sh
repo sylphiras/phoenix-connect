@@ -709,7 +709,7 @@ $site {
 	handle_path /livekit/* {
 		reverse_proxy 127.0.0.1:7880
 	}
-	@api path /api/* /gateway
+	@api path /api/* /gateway /discord-gateway
 	reverse_proxy @api 127.0.0.1:$API_PORT
 	reverse_proxy 127.0.0.1:$WEB_PORT
 	header {

@@ -201,6 +201,7 @@ fn check_totp(secret: &str, username: &str, code: &str) -> ApiResult<bool> {
 }
 
 pub async fn mfa_setup(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let (enabled,): (bool,) = sqlx::query_as("SELECT totp_enabled FROM users WHERE id = ?")
         .bind(user.id)
         .fetch_one(&state.db)
@@ -230,6 +231,7 @@ pub async fn mfa_enable(
     user: AuthUser,
     Json(body): Json<CodeBody>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let (secret,): (Option<String>,) = sqlx::query_as("SELECT totp_secret FROM users WHERE id = ?")
         .bind(user.id)
         .fetch_one(&state.db)
@@ -250,6 +252,7 @@ pub async fn mfa_disable(
     user: AuthUser,
     Json(body): Json<CodeBody>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let (secret, enabled): (Option<String>, bool) =
         sqlx::query_as("SELECT totp_secret, totp_enabled FROM users WHERE id = ?")
             .bind(user.id)

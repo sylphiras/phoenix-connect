@@ -10,6 +10,7 @@ import { hexColor, useSettings } from "@/lib/settings";
 import { useApp } from "./AppContext";
 import { ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
+import { DiscordImport } from "./DiscordImport";
 import { mentionCount, serverUnread } from "@/lib/store";
 import { MentionBadge } from "./Sidebar";
 import { Compass, Folder, Plus } from "lucide-react";
@@ -347,6 +348,7 @@ function AddServer({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [invite, setInvite] = useState("");
   const [error, setError] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -366,6 +368,8 @@ function AddServer({ onClose }: { onClose: () => void }) {
     if (code) router.push(`/invite/${encodeURIComponent(code)}`);
   };
 
+  if (importing) return <DiscordImport onClose={onClose} />;
+
   return (
     <Modal title={t("common.server.create_title")} onClose={onClose}>
       <p className="muted">{t("common.server.create_hint")}</p>
@@ -378,6 +382,9 @@ function AddServer({ onClose }: { onClose: () => void }) {
           {t("common.server.create")}
         </button>
       </form>
+      <button className="link import-link" type="button" onClick={() => setImporting(true)}>
+        {t("common.import.from_discord")}
+      </button>
       <hr />
       <h3>{t("common.server.join_title")}</h3>
       <form onSubmit={join} className="row">

@@ -39,6 +39,19 @@ pub async fn top_position(state: &AppState, server_id: u64, user_id: u64) -> Api
     Ok(r.and_then(|r| r.0).unwrap_or(0))
 }
 
+/// Refuse when the user is already in as many servers as they can be.
+pub async fn check_room(state: &AppState, user_id: u64) -> ApiResult<()> {
+    let (joined,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM members WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+    let max = crate::payments::max_servers(state, user_id).await;
+    if joined >= max {
+        return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct CreateServer {
     name: String,
@@ -51,18 +64,12 @@ pub async fn create(
     user: AuthUser,
     Json(body): Json<CreateServer>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let name: String = body.name.trim().chars().take(100).collect();
     if name.len() < 2 {
         return Err(ApiError::bad("Server names need at least 2 characters."));
     }
-    let (joined,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM members WHERE user_id = ?")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await?;
-    let max = crate::payments::max_servers(&state, user.id).await;
-    if joined >= max {
-        return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
-    }
+    check_room(&state, user.id).await?;
     if body
         .icon_url
         .as_deref()
@@ -614,7 +621,22 @@ pub async fn create_role(
             .fetch_one(&state.db)
             .await?;
     let position = body.position.unwrap_or(max_pos.unwrap_or(0) + 1).max(1);
-    check_role_edit(&state, sid, &user, position, new_perms).await?;
+    // An explicit position inserts the role there and moves the roles at or above it up one
+    // (how Discord does it), so it may go right under your highest role.
+    let insert = body.position.is_some() && position <= max_pos.unwrap_or(0);
+    check_role_edit(&state, sid, &user, if insert { position - 1 } else { position }, new_perms).await?;
+    if insert {
+        sqlx::query("UPDATE roles SET position = position + 1 WHERE server_id = ? AND position >= ?")
+            .bind(sid)
+            .bind(position)
+            .execute(&state.db)
+            .await?;
+        for r in models::load_roles(&state.db, sid).await? {
+            if r.position > position {
+                state.gateway.dispatch(Target::Server(sid), "ROLE_UPDATE", &r);
+            }
+        }
+    }
     let rid = state.id();
     sqlx::query("INSERT INTO roles (id, server_id, name, color, position, permissions, hoist, mentionable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(rid)
@@ -744,6 +766,9 @@ pub async fn delete_role(
     }
     let role = load_role(&state, sid, rid).await?;
     check_role_edit(&state, sid, &user, role.position, None).await?;
+    if role.bot_id.is_some() {
+        return Err(ApiError::bad("This role belongs to a bot. Remove the bot to remove its role."));
+    }
     sqlx::query("DELETE FROM roles WHERE id = ?")
         .bind(rid)
         .execute(&state.db)
@@ -779,6 +804,9 @@ async fn member_role_change(
     }
     let role = load_role(state, sid, rid).await?;
     check_role_edit(state, sid, user, role.position, None).await?;
+    if role.bot_id.is_some() {
+        return Err(ApiError::bad("This role belongs to a bot and can't be given or taken away."));
+    }
     models::load_member(&state.db, sid, target)
         .await?
         .ok_or(ApiError::NotFound("Member"))?;

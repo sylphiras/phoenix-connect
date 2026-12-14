@@ -23,6 +23,7 @@ import { ServerRail } from "./ServerRail";
 import { UserSettings } from "./Settings";
 import { SearchPanel } from "./Search";
 import { QuickSwitcher } from "./QuickSwitcher";
+import { AppModalHost } from "./Apps";
 import { Sidebar } from "./Sidebar";
 import { ForumView, ThreadPanel } from "./Threads";
 import { VoiceView } from "./Voice";
@@ -184,6 +185,7 @@ function Layout() {
       <Tooltips />
       {ui.settings && <UserSettings />}
       {ui.switcher && <QuickSwitcher onClose={() => ui.setSwitcher(false)} />}
+      <AppModalHost />
     </div>
   );
 }
