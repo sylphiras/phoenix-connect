@@ -38,7 +38,7 @@ pub async fn list(
     Ok(Json(out))
 }
 
-fn clean_channel_name(kind: u8, name: &str) -> ApiResult<String> {
+pub(crate) fn clean_channel_name(kind: u8, name: &str) -> ApiResult<String> {
     let name = name.trim();
     let name: String = if kind == channel_type::TEXT || kind == channel_type::ANNOUNCEMENT {
         // Text channel names are lowercase with dashes, like #general-chat.

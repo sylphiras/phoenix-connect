@@ -586,6 +586,10 @@ pub struct Message {
     #[serde(skip)]
     #[sqlx(rename = "webhook_author")]
     pub webhook_author_json: Option<String>,
+    /// Copied from Discord by the server importer (shown with an "Imported" tag instead of "App").
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
     /// Buttons and select menus, as stored (JSON); clients get `components`.
     #[serde(skip)]
     #[sqlx(rename = "components")]
@@ -702,6 +706,7 @@ pub async fn hydrate_messages(
         if let (Some(wid), Some(raw)) = (m.webhook_id, m.webhook_author_json.as_deref()) {
             // Webhook posts show the webhook's name and picture, marked as an app.
             let w: serde_json::Value = serde_json::from_str(raw).unwrap_or_default();
+            m.imported = w["imported"].as_bool().unwrap_or(false);
             m.author = Some(User {
                 id: wid,
                 username: w["name"].as_str().unwrap_or("Webhook").to_owned(),

@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub struct Reply {
     pub status: u16,
+    pub headers: reqwest::header::HeaderMap,
     pub body: Vec<u8>,
 }
 
@@ -18,6 +19,29 @@ pub async fn post_json(
     headers: &[(&str, String)],
     allow_private: bool,
     timeout: Duration,
+) -> anyhow::Result<Reply> {
+    send(reqwest::Method::POST, url, Some(body), headers, allow_private, timeout, 1024 * 1024).await
+}
+
+/// GET a URL, reading at most `max_bytes` of the reply (used by the Discord importer).
+pub async fn get(
+    url: &str,
+    headers: &[(&str, String)],
+    allow_private: bool,
+    timeout: Duration,
+    max_bytes: usize,
+) -> anyhow::Result<Reply> {
+    send(reqwest::Method::GET, url, None, headers, allow_private, timeout, max_bytes).await
+}
+
+async fn send(
+    method: reqwest::Method,
+    url: &str,
+    body: Option<Vec<u8>>,
+    headers: &[(&str, String)],
+    allow_private: bool,
+    timeout: Duration,
+    max_bytes: usize,
 ) -> anyhow::Result<Reply> {
     let url = Url::parse(url)?;
     if !matches!(url.scheme(), "http" | "https") {
@@ -38,21 +62,25 @@ pub async fn post_json(
         .timeout(timeout)
         .user_agent(concat!("PhoenixConnect (https://github.com/sylphiras/phoenix-connect, ", env!("CARGO_PKG_VERSION"), ")"))
         .build()?;
-    let mut req = client.post(url).header("content-type", "application/json").body(body);
+    let mut req = client.request(method, url);
+    if let Some(body) = body {
+        req = req.header("content-type", "application/json").body(body);
+    }
     for (k, v) in headers {
         req = req.header(*k, v);
     }
     let res = req.send().await?;
     let status = res.status().as_u16();
+    let headers = res.headers().clone();
     let mut out = Vec::new();
     let mut stream = res.bytes_stream();
     use futures::StreamExt;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk?;
-        if out.len() + chunk.len() > 1024 * 1024 {
+        if out.len() + chunk.len() > max_bytes {
             anyhow::bail!("reply too large");
         }
         out.extend_from_slice(&chunk);
     }
-    Ok(Reply { status, body: out })
+    Ok(Reply { status, headers, body: out })
 }

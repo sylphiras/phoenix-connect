@@ -505,7 +505,11 @@ function MessageRow({
             <button className="author" onClick={showProfile} style={{ color: hexColor(topRole?.color) }}>
               {member?.nickname || displayName(m.author)}
             </button>
-            {isBot && <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>}
+            {isBot && (m.imported ? (
+              <span className="app-tag imported-tag" title={t("common.import.tag_hint")}>{t("common.import.tag")}</span>
+            ) : (
+              <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>
+            ))}
             {m.author?.badges?.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}

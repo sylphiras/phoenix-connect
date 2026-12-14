@@ -65,4 +65,4 @@ textarea.code { font-family: ui-monospace, monospace; font-size: 13px; }
 .compat-list li svg { width: 16px; height: 16px; color: var(--success, #3ba55d); flex: none; }
 .compat-list li code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .compat-list li.bad { border-left: 3px solid var(--warning, #faa61a); }
-.dev-card h4 { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }
+.dev-card h4 { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }

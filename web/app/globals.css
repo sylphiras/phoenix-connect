@@ -1317,12 +1317,12 @@ a.button.primary { background: var(--accent); color: var(--accent-text); font-we
 .app-integration p { margin: 2px 0; }
 
 /* Outgoing webhooks */
-.outgoing-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--text-muted); }
+.outgoing-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
 .outgoing-dot.ok { background: var(--success, #3ba55d); }
 .outgoing-dot.warn { background: var(--warning, #faa61a); }
 .outgoing-dot.off { background: var(--danger, #ed4245); }
 .outgoing-events { border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 8px; padding: 8px 12px; display: grid; gap: 4px; }
-.outgoing-events legend { padding: 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+.outgoing-events legend { padding: 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
 .outgoing-events .check-row { display: flex; align-items: center; gap: 8px; text-transform: none; font-weight: 400; }
 .outgoing-events .check-row code { margin-left: auto; }
 .outgoing-deliveries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1331,3 +1331,31 @@ a.button.primary { background: var(--accent); color: var(--accent-text); font-we
 .outgoing-deliveries pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice.warn { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(250,166,26,.12); }
 .notice.warn span { flex: 1; }
+
+/* Import from Discord */
+.import-link { align-self: center; margin-top: 10px; }
+.discord-import { min-width: min(520px, 100%); }
+.import-choice { display: flex; gap: 14px; align-items: flex-start; text-align: start; padding: 14px; border-radius: 10px; background: var(--bg-2); border: 1px solid transparent; }
+.import-choice:hover, .import-choice:focus-visible { border-color: var(--accent); }
+.import-choice > svg { flex: none; width: 28px; height: 28px; color: var(--accent); }
+.import-choice > span { display: flex; flex-direction: column; gap: 4px; }
+.import-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.import-preview { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; max-height: 320px; overflow: auto; padding: 12px; border-radius: 10px; background: var(--bg-2); }
+.import-preview h4 { margin: 0 0 6px; }
+.import-tree, .import-tree ul, .import-roles { list-style: none; margin: 0; padding: 0; }
+.import-tree ul { padding-inline-start: 6px; margin-bottom: 8px; }
+.import-tree li { display: flex; flex-direction: column; }
+.import-tree li:not(:has(ul)) { flex-direction: row; align-items: center; gap: 6px; color: var(--muted); }
+.import-cat { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
+.import-icon { width: 16px; height: 16px; flex: none; }
+.import-roles li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.role-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.import-skipped { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bg-2); font-size: 14px; }
+.import-skipped ul { display: block; margin: 6px 0 0; padding-inline-start: 18px; color: var(--muted); }
+.import-skipped li { display: list-item; }
+.import-progress progress { width: 100%; accent-color: var(--accent); }
+.import-counts { display: flex; flex-wrap: wrap; gap: 16px; list-style: none; margin: 0; padding: 0; color: var(--muted); }
+.import-counts li { display: block; white-space: nowrap; }
+.import-progress .warning { color: var(--warning, #f0b232); margin: 0; }
+.imported-tag { background: var(--bg-2); color: var(--muted); }
+@media (max-width: 600px) { .import-preview { grid-template-columns: 1fr; } }

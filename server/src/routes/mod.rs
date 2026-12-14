@@ -4,6 +4,7 @@ pub mod components;
 pub mod auth;
 pub mod billing;
 pub mod channels;
+pub mod discord_import;
 pub mod community;
 pub mod events;
 pub mod expression;
@@ -132,6 +133,11 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/users/{user_id}", get(users::get_user))
         // Servers
         .route("/servers", post(servers::create))
+        .route("/discord-import", post(discord_import::create))
+        .route("/discord-import/preview", post(discord_import::preview))
+        .route("/discord-import/bot", post(discord_import::bot_info))
+        .route("/servers/{server_id}/imports", get(discord_import::list))
+        .route("/servers/{server_id}/imports/{import_id}/cancel", post(discord_import::cancel))
         .route(
             "/servers/{server_id}",
             get(servers::get)

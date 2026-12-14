@@ -333,6 +333,8 @@ export interface Message {
   flags?: number;
   sticker_items?: StickerItem[];
   webhook_id?: Id;
+  /** Copied from Discord by the server importer. */
+  imported?: boolean;
   /** Buttons and select menus sent by an app. */
   components?: ActionRow[];
   /** The app that sent the message. */

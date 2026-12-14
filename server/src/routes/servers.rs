@@ -39,6 +39,19 @@ pub async fn top_position(state: &AppState, server_id: u64, user_id: u64) -> Api
     Ok(r.and_then(|r| r.0).unwrap_or(0))
 }
 
+/// Refuse when the user is already in as many servers as they can be.
+pub async fn check_room(state: &AppState, user_id: u64) -> ApiResult<()> {
+    let (joined,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM members WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_one(&state.db)
+        .await?;
+    let max = crate::payments::max_servers(state, user_id).await;
+    if joined >= max {
+        return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct CreateServer {
     name: String,
@@ -56,14 +69,7 @@ pub async fn create(
     if name.len() < 2 {
         return Err(ApiError::bad("Server names need at least 2 characters."));
     }
-    let (joined,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM members WHERE user_id = ?")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await?;
-    let max = crate::payments::max_servers(&state, user.id).await;
-    if joined >= max {
-        return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
-    }
+    check_room(&state, user.id).await?;
     if body
         .icon_url
         .as_deref()
