@@ -58,6 +58,16 @@ jobs:
           PHOENIX_BIND=127.0.0.1:8082 ./target/debug/phoenix-server serve &
           for p in 8081 8082; do for i in $(seq 1 30); do curl -fs localhost:$p/api/v1/health && break; sleep 1; done; done
           node ../scripts/cluster-test.mjs http://127.0.0.1:8081 http://127.0.0.1:8082
+      - name: Billing test (test payment provider)
+        working-directory: server
+        env:
+          PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+          PHOENIX_PAYMENTS: test
+          PHOENIX_BIND: 127.0.0.1:8081
+        run: |
+          ./target/debug/phoenix-server serve &
+          for i in $(seq 1 30); do curl -fs localhost:8081/api/v1/health && break; sleep 1; done
+          node ../scripts/billing-test.mjs http://localhost:8081
 
   web:
     runs-on: ubuntu-latest

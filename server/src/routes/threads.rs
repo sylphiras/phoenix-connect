@@ -213,11 +213,9 @@ pub async fn create(
                 "Media posts need at least one image or video.",
             ));
         }
-        if starter_content.chars().count() > state.cfg.limits.message_length {
-            return Err(ApiError::bad(format!(
-                "Messages can be up to {} characters.",
-                state.cfg.limits.message_length
-            )));
+        let max = crate::payments::message_length(&state, user.id).await;
+        if starter_content.chars().count() > max {
+            return Err(ApiError::bad(format!("Messages can be up to {max} characters.")));
         }
         if attachment_ids.len() > 10 {
             return Err(ApiError::bad("Up to 10 files per message."));

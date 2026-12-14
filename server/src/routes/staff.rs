@@ -46,6 +46,10 @@ pub enum Perm {
     RemoveContent,
     ViewAudit,
     ViewSystem,
+    /// Sales, subscriptions, refunds and payouts (owner and admins).
+    ViewRevenue,
+    /// The Phoenix Shop catalog, giving Plus or Flares, and approving payouts.
+    ManageRevenue,
 }
 
 const ALL_PERMS: &[Perm] = &[
@@ -63,6 +67,8 @@ const ALL_PERMS: &[Perm] = &[
     Perm::RemoveContent,
     Perm::ViewAudit,
     Perm::ViewSystem,
+    Perm::ViewRevenue,
+    Perm::ManageRevenue,
 ];
 
 /// Least privilege, following "Platform staff and admin" in the README.
@@ -108,7 +114,7 @@ pub struct Staff {
 }
 
 impl Staff {
-    fn require(&self, perm: Perm) -> ApiResult<()> {
+    pub(crate) fn require(&self, perm: Perm) -> ApiResult<()> {
         if can(&self.rank, perm) {
             Ok(())
         } else {
@@ -201,7 +207,7 @@ impl FromRequestParts<AppState> for Staff {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn log(
+pub(crate) async fn log(
     state: &AppState,
     staff: &Staff,
     action: &str,

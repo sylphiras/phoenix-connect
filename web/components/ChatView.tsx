@@ -656,8 +656,9 @@ interface Suggestion {
 
 let uploadLimit: Promise<number> | null = null;
 function maxUploadMb(): Promise<number> {
-  uploadLimit ??= api<{ limits: { max_upload_mb: number } }>("GET", "/instance")
-    .then((i) => i.limits.max_upload_mb)
+  // The server checks the exact limit (it's higher with Phoenix Plus or in servers with Flares).
+  uploadLimit ??= api<{ limits: { max_upload_mb: number; max_upload_mb_any?: number } }>("GET", "/instance")
+    .then((i) => i.limits.max_upload_mb_any ?? i.limits.max_upload_mb)
     .catch(() => 25);
   return uploadLimit;
 }

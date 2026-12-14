@@ -21,6 +21,7 @@ pub struct Config {
     /// Connected accounts: `[connections.github] client_id = "..." client_secret = "..."`.
     /// A service shows up in settings once it has a client id (Steam: `enabled = true`).
     pub connections: std::collections::HashMap<String, ConnectionProvider>,
+    pub payments: PaymentsConfig,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -50,6 +51,64 @@ pub struct CdnConfig {
     /// Origin of a pull-through CDN in front of this server, e.g. `https://cdn.example.com`.
     /// Attachment and media-proxy links point there instead of at the API. Empty means no CDN.
     pub url: String,
+}
+
+/// Phoenix Plus, Flares, the Phoenix Shop, donations, and the creator and app marketplace.
+/// Off by default: a self-hosted instance runs fine without taking any money.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct PaymentsConfig {
+    pub enabled: bool,
+    /// "stripe" for real payments, or "test" to try everything with no money moving
+    /// (purchases go through instantly and subscriptions renew on their own).
+    pub provider: String,
+    /// Three-letter currency code, lower case.
+    pub currency: String,
+    /// Secret key from https://dashboard.stripe.com/apikeys (starts with sk_live_ or sk_test_).
+    pub stripe_secret_key: String,
+    /// Signing secret of the webhook endpoint you add in Stripe (starts with whsec_).
+    pub stripe_webhook_secret: String,
+    pub plus_monthly_cents: u32,
+    pub plus_yearly_cents: u32,
+    pub flare_monthly_cents: u32,
+    /// Phoenix Plus members pay this much less for Flares.
+    pub plus_flare_discount_percent: u32,
+    /// Phoenix's share of creator and app sales.
+    pub platform_cut_percent: u32,
+    pub min_donation_cents: u32,
+    /// Biggest file a Phoenix Plus member can upload, in megabytes.
+    pub plus_upload_mb: u64,
+    /// Plus uploads bigger than the normal limit are deleted after this many days.
+    pub plus_large_file_days: u32,
+    pub plus_message_length: usize,
+    pub plus_max_servers: i64,
+    /// Days a seller's earnings wait before they can be paid out (covers refunds and chargebacks).
+    pub payout_hold_days: u32,
+    pub min_payout_cents: u32,
+}
+
+impl Default for PaymentsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider: "stripe".into(),
+            currency: "usd".into(),
+            stripe_secret_key: String::new(),
+            stripe_webhook_secret: String::new(),
+            plus_monthly_cents: 299,
+            plus_yearly_cents: 2999,
+            flare_monthly_cents: 199,
+            plus_flare_discount_percent: 20,
+            platform_cut_percent: 15,
+            min_donation_cents: 100,
+            plus_upload_mb: 500,
+            plus_large_file_days: 7,
+            plus_message_length: 4000,
+            plus_max_servers: 200,
+            payout_hold_days: 7,
+            min_payout_cents: 1000,
+        }
+    }
 }
 
 /// The GIF picker. KLIPY (what Discord uses since Tenor closed) and GIPHY both give free API keys.
@@ -222,6 +281,7 @@ impl Default for Config {
             cluster: ClusterConfig::default(),
             cdn: CdnConfig::default(),
             connections: Default::default(),
+            payments: PaymentsConfig::default(),
         }
     }
 }
@@ -344,6 +404,20 @@ impl Config {
                 "ENABLED" => p.enabled = v == "1" || v.eq_ignore_ascii_case("true"),
                 _ => {}
             }
+        }
+        // PHOENIX_PAYMENTS=stripe|test|off
+        if let Ok(v) = std::env::var("PHOENIX_PAYMENTS") {
+            let v = v.to_lowercase();
+            cfg.payments.enabled = v != "off" && !v.is_empty();
+            if cfg.payments.enabled {
+                cfg.payments.provider = v;
+            }
+        }
+        if let Ok(v) = std::env::var("PHOENIX_STRIPE_SECRET_KEY") {
+            cfg.payments.stripe_secret_key = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_STRIPE_WEBHOOK_SECRET") {
+            cfg.payments.stripe_webhook_secret = v;
         }
         if let Ok(v) = std::env::var("PHOENIX_PUBLIC_URL") {
             cfg.server.public_url = v;

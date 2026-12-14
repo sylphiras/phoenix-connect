@@ -29,6 +29,12 @@ pub struct User {
     pub created_at: DateTime<Utc>,
     /// Profile color, as 0xRRGGBB.
     pub accent_color: Option<u32>,
+    /// Sent as `plus: true` while Phoenix Plus is active.
+    #[serde(rename = "plus", serialize_with = "in_future")]
+    pub plus_until: Option<DateTime<Utc>>,
+    /// Shop items being worn: `{ avatar_decoration: { id, style, asset_url }, profile_effect, nameplate }`.
+    #[serde(serialize_with = "raw_json")]
+    pub cosmetics: Option<String>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
     /// Webhooks and apps (not a person).
@@ -38,7 +44,13 @@ pub struct User {
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color";
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, \
+     plus_until, (SELECT JSON_OBJECTAGG(i.kind, JSON_OBJECT('id', CAST(i.id AS CHAR), 'style', i.style, 'asset_url', i.asset_url)) \
+     FROM shop_items i WHERE i.id IN (users.avatar_decoration, users.profile_effect, users.nameplate)) AS cosmetics";
+
+fn in_future<S: serde::Serializer>(v: &Option<DateTime<Utc>>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_bool(v.is_some_and(|t| t > Utc::now()))
+}
 
 pub async fn load_badges(db: &MySqlPool, user_id: u64) -> ApiResult<Vec<Badge>> {
     let rows: Vec<(String, Option<String>, DateTime<Utc>)> = sqlx::query_as(
@@ -136,13 +148,18 @@ pub struct Server {
     /// `{ enabled, description, channels: [{ channel_id, description, emoji }] }`
     #[serde(serialize_with = "raw_json")]
     pub welcome_screen: Option<String>,
+    /// Flares given to this server, and the Flare Level they add up to.
+    pub flare_count: u32,
+    pub flare_level: u8,
+    pub banner_url: Option<String>,
+    pub vanity_code: Option<String>,
 }
 
 pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, created_at, \
     verification_level, mfa_level, raid_protection, alert_channel_id, \
     IF(joins_paused_until > CURRENT_TIMESTAMP(3), joins_paused_until, NULL) AS joins_paused_until, \
     community, discoverable, discovery_category, discovery_keywords, rules_channel_id, \
-    system_channel_id, join_messages, screening, welcome_screen";
+    system_channel_id, join_messages, screening, welcome_screen, flare_count, flare_level, banner_url, vanity_code";
 
 /// Serialize a JSON column stored as text as the JSON it holds (or null).
 fn raw_json<S: serde::Serializer>(v: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
@@ -602,6 +619,9 @@ pub struct Attachment {
     /// "pending", "done", or "failed" while a transcript exists or is being made.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "transcript_state")]
     pub transcript_status: Option<u8>,
+    /// Big Phoenix Plus uploads are deleted at this time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
     #[sqlx(skip)]
     pub url: String,
 }
@@ -615,7 +635,7 @@ fn transcript_state<S: serde::Serializer>(v: &Option<u8>, s: S) -> Result<S::Ok,
     })
 }
 
-const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description, duration_secs, waveform, transcript, NULLIF(transcript_status, 0) AS transcript_status";
+const ATTACHMENT_COLS: &str = "id, filename, content_type, size, width, height, description, duration_secs, waveform, transcript, NULLIF(transcript_status, 0) AS transcript_status, expires_at";
 
 /// True for a link to a file uploaded to this server (directly or through the CDN).
 pub fn is_own_attachment(state: &AppState, url: &str) -> bool {
@@ -682,6 +702,8 @@ pub async fn hydrate_messages(
                 staff_rank: None,
                 created_at: m.created_at,
                 accent_color: None,
+                plus_until: None,
+                cosmetics: None,
                 badges: Vec::new(),
                 bot: true,
             });

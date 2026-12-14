@@ -15,14 +15,21 @@ import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
 import { ActivitySection, ConnectionsSection } from "./Activity";
+import { Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
+import { usePayments } from "@/lib/billing";
+import { DonateSection, EarningsSection, FlaresSection, GiftsSection, PlusSection } from "./Billing";
+import { ShopSection } from "./Cosmetics";
 import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
   user: ["account", "profile", "privacy", "devices", "connections"],
+  extras: ["plus", "flares", "shop", "gifts", "donate", "earnings"],
   app: ["appearance", "accessibility", "notifications", "voice", "activity", "keybinds", "language"],
 } as const;
-type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["app"][number];
+type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["extras"][number] | (typeof SECTIONS)["app"][number];
+/** Phoenix extras that only show when this Phoenix server takes payments. */
+const PAID_SECTIONS: Section[] = ["plus", "flares", "donate", "earnings"];
 const ICONS: Record<Section, LucideIcon> = {
   account: User,
   profile: IdCard,
@@ -36,7 +43,17 @@ const ICONS: Record<Section, LucideIcon> = {
   voice: Mic,
   keybinds: Keyboard,
   language: Globe,
+  plus: Gem,
+  flares: Flame,
+  shop: ShoppingBag,
+  gifts: Gift,
+  donate: Heart,
+  earnings: Wallet,
 };
+
+function sectionTitle(t: (k: string) => string, s: Section) {
+  return (SECTIONS.extras as readonly string[]).includes(s) ? t(`billing.sections.${s}`) : t(`common.usettings.${s}`);
+}
 
 function SectionIcon({ Icon }: { Icon: LucideIcon }) {
   return <Icon className="section-icon" aria-hidden="true" />;
@@ -51,6 +68,7 @@ export function UserSettings() {
   const { t } = useT();
   const ui = useUi();
   const { logout, state } = useApp();
+  const payments = usePayments();
   const section = (ui.settings ?? "account") as Section;
   // On phones the list and the section take turns; this tracks which one shows.
   const [showing, setShowing] = useState(ui.settings !== "account");
@@ -78,14 +96,14 @@ export function UserSettings() {
               <X />
             </button>
           </div>
-          {(["user", "app"] as const).map((g) => (
+          {(["user", "extras", "app"] as const).map((g) => (
             <div key={g}>
-              <h3 className="settings-group">{t(`common.usettings.group_${g}`)}</h3>
+              <h3 className="settings-group">{g === "extras" ? t("billing.group") : t(`common.usettings.group_${g}`)}</h3>
               <ul>
-                {SECTIONS[g].map((s) => (
+                {(SECTIONS[g] as readonly Section[]).filter((s) => payments?.enabled || !PAID_SECTIONS.includes(s)).map((s) => (
                   <li key={s}>
                     <button className={section === s ? "active" : ""} aria-current={section === s ? "page" : undefined} onClick={() => pick(s)}>
-                      <SectionIcon Icon={ICONS[s]} /> {t(`common.usettings.${s}`)}
+                      <SectionIcon Icon={ICONS[s]} /> {sectionTitle(t, s)}
                     </button>
                   </li>
                 ))}
@@ -111,7 +129,7 @@ export function UserSettings() {
           <button className="icon-button settings-back" onClick={() => setShowing(false)} aria-label={t("common.usettings.back")}>
             <ArrowLeft />
           </button>
-          <h1>{t(`common.usettings.${section}`)}</h1>
+          <h1>{sectionTitle(t, section)}</h1>
           <button className="settings-close" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
             <X aria-hidden="true" />
             <small>ESC</small>
@@ -135,6 +153,12 @@ export function UserSettings() {
           {section === "connections" && <ConnectionsSection />}
           {section === "activity" && <ActivitySection />}
           {section === "keybinds" && <KeybindsSection />}
+          {section === "plus" && <PlusSection />}
+          {section === "flares" && <FlaresSection />}
+          {section === "shop" && <ShopSection />}
+          {section === "gifts" && <GiftsSection />}
+          {section === "donate" && <DonateSection />}
+          {section === "earnings" && <EarningsSection />}
           {section === "language" && <LanguageSection />}
         </div>
       </section>

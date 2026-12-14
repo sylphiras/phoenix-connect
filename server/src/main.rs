@@ -9,15 +9,20 @@ mod automod;
 mod cluster;
 mod config;
 mod connections;
+mod creator_hooks;
 mod embeds;
 mod error;
+mod flares;
 mod gateway;
 mod gifs;
 mod i18n;
 mod ids;
+mod marketplace;
 mod models;
+mod payments;
 mod perms;
 mod routes;
+mod shop;
 mod sign;
 mod state;
 mod transcribe;
@@ -219,7 +224,7 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     if !replicas.is_empty() {
         tracing::info!("database: {} read replica(s)", replicas.len());
     }
-    let upload_limit = (cfg.storage.max_upload_mb as usize) * 1024 * 1024 + 64 * 1024;
+    let upload_limit = (payments::max_body_mb(&cfg) as usize) * 1024 * 1024 + 64 * 1024;
     let state = state::AppState {
         db,
         replicas: Arc::new(replicas),
@@ -234,6 +239,12 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
     tokio::spawn(connections::spotify_loop(state.clone()));
+    tokio::spawn(payments::billing_loop(state.clone()));
+    if payments::test_mode(&state) {
+        tracing::warn!("payments are in TEST mode: purchases go through with no money changing hands");
+    } else if state.cfg.payments.enabled && !payments::enabled(&state) {
+        tracing::warn!("[payments] is on but not set up (provider {:?} needs stripe_secret_key); paid features stay hidden", state.cfg.payments.provider);
+    }
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
         .route("/gateway", get(gateway::handler))
