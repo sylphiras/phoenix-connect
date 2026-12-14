@@ -159,6 +159,52 @@ Messages from apps can have up to 5 **action rows** (`type: 1`), each holding up
 Bots can also send components and embeds directly: `POST /channels/{id}/messages` with `embeds` and
 `components` (people can't), and edit them with `PATCH`.
 
+## Apps on people's accounts
+
+Turn on **People's accounts** under *Install* in the portal (or `PATCH /applications/{id}` with
+`"integration_types": [0, 1]`). People add the app with
+`/oauth2/authorize?client_id=APP_ID&scope=applications.commands&integration_type=1`, or from the
+App Directory, and manage it in **User Settings → Your apps**.
+
+Commands decide where they show up, as on Discord:
+
+- `integration_types`: `[0]` server installs (default), `[1]` account installs, or both.
+- `contexts`: `[0]` servers, `[1]` DMs with your bot, `[2]` other DMs and group DMs. Leaving it out
+  follows `dm_permission`.
+
+A command with `integration_types` including `1` works for someone who added your app wherever they
+are, even in servers and DMs your bot isn't in. The interaction tells you why it was allowed:
+`authorizing_integration_owners` is `{"1": "<user id>"}` for an account install (`{"0": "<server id>"}`
+for a server install), and `context` is `0`, `1` or `2`. Answer it as usual. In servers where people
+don't have **Use External Apps**, your answers go only to the person who used the command.
+
+## The App Directory
+
+The **App Directory** tab in the portal lists your app at `/apps` for everyone on the instance
+(no sign-in needed to browse). A listing needs a summary and a category, and the app must be
+addable (a public bot, or account installs) and set up (a bot token, commands, or an interactions
+endpoint). Instance staff can take listings down; the app keeps working.
+
+## Sign in with Phoenix (OAuth2)
+
+The **Sign-in** tab gives you a client secret, your redirect links, and a sign-in link. It's the
+standard authorization code flow, in Discord's shapes, so Discord OAuth2 libraries work with the
+base URL changed:
+
+1. Send people to `/oauth2/authorize?client_id=APP_ID&response_type=code&redirect_uri=…&scope=identify+email+guilds&state=…`.
+2. They come back to your redirect link with `?code=…&state=…`.
+3. `POST /api/v1/oauth2/token` (form or JSON) with `grant_type=authorization_code`, `code`,
+   `redirect_uri`, and `client_id` + `client_secret` (in the body or HTTP Basic). Apps that can't
+   keep a secret use PKCE instead: `code_challenge` + `code_challenge_method=S256` on step 1,
+   `code_verifier` here.
+4. Use `Authorization: Bearer <access_token>`: `GET /api/v1/users/@me` (`identify`; `email` adds the
+   address), `GET /api/v1/users/@me/guilds` (`guilds`), `GET /api/v1/oauth2/@me`.
+
+Access tokens last 7 days; trade the refresh token (`grant_type=refresh_token`) for a new pair, and
+revoke with `POST /api/v1/oauth2/token/revoke`. They can't do anything else with the account. You
+can combine sign-in with `applications.commands` and `integration_type=1` to add the app at the
+same time.
+
 ## Server admins
 
 **Server Settings → Apps** lists the apps in a server, who added them, and how many commands they bring.
@@ -170,4 +216,5 @@ removing apps shows in the audit log (`bot_add`, `bot_remove`).
 - Everything is free; there are no premium buttons (style 6) or entitlements.
 - Ids are Phoenix snowflakes. Use them as opaque strings.
 - `interaction_metadata.name` on Phoenix messages is shown as typed (`/remind add`); `command_name` is the bare name.
-- Attachment options, Components V2 layouts, and user-installable apps are on the roadmap.
+- Attachment options and Components V2 layouts are on the roadmap.
+- There's no app verification or entitlements, and `verified` on OAuth2 users is always `false` (Phoenix doesn't check email addresses yet).

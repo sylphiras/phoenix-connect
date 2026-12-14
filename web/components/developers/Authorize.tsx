@@ -15,9 +15,21 @@ interface Info {
   scopes: string[];
   permissions: string;
   servers: { id: string; name: string; icon_url: string | null; permissions: string; installed: boolean }[];
+  integration_type: 0 | 1;
+  needs_server: boolean;
+  sign_in: boolean;
+  redirect_uri: string | null;
+  installed_for_me: boolean;
 }
 
-/** The "Add app to a server" page that bot invite links open. */
+/** Scopes that share something about you with the app. */
+const SCOPE_KEYS: Record<string, string> = {
+  identify: "scope_identify",
+  email: "scope_email",
+  guilds: "scope_guilds",
+};
+
+/** The page app links open: add the app to a server or to your account, and/or sign in to it. */
 export function AuthorizeApp() {
   const { t } = useT();
   const params = useSearchParams();
@@ -47,12 +59,28 @@ export function AuthorizeApp() {
   const perms = PERM_GROUPS.flatMap((g) => g.perms).filter(([, n]) => (asked & (1n << BigInt(n))) !== 0n);
 
   const authorize = async () => {
-    if (!info || !server) return;
+    if (!info || (info.needs_server && !server)) return;
     setBusy(true);
     setError("");
     try {
-      await api("POST", "/oauth2/authorize", { client_id: info.application.id, scope: info.scopes.join(" "), permissions: info.permissions, server_id: server });
-      setDone(server);
+      const r = await api<{ location?: string }>("POST", "/oauth2/authorize", {
+        client_id: info.application.id,
+        scope: info.scopes.join(" "),
+        permissions: info.permissions,
+        server_id: info.needs_server ? server : undefined,
+        integration_type: info.integration_type,
+        response_type: params.get("response_type") ?? undefined,
+        redirect_uri: params.get("redirect_uri") ?? undefined,
+        state: params.get("state") ?? undefined,
+        code_challenge: params.get("code_challenge") ?? undefined,
+        code_challenge_method: params.get("code_challenge_method") ?? undefined,
+      });
+      // Sign-in: back to the app (the server checked this is one of its saved links).
+      if (r.location) {
+        window.location.assign(r.location);
+        return;
+      }
+      setDone(server || "me");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     } finally {
@@ -78,8 +106,12 @@ export function AuthorizeApp() {
         {info && !done && (
           <>
             <h1>{info.application.name}</h1>
-            <p className="muted">{t("developers.authorize_wants")}</p>
+            <p className="muted">
+              {info.needs_server ? t("developers.authorize_wants") : info.integration_type === 1 ? t("developers.authorize_wants_account") : t("developers.authorize_wants_signin")}
+            </p>
             {info.application.description && <p className="small">{info.application.description}</p>}
+            {info.integration_type === 1 && info.installed_for_me && <p className="small muted">{t("developers.already_in_account")}</p>}
+            {info.needs_server && (
             <label className="field">
               <span>{t("developers.add_to_server")}</span>
               <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -93,6 +125,7 @@ export function AuthorizeApp() {
               </select>
               {info.servers.length === 0 && <small className="muted">{t("developers.no_servers")}</small>}
             </label>
+            )}
             <ul className="authorize-scopes">
               {info.scopes.includes("bot") && (
                 <li>
@@ -101,9 +134,14 @@ export function AuthorizeApp() {
               )}
               {info.scopes.includes("applications.commands") && (
                 <li>
-                  <Check /> {t("developers.scope_commands")}
+                  <Check /> {info.integration_type === 1 ? t("developers.scope_commands_account") : t("developers.scope_commands")}
                 </li>
               )}
+              {info.scopes.filter((s) => SCOPE_KEYS[s]).map((s) => (
+                <li key={s}>
+                  <Check /> {t(`developers.${SCOPE_KEYS[s]}`)}
+                </li>
+              ))}
             </ul>
             {info.scopes.includes("bot") && perms.length > 0 && (
               <>
@@ -117,12 +155,15 @@ export function AuthorizeApp() {
                 </ul>
               </>
             )}
-            <p className="muted small">{t("developers.authorize_note")}</p>
+            {info.sign_in && info.redirect_uri && (
+              <p className="muted small">{t("developers.redirect_note", { host: new URL(info.redirect_uri).host })}</p>
+            )}
+            <p className="muted small">{info.needs_server ? t("developers.authorize_note") : t("developers.authorize_note_account")}</p>
             <div className="row">
               <a className="button" href="/app">
                 {t("common.chat.cancel")}
               </a>
-              <button className="primary" disabled={!server || busy} onClick={authorize}>
+              <button className="primary" disabled={(info.needs_server && !server) || busy} onClick={authorize}>
                 {t("developers.authorize")}
               </button>
             </div>

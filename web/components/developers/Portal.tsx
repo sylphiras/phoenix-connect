@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { api, ApiError, getToken } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { uploadMedia } from "@/lib/settings";
-import type { ApplicationCommand, OwnedApp } from "@/lib/types";
+import type { ApplicationCommand, DirectoryListing, OwnedApp } from "@/lib/types";
 import { PERM_GROUPS } from "../ServerAdmin";
 import { Avatar } from "../Avatar";
 import { Logo } from "../Logo";
-import { ArrowLeft, BookOpen, Bot, Check, Copy, KeyRound, Link2, Plus, PlugZap, Settings2, SquareSlash, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Bot, Check, Copy, KeyRound, LayoutGrid, Link2, LogIn, Plus, PlugZap, Settings2, SquareSlash, Trash2 } from "lucide-react";
 
-type Tab = "general" | "bot" | "install" | "commands" | "compat";
+type Tab = "general" | "bot" | "install" | "oauth" | "directory" | "commands" | "compat";
 
 const DOCS = "https://github.com/sylphiras/phoenix-connect/blob/main/docs";
 
@@ -172,6 +172,8 @@ export function DeveloperPortal() {
                   ["general", Settings2],
                   ["bot", Bot],
                   ["install", Link2],
+                  ["oauth", LogIn],
+                  ["directory", LayoutGrid],
                   ["commands", SquareSlash],
                   ["compat", PlugZap],
                 ] as const
@@ -194,6 +196,8 @@ export function DeveloperPortal() {
             )}
             {tab === "bot" && <BotTab key={app.id} app={app} onSaved={replace} />}
             {tab === "install" && <InstallTab key={app.id} app={app} onSaved={replace} />}
+            {tab === "oauth" && <OAuthTab key={app.id} app={app} onSaved={replace} />}
+            {tab === "directory" && <DirectoryTab key={app.id} app={app} />}
             {tab === "commands" && <CommandsTab key={app.id} app={app} />}
             {tab === "compat" && <CompatTab key={app.id} app={app} />}
           </>
@@ -378,6 +382,17 @@ function InstallTab({ app, onSaved }: { app: OwnedApp; onSaved: (a: OwnedApp) =>
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const scopes = [bot && "bot", commands && "applications.commands"].filter(Boolean).join("+");
   const url = `${origin}/oauth2/authorize?client_id=${app.id}&scope=${scopes}${bot ? `&permissions=${perms}` : ""}`;
+  const accountUrl = `${origin}/oauth2/authorize?client_id=${app.id}&scope=applications.commands&integration_type=1`;
+  const types = app.integration_types ?? [0];
+  const setTypes = async (next: number[]) => {
+    setError("");
+    try {
+      onSaved(await api<OwnedApp>("PATCH", `/applications/${app.id}`, { integration_types: next }));
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  const toggleType = (n: number, on: boolean) => setTypes(on ? [...new Set([...types, n])].sort() : types.filter((x) => x !== n));
   const save = async () => {
     try {
       onSaved(await api<OwnedApp>("PATCH", `/applications/${app.id}`, { default_permissions: perms.toString() }));
@@ -389,6 +404,17 @@ function InstallTab({ app, onSaved }: { app: OwnedApp; onSaved: (a: OwnedApp) =>
   };
   return (
     <section className="dev-card stack">
+      <h3>{t("developers.install_where")}</h3>
+      <label className="check">
+        <input type="checkbox" checked={types.includes(0)} onChange={(e) => toggleType(0, e.target.checked)} /> {t("developers.install_servers")}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={types.includes(1)} onChange={(e) => toggleType(1, e.target.checked)} /> {t("developers.install_accounts")}
+      </label>
+      <p className="muted small">{t("developers.install_accounts_hint")}</p>
+      {types.includes(1) && <CopyField label={t("developers.account_url")} value={accountUrl} />}
+      {types.includes(0) && (
+      <>
       <h3>{t("developers.invite_link")}</h3>
       <p className="muted small">{t("developers.invite_hint")}</p>
       <div className="row">
@@ -426,11 +452,200 @@ function InstallTab({ app, onSaved }: { app: OwnedApp; onSaved: (a: OwnedApp) =>
           </div>
         </>
       )}
+      </>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
+    </section>
+  );
+}
+
+const SIGN_IN_SCOPES = ["identify", "email", "guilds"] as const;
+
+function OAuthTab({ app, onSaved }: { app: OwnedApp; onSaved: (a: OwnedApp) => void }) {
+  const { t } = useT();
+  const [secret, setSecret] = useState<string | null>(null);
+  const [redirects, setRedirects] = useState(app.redirect_uris.join("\n"));
+  const [redirect, setRedirect] = useState(app.redirect_uris[0] ?? "");
+  const [scopes, setScopes] = useState<string[]>(["identify"]);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const resetSecret = async () => {
+    if (app.has_client_secret && !confirm(t("developers.secret_reset_confirm"))) return;
+    try {
+      const r = await api<{ secret: string }>("POST", `/applications/${app.id}/secret/reset`);
+      setSecret(r.secret);
+      onSaved({ ...app, has_client_secret: true });
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  const saveRedirects = async () => {
+    setError("");
+    try {
+      const list = redirects.split("\n").map((x) => x.trim()).filter(Boolean);
+      const a = await api<OwnedApp>("PATCH", `/applications/${app.id}`, { redirect_uris: list });
+      onSaved(a);
+      if (!a.redirect_uris.includes(redirect)) setRedirect(a.redirect_uris[0] ?? "");
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  const url = redirect
+    ? `${origin}/oauth2/authorize?client_id=${app.id}&response_type=code&redirect_uri=${encodeURIComponent(redirect)}&scope=${scopes.join("+")}`
+    : "";
+  return (
+    <section className="dev-card stack">
+      <p className="muted small">{t("developers.oauth_hint")}</p>
+      <CopyField label={t("developers.client_id")} value={app.id} />
+      <div className="stack tight">
+        <span className="label-text">{t("developers.client_secret")}</span>
+        {secret ? (
+          <>
+            <CopyField label="" value={secret} />
+            <p className="warning small">{t("developers.secret_once")}</p>
+          </>
+        ) : (
+          <p className="muted small">{app.has_client_secret ? t("developers.secret_hidden") : t("developers.secret_none")}</p>
+        )}
+        <div className="row">
+          <button onClick={resetSecret}>
+            <KeyRound /> {app.has_client_secret ? t("developers.secret_reset") : t("developers.secret_make")}
+          </button>
+        </div>
+      </div>
+      <label className="field">
+        <span>{t("developers.redirects")}</span>
+        <textarea rows={3} value={redirects} onChange={(e) => setRedirects(e.target.value)} placeholder="https://example.com/callback" />
+        <small className="muted">{t("developers.redirects_hint")}</small>
+      </label>
+      <div className="row dev-actions">
+        <button className="primary" onClick={saveRedirects}>{saved ? t("developers.saved") : t("developers.save")}</button>
+      </div>
+      <h3>{t("developers.signin_url")}</h3>
+      {app.redirect_uris.length === 0 ? (
+        <p className="muted small">{t("developers.signin_needs_redirect")}</p>
+      ) : (
+        <>
+          <div className="row wrap">
+            {SIGN_IN_SCOPES.map((sc) => (
+              <label key={sc} className="check">
+                <input type="checkbox" checked={scopes.includes(sc)} onChange={(e) => setScopes(e.target.checked ? [...scopes, sc] : scopes.filter((x) => x !== sc))} /> {sc}
+              </label>
+            ))}
+          </div>
+          <label className="field">
+            <span>{t("developers.redirect")}</span>
+            <select value={redirect} onChange={(e) => setRedirect(e.target.value)}>
+              {app.redirect_uris.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+          </label>
+          {url && <CopyField label={t("developers.generated_url")} value={url} />}
+          <CopyField label={t("developers.token_url")} value={`${origin}/api/v1/oauth2/token`} />
+          <p className="muted small">{t("developers.oauth_endpoints")}</p>
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function DirectoryTab({ app }: { app: OwnedApp }) {
+  const { t } = useT();
+  const [l, setL] = useState<DirectoryListing | null>(null);
+  const [tags, setTags] = useState("");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api<DirectoryListing>("GET", `/applications/${app.id}/directory`)
+      .then((x) => {
+        setL(x);
+        setTags(x.tags.join(", "));
+      })
+      .catch((e) => setError(errText(e)));
+  }, [app.id]);
+  if (!l) return error ? <p className="error">{error}</p> : null;
+  const set = (patch: Partial<DirectoryListing>) => setL({ ...l, ...patch });
+  const save = async (listed = l.listed) => {
+    setError("");
+    try {
+      const x = await api<DirectoryListing>("PATCH", `/applications/${app.id}/directory`, {
+        listed,
+        summary: l.summary,
+        details: l.details ?? "",
+        category: l.category ?? "",
+        tags: tags.split(",").map((s) => s.trim()).filter(Boolean),
+        website_url: l.website_url ?? "",
+        support_url: l.support_url ?? "",
+        privacy_url: l.privacy_url ?? "",
+        terms_url: l.terms_url ?? "",
+      });
+      setL(x);
+      setTags(x.tags.join(", "));
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  return (
+    <section className="dev-card stack">
+      <p className="muted small">{t("developers.directory_hint")}</p>
+      {l.hidden_by_staff && <p className="warning">{t("developers.directory_hidden")}</p>}
+      <p>
+        <strong>{l.listed ? t("developers.directory_listed") : t("developers.directory_unlisted")}</strong>
+        {l.listed && (
+          <>
+            {" · "}
+            <a href={`/apps/${app.id}`} target="_blank" rel="noreferrer">{t("developers.directory_view")}</a>
+          </>
+        )}
+      </p>
+      <label className="field">
+        <span>{t("developers.directory_summary")}</span>
+        <input value={l.summary} maxLength={120} onChange={(e) => set({ summary: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>{t("developers.directory_category")}</span>
+        <select value={l.category ?? ""} onChange={(e) => set({ category: e.target.value || null })}>
+          <option value="">{t("developers.directory_pick")}</option>
+          {l.categories.map((c) => (
+            <option key={c} value={c}>{t(`apps.cat_${c}`)}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>{t("developers.directory_tags")}</span>
+        <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="moderation, logging" />
+      </label>
+      <label className="field">
+        <span>{t("developers.directory_details")}</span>
+        <textarea rows={6} maxLength={4000} value={l.details ?? ""} onChange={(e) => set({ details: e.target.value })} />
+      </label>
+      {(["website_url", "support_url", "privacy_url", "terms_url"] as const).map((k) => (
+        <label key={k} className="field">
+          <span>{t(`developers.directory_${k}`)}</span>
+          <input type="url" value={l[k] ?? ""} onChange={(e) => set({ [k]: e.target.value } as Partial<DirectoryListing>)} placeholder="https://" />
+        </label>
+      ))}
+      <div className="row dev-actions">
+        <button onClick={() => save()}>{saved ? t("developers.saved") : t("developers.save")}</button>
+        <span className="grow" />
+        {l.listed ? (
+          <button className="danger" onClick={() => save(false)}>{t("developers.directory_unlist")}</button>
+        ) : (
+          <button className="primary" onClick={() => save(true)}>{t("developers.directory_list")}</button>
+        )}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
 }

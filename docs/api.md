@@ -185,7 +185,15 @@ See [bots.md](bots.md) for the full guide.
 | GET · PATCH · DELETE | `/applications/{id}/commands/{command_id}` | |
 | GET · POST · PUT | `/applications/{id}/servers/{server_id}/commands` | Server commands |
 | GET · PATCH · DELETE | `/applications/{id}/servers/{server_id}/commands/{command_id}` | |
-| GET · POST | `/oauth2/authorize` | Add-app page data; add the app to a server |
+| GET · POST | `/oauth2/authorize` | Add-app page data; add the app to a server (`integration_type=0`) or your account (`1`), and/or sign in (`response_type=code`) |
+| POST | `/oauth2/token` · `/oauth2/token/revoke` | *none* OAuth2 tokens (client secret or PKCE) |
+| GET | `/oauth2/@me` | *OAuth2 token* The token's app, scopes and person |
+| GET | `/users/@me/guilds` | Your servers, short shape (OAuth2: `guilds` scope) |
+| GET | `/users/@me/applications` · DELETE `/users/@me/applications/{id}` | Apps on your account or signed in to; remove one |
+| POST | `/applications/{id}/secret/reset` | New OAuth2 client secret (shown once) |
+| GET · PATCH | `/applications/{id}/directory` | The app's App Directory listing (owner) |
+| GET | `/directory/apps?q=&category=&sort=popular\|new&page=` · `/directory/apps/{id}` | *none* Browse the App Directory |
+| PATCH | `/staff/directory/{id}` | *staff* `{ hidden, reason? }` take a listing down |
 | POST | `/interactions` | People: run a command, click, submit a modal |
 | POST | `/interactions/{id}/{token}/callback` | *token* The app's answer |
 

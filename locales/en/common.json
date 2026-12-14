@@ -691,7 +691,17 @@
     "kb_focus_composer": "Jump to the message box",
     "kb_edit_last": "Edit your last message (in an empty message box)",
     "kb_emoji_picker": "Open the emoji picker",
-    "kb_sticker_picker": "Open the sticker picker"
+    "kb_sticker_picker": "Open the sticker picker",
+    "apps": "Your apps",
+    "apps_hint": "Apps you added to your account work for you in any server or DM, and apps you signed in to can see what you allowed. Removing an app signs it out.",
+    "apps_none": "You haven't added or signed in to any apps.",
+    "apps_installed": "Added to your account",
+    "apps_scope_identify": "Sees your profile",
+    "apps_scope_email": "Sees your email",
+    "apps_scope_guilds": "Sees your servers",
+    "apps_remove": "Remove",
+    "apps_remove_confirm": "Remove {name} from your account and sign it out?",
+    "apps_browse": "Find more apps in the App Directory"
   },
   "unread": {
     "new": "New",
@@ -813,7 +823,9 @@
     "manage_webhooks": "Manage webhooks",
     "manage_webhooks_hint": "Create, edit, and delete webhooks that let other apps post messages.",
     "use_soundboard": "Use soundboard",
-    "use_soundboard_hint": "Play soundboard sounds in voice channels."
+    "use_soundboard_hint": "Play soundboard sounds in voice channels.",
+    "use_external_apps": "Use external apps",
+    "use_external_apps_hint": "Apps people added to their own account can answer everyone here. Without this, only the person who used the app sees its answer."
   },
   "invites": {
     "hint": "Invite links that still work. Revoke one to stop anyone else using it.",
@@ -1083,7 +1095,8 @@
     "no_files": "File options aren't supported yet.",
     "required": "required",
     "enter_to_run": "Press Enter to run, Esc to cancel",
-    "run": "Run"
+    "run": "Run",
+    "browse": "Browse apps"
   },
   "outgoing": {
     "title": "Outgoing webhooks",

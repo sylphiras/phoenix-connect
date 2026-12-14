@@ -739,7 +739,10 @@ export function AppsTab({ server }: { server: Server }) {
           <strong>{t("common.apps.title")}</strong>
           <p className="muted small">{t("common.apps.hint")}</p>
         </div>
-        <a className="button primary" href="/developers" target="_blank" rel="noopener">
+        <a className="button primary" href="/apps" target="_blank" rel="noopener">
+          {t("common.apps.browse")}
+        </a>
+        <a className="button" href="/developers" target="_blank" rel="noopener">
           {t("common.apps.build")}
         </a>
       </div>

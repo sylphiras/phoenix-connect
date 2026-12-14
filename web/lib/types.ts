@@ -445,6 +445,8 @@ export interface AppInfo {
   flags: number;
   verify_key: string;
   bot?: User | null;
+  /** 0: can be added to servers. 1: can be added to people's accounts. */
+  integration_types?: number[];
 }
 
 /** An app as its owner sees it in the developer portal. */
@@ -455,8 +457,45 @@ export interface OwnedApp extends AppInfo {
   redirect_uris: string[];
   install_params: { scopes: string[]; permissions: string };
   approximate_guild_count: number;
+  approximate_user_install_count?: number;
+  has_client_secret?: boolean;
   created_at: string;
   online: boolean;
+}
+
+/** An app in the App Directory. */
+export interface DirectoryApp extends AppInfo {
+  summary: string;
+  category: string | null;
+  tags: string[];
+  server_count: number;
+  user_count: number;
+  can_add_to_server: boolean;
+  can_add_to_account: boolean;
+  permissions: string;
+  details?: string | null;
+  website_url?: string | null;
+  support_url?: string | null;
+  privacy_url?: string | null;
+  terms_url?: string | null;
+  commands?: { type: number; name: string; description: string; integration_types: number[] }[];
+}
+
+/** An app's own directory listing, as its developer edits it. */
+export interface DirectoryListing {
+  listed: boolean;
+  hidden_by_staff: boolean;
+  summary: string;
+  details: string | null;
+  category: string | null;
+  tags: string[];
+  website_url: string | null;
+  support_url: string | null;
+  privacy_url: string | null;
+  terms_url: string | null;
+  server_count: number;
+  user_count: number;
+  categories: string[];
 }
 
 export interface StickerItem {
@@ -610,6 +649,7 @@ export const Perm = {
   MANAGE_EXPRESSIONS: 1n << 30n,
   MANAGE_WEBHOOKS: 1n << 29n,
   USE_SOUNDBOARD: 1n << 42n,
+  USE_EXTERNAL_APPS: 1n << 50n,
   MENTION_EVERYONE: 1n << 17n,
   CHANGE_NICKNAME: 1n << 26n,
   MANAGE_NICKNAMES: 1n << 27n,
