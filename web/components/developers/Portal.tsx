@@ -9,9 +9,9 @@ import type { ApplicationCommand, OwnedApp } from "@/lib/types";
 import { PERM_GROUPS } from "../ServerAdmin";
 import { Avatar } from "../Avatar";
 import { Logo } from "../Logo";
-import { ArrowLeft, BookOpen, Bot, Check, Copy, KeyRound, Link2, Plus, Settings2, SquareSlash, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Bot, Check, Copy, KeyRound, Link2, Plus, PlugZap, Settings2, SquareSlash, Trash2 } from "lucide-react";
 
-type Tab = "general" | "bot" | "install" | "commands";
+type Tab = "general" | "bot" | "install" | "commands" | "compat";
 
 const DOCS = "https://github.com/sylphiras/phoenix-connect/blob/main/docs";
 
@@ -118,6 +118,9 @@ export function DeveloperPortal() {
           <a href={`${DOCS}/gateway.md`} target="_blank" rel="noopener">
             <BookOpen /> {t("developers.doc_gateway")}
           </a>
+          <a href={`${DOCS}/discord-compat.md`} target="_blank" rel="noopener">
+            <BookOpen /> {t("developers.doc_discord")}
+          </a>
         </nav>
       </aside>
       <main className="dev-main">
@@ -170,6 +173,7 @@ export function DeveloperPortal() {
                   ["bot", Bot],
                   ["install", Link2],
                   ["commands", SquareSlash],
+                  ["compat", PlugZap],
                 ] as const
               ).map(([k, Icon]) => (
                 <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>
@@ -191,6 +195,7 @@ export function DeveloperPortal() {
             {tab === "bot" && <BotTab key={app.id} app={app} onSaved={replace} />}
             {tab === "install" && <InstallTab key={app.id} app={app} onSaved={replace} />}
             {tab === "commands" && <CommandsTab key={app.id} app={app} />}
+            {tab === "compat" && <CompatTab key={app.id} app={app} />}
           </>
         )}
       </main>
@@ -530,5 +535,118 @@ function CommandsTab({ app }: { app: OwnedApp }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+type CompatUse = { method: string; route: string; supported: boolean; hits: number; last_used_at: string };
+type CompatReport = { used: CompatUse[]; total: number; unsupported: number; score: number | null; supported_routes: string[] };
+
+/** What the bot has used through the Discord-compatible API, and whether Phoenix handled it. */
+function CompatTab({ app }: { app: OwnedApp }) {
+  const { t } = useT();
+  const [report, setReport] = useState<CompatReport | null>(null);
+  const [error, setError] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const load = useCallback(() => {
+    api<CompatReport>("GET", `/applications/${app.id}/compatibility`)
+      .then(setReport)
+      .catch((e) => setError(errText(e)));
+  }, [app.id]);
+  useEffect(load, [load]);
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const reset = async () => {
+    if (!confirm(t("developers.compat_reset_confirm"))) return;
+    await api("DELETE", `/applications/${app.id}/compatibility`).catch((e) => setError(errText(e)));
+    load();
+  };
+  const missing = report?.used.filter((u) => !u.supported) ?? [];
+  const working = report?.used.filter((u) => u.supported) ?? [];
+  return (
+    <div className="stack">
+      <section className="dev-card stack">
+        <h3>{t("developers.compat_title")}</h3>
+        <p className="muted small">{t("developers.compat_hint")}</p>
+        <CopyField label={t("developers.compat_api_base")} value={`${origin}/api/v10`} />
+        <CopyField label={t("developers.compat_gateway")} value={`${origin.replace(/^http/, "ws")}/discord-gateway`} />
+        <p className="muted small">
+          {t("developers.compat_how")}{" "}
+          <a href={`${DOCS}/discord-compat.md`} target="_blank" rel="noreferrer">
+            {t("developers.compat_guide")}
+          </a>
+        </p>
+      </section>
+      <section className="dev-card stack">
+        <div className="dev-row">
+          <div>
+            <h3>{t("developers.compat_report")}</h3>
+            <p className="muted small">{t("developers.compat_report_hint")}</p>
+          </div>
+          <div className="row">
+            <button onClick={load}>{t("developers.compat_refresh")}</button>
+            {!!report?.total && <button onClick={reset}>{t("developers.compat_reset")}</button>}
+          </div>
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {report && report.total === 0 && <p className="muted">{t("developers.compat_empty")}</p>}
+        {report && report.total > 0 && (
+          <>
+            <div className={`compat-score ${missing.length ? "warn" : "ok"}`}>
+              <strong>{report.score}%</strong>
+              <span>
+                {missing.length
+                  ? t("developers.compat_some_missing", { count: missing.length })
+                  : t("developers.compat_all_good", { count: report.total })}
+              </span>
+            </div>
+            {missing.length > 0 && (
+              <>
+                <h4>{t("developers.compat_missing")}</h4>
+                <ul className="compat-list">
+                  {missing.map((u) => (
+                    <li key={u.method + u.route} className="bad">
+                      <code>
+                        {u.method} {u.route}
+                      </code>
+                      <span className="muted small">{t("developers.compat_hits", { count: u.hits })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <h4>{t("developers.compat_working")}</h4>
+            <ul className="compat-list">
+              {working.map((u) => (
+                <li key={u.method + u.route}>
+                  <Check aria-hidden />
+                  <code>
+                    {u.method} {u.route}
+                  </code>
+                  <span className="muted small">{t("developers.compat_hits", { count: u.hits })}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section className="dev-card stack">
+        <div className="dev-row">
+          <h3>{t("developers.compat_supported")}</h3>
+          <button onClick={() => setShowAll((v) => !v)}>{showAll ? t("developers.compat_hide") : t("developers.compat_show")}</button>
+        </div>
+        {showAll && (
+          <ul className="compat-list">
+            {report?.supported_routes.map((r) => (
+              <li key={r}>
+                <code>{r}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

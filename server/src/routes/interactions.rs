@@ -625,6 +625,7 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
         "app_permissions": app_perms.to_string(),
         "locale": "en-US",
         "entitlements": [],
+        "attachment_size_limit": state.cfg.storage.max_upload_mb * 1024 * 1024,
         "authorizing_integration_owners": { "0": ch.server_id.map(|s| s.to_string()).unwrap_or_else(|| "0".into()) },
         "context": if ch.server_id.is_some() { 0 } else { 1 },
     });
@@ -784,6 +785,10 @@ async fn interaction_meta(state: &AppState, ix: &IxRow) -> ApiResult<Value> {
         "command_name": ix.name.as_deref().map(|n| n.trim_start_matches('/')),
         "user_id": ix.user_id.to_string(),
         "user": models::load_user(&state.db, ix.user_id).await?,
+        "authorizing_integration_owners": match ix.server_id {
+            Some(sid) => json!({ "0": sid.to_string() }),
+            None => json!({ "1": ix.user_id.to_string() }),
+        },
     }))
 }
 

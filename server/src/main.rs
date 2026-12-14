@@ -16,6 +16,7 @@ mod i18n;
 mod ids;
 mod marketplace;
 mod models;
+mod discord;
 mod outbound;
 mod payments;
 mod perms;
@@ -220,9 +221,14 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     } else if state.cfg.payments.enabled && !payments::enabled(&state) {
         tracing::warn!("[payments] is on but not set up (provider {:?} needs stripe_secret_key); paid features stay hidden", state.cfg.payments.provider);
     }
+    // The Discord-compatible API forwards to the same routes, run in-process.
+    discord::rest::install(routes::api(upload_limit).with_state(state.clone()));
     let app = Router::new()
         .nest("/api/v1", routes::api(upload_limit))
+        .nest("/api/v10", discord::router())
+        .nest("/api/v9", discord::router())
         .route("/gateway", get(gateway::handler))
+        .route("/discord-gateway", get(discord::gateway::handler))
         .layer(TraceLayer::new_for_http())
         // The web app is served from the same origin behind Caddy; this only matters in development.
         .layer(CorsLayer::permissive())

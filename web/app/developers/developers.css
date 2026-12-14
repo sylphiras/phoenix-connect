@@ -54,3 +54,15 @@ textarea.code { font-family: ui-monospace, monospace; font-size: 13px; }
 .authorize-done { align-items: center; text-align: center; }
 .authorize-done > .lucide { width: 56px; height: 56px; color: var(--success); }
 .dev-card label small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Discord bots: compatibility checker */
+.compat-score { display: flex; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg-2); }
+.compat-score strong { font-size: 28px; }
+.compat-score.ok strong { color: var(--success, #3ba55d); }
+.compat-score.warn strong { color: var(--warning, #faa61a); }
+.compat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.compat-list li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--bg-2); }
+.compat-list li svg { width: 16px; height: 16px; color: var(--success, #3ba55d); flex: none; }
+.compat-list li code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.compat-list li.bad { border-left: 3px solid var(--warning, #faa61a); }
+.dev-card h4 { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }

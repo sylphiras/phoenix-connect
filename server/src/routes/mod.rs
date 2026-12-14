@@ -411,6 +411,11 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             "/servers/{server_id}/integrations/{app_id}",
             delete(apps::remove_integration),
         )
+        .route(
+            "/applications/{app_id}/compatibility",
+            get(crate::discord::report).delete(crate::discord::reset),
+        )
+        .route("/discord-compat", get(crate::discord::supported))
         .route("/interactions", post(interactions::create))
         .route(
             "/interactions/{interaction_id}/{token}/callback",

@@ -615,7 +615,22 @@ pub async fn create_role(
             .fetch_one(&state.db)
             .await?;
     let position = body.position.unwrap_or(max_pos.unwrap_or(0) + 1).max(1);
-    check_role_edit(&state, sid, &user, position, new_perms).await?;
+    // An explicit position inserts the role there and moves the roles at or above it up one
+    // (how Discord does it), so it may go right under your highest role.
+    let insert = body.position.is_some() && position <= max_pos.unwrap_or(0);
+    check_role_edit(&state, sid, &user, if insert { position - 1 } else { position }, new_perms).await?;
+    if insert {
+        sqlx::query("UPDATE roles SET position = position + 1 WHERE server_id = ? AND position >= ?")
+            .bind(sid)
+            .bind(position)
+            .execute(&state.db)
+            .await?;
+        for r in models::load_roles(&state.db, sid).await? {
+            if r.position > position {
+                state.gateway.dispatch(Target::Server(sid), "ROLE_UPDATE", &r);
+            }
+        }
+    }
     let rid = state.id();
     sqlx::query("INSERT INTO roles (id, server_id, name, color, position, permissions, hoist, mentionable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(rid)

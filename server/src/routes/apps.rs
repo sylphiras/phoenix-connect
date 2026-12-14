@@ -21,9 +21,7 @@ use crate::state::AppState;
 
 /// Application flags for privileged gateway intents (Discord's values). Phoenix has no verification
 /// step, so the "limited" bits are what the portal toggles, and either bit turns the intent on.
-#[allow(dead_code)] // used by the Discord-compatible gateway
 pub const FLAG_PRESENCE: u32 = 1 << 12 | 1 << 13;
-#[allow(dead_code)] // used by the Discord-compatible gateway
 pub const FLAG_MEMBERS: u32 = 1 << 14 | 1 << 15;
 pub const FLAG_MESSAGE_CONTENT: u32 = 1 << 18 | 1 << 19;
 const EDITABLE_FLAGS: u32 = 1 << 13 | 1 << 15 | 1 << 19;
