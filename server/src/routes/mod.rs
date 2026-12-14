@@ -12,6 +12,7 @@ pub mod invites;
 pub mod messages;
 pub mod misc;
 pub mod moderation;
+pub mod outgoing;
 pub mod profile;
 pub mod reading;
 pub mod servers;
@@ -416,6 +417,21 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(crate::discord::report).delete(crate::discord::reset),
         )
         .route("/discord-compat", get(crate::discord::supported))
+        .route(
+            "/servers/{server_id}/outgoing-webhooks",
+            get(outgoing::list).post(outgoing::create),
+        )
+        .route(
+            "/outgoing-webhooks/{hook_id}",
+            patch(outgoing::edit).delete(outgoing::remove),
+        )
+        .route("/outgoing-webhooks/{hook_id}/test", post(outgoing::test))
+        .route("/outgoing-webhooks/{hook_id}/secret", post(outgoing::rotate_secret))
+        .route("/outgoing-webhooks/{hook_id}/deliveries", get(outgoing::deliveries))
+        .route(
+            "/outgoing-webhooks/{hook_id}/deliveries/{delivery_id}/redeliver",
+            post(outgoing::redeliver),
+        )
         .route("/interactions", post(interactions::create))
         .route(
             "/interactions/{interaction_id}/{token}/callback",

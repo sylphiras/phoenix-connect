@@ -215,6 +215,7 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
     tokio::spawn(routes::interactions::cleanup_loop(state.clone()));
+    tokio::spawn(routes::outgoing::worker(state.clone()));
     tokio::spawn(payments::billing_loop(state.clone()));
     if payments::test_mode(&state) {
         tracing::warn!("payments are in TEST mode: purchases go through with no money changing hands");

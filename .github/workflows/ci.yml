@@ -39,6 +39,8 @@ jobs:
         working-directory: server
         env:
           PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+          # The bot, SDK, and outgoing webhook tests run their receivers on 127.0.0.1.
+          PHOENIX_ALLOW_PRIVATE_ENDPOINTS: "1"
         run: |
           cargo build --locked -q
           ./target/debug/phoenix-server serve &
@@ -47,6 +49,7 @@ jobs:
           node ../scripts/smoke-test.mjs http://localhost:8080
           node ../scripts/bot-test.mjs http://localhost:8080
           node ../scripts/discord-compat-test.mjs http://localhost:8080
+          node ../scripts/outgoing-webhook-test.mjs http://localhost:8080
           node ../sdk/js/test/e2e.mjs http://localhost:8080
           python3 -m venv /tmp/sdk-venv
           /tmp/sdk-venv/bin/pip install -q aiohttp cryptography

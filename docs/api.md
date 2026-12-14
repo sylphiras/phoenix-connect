@@ -137,6 +137,40 @@ Bots may also send `embeds` and `components` ([bots.md](bots.md)).
 | GET · POST · DELETE | `/webhooks/{id}/{token}` | *token* Execute with Discord's body (`content`, `username`, `avatar_url`, `embeds`); `?wait=true` returns the message |
 | GET · PATCH · DELETE | `/webhooks/{id}/{token}/messages/{message_id}` | *token* The webhook's own messages |
 
+### Outgoing webhooks
+
+Phoenix POSTs server events to your URL. Needs Manage Webhooks; up to 10 per server.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET · POST | `/servers/{id}/outgoing-webhooks` | List (with the event names you can pick); create `{ name?, url, channel_id?, events: [...] }` |
+| PATCH · DELETE | `/outgoing-webhooks/{id}` | PATCH `{ name, url, channel_id (null = all channels), events, enabled }` |
+| POST | `/outgoing-webhooks/{id}/test` | Send a `PING` now and return the result |
+| POST | `/outgoing-webhooks/{id}/secret` | Make a new signing secret |
+| GET | `/outgoing-webhooks/{id}/deliveries` | The last 50 deliveries with payload and answer |
+| POST | `/outgoing-webhooks/{id}/deliveries/{delivery_id}/redeliver` | Send one again |
+
+Events: `MESSAGE_CREATE`, `MESSAGE_UPDATE`, `MESSAGE_DELETE`, `MESSAGE_REACTION_ADD`,
+`MESSAGE_REACTION_REMOVE`, `GUILD_MEMBER_ADD`, `GUILD_MEMBER_REMOVE`, `CHANNEL_CREATE`,
+`CHANNEL_UPDATE`, `CHANNEL_DELETE`, `THREAD_CREATE`. A hook only gets events from channels its creator
+can see; a channel filter applies to channel events, and member events always come through.
+
+Each request body is `{ "id", "type", "timestamp", "webhook_id", "guild_id", "data" }`, where `data`
+is the object in Discord's shape (the same as the [Discord-compatible gateway](discord-compat.md)).
+Headers: `X-Phoenix-Event`, `X-Phoenix-Delivery`, `X-Phoenix-Webhook`, `X-Phoenix-Timestamp`, and
+`X-Phoenix-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` keyed with the secret.
+Check it, and reject timestamps more than a few minutes old:
+
+```js
+const expected = "sha256=" + crypto.createHmac("sha256", secret).update(`${req.headers["x-phoenix-timestamp"]}.${rawBody}`).digest("hex");
+const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers["x-phoenix-signature"]));
+```
+
+Answer with any 2xx within 10 seconds. Timeouts, 429s, and 5xx answers are retried after 5 seconds,
+30 seconds, and 2 minutes; after 25 failed deliveries in a row the hook turns itself off (turn it
+back on in Server Settings → Integrations). URLs must be public addresses unless the instance owner
+sets `[developers] allow_private_endpoints`.
+
 ## Apps, bots, and interactions
 
 See [bots.md](bots.md) for the full guide.

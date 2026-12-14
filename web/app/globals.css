@@ -1315,3 +1315,19 @@ a.button.primary { background: var(--accent); color: var(--accent-text); font-we
 .app-integration { display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--bg-1); border-radius: var(--radius); }
 .app-integration > div { flex: 1; min-width: 0; }
 .app-integration p { margin: 2px 0; }
+
+/* Outgoing webhooks */
+.outgoing-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--text-muted); }
+.outgoing-dot.ok { background: var(--success, #3ba55d); }
+.outgoing-dot.warn { background: var(--warning, #faa61a); }
+.outgoing-dot.off { background: var(--danger, #ed4245); }
+.outgoing-events { border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 8px; padding: 8px 12px; display: grid; gap: 4px; }
+.outgoing-events legend { padding: 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+.outgoing-events .check-row { display: flex; align-items: center; gap: 8px; text-transform: none; font-weight: 400; }
+.outgoing-events .check-row code { margin-left: auto; }
+.outgoing-deliveries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.outgoing-deliveries li { background: var(--bg-2); border-radius: 6px; padding: 4px 8px; }
+.outgoing-delivery-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 4px 0; text-align: left; }
+.outgoing-deliveries pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice.warn { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(250,166,26,.12); }
+.notice.warn span { flex: 1; }

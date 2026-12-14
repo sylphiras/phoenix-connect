@@ -25,6 +25,7 @@ import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
 import { SoundsTab, StickersTab } from "./Expressions";
 import { AppsTab } from "./Apps";
 import { WebhooksTab } from "./Webhooks";
+import { OutgoingWebhooks } from "./OutgoingWebhooks";
 import { uploadMedia } from "@/lib/settings";
 import { ShieldCheck } from "lucide-react";
 
@@ -325,7 +326,12 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
           {tab === "emoji" && <EmojiTab server={server} />}
           {tab === "stickers" && <StickersTab server={server} />}
           {tab === "soundboard" && <SoundsTab server={server} />}
-          {tab === "integrations" && <WebhooksTab server={server} />}
+          {tab === "integrations" && (
+            <div className="stack">
+              <WebhooksTab server={server} />
+              <OutgoingWebhooks server={server} />
+            </div>
+          )}
           {tab === "apps" && <AppsTab server={server} />}
           {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
