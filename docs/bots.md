@@ -5,6 +5,7 @@ Everything here is free, on every instance.
 
 - **Developer portal:** `/developers` on your instance (create apps, get a bot token, build invite links, manage commands)
 - **Add an app to a server:** `/oauth2/authorize?client_id=<app id>&scope=bot+applications.commands&permissions=<bits>`
+- **Official SDKs:** [JavaScript](../sdk/js/README.md) (`@phoenix-connect/sdk`) and [Python](../sdk/python/README.md) (`phoenix-connect`)
 - **Already have a Discord bot?** Run it unchanged through the Discord-compatible API: see [discord-compat.md](discord-compat.md)
 - **End-to-end example:** [`scripts/bot-test.mjs`](../scripts/bot-test.mjs) exercises everything on this page
 

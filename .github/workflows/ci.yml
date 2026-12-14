@@ -47,6 +47,10 @@ jobs:
           node ../scripts/smoke-test.mjs http://localhost:8080
           node ../scripts/bot-test.mjs http://localhost:8080
           node ../scripts/discord-compat-test.mjs http://localhost:8080
+          node ../sdk/js/test/e2e.mjs http://localhost:8080
+          python3 -m venv /tmp/sdk-venv
+          /tmp/sdk-venv/bin/pip install -q aiohttp cryptography
+          /tmp/sdk-venv/bin/python ../sdk/python/tests/e2e.py http://localhost:8080
       - name: Billing test (test payment provider)
         working-directory: server
         env:

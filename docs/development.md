@@ -44,6 +44,8 @@ cd server && cargo test            # unit tests (permissions, ids, i18n, usernam
 node scripts/smoke-test.mjs        # end-to-end against a running API (two users, chat, DMs, permissions)
 node scripts/bot-test.mjs          # bots, slash commands, components, modals (start the API with PHOENIX_ALLOW_PRIVATE_ENDPOINTS=1)
 node scripts/discord-compat-test.mjs  # the Discord-compatible API and gateway (/api/v10, /discord-gateway)
+node sdk/js/test/e2e.mjs             # the JavaScript SDK
+python3 sdk/python/tests/e2e.py      # the Python SDK (pip install aiohttp cryptography)
 cd web && npm run typecheck && npm run build
 cargo run -- i18n check --dir ../locales
 ```
