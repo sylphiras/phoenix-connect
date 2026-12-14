@@ -162,8 +162,8 @@ export function QuickSwitcher({ onClose }: { onClose: () => void }) {
         <ul className="qs-list" id="qs-list" role="listbox" ref={listRef}>
           {shown.length === 0 && <li className="muted qs-empty">{t("common.switcher.none")}</li>}
           {shown.map((it, i) => (
-            <li key={it.key} role="option" aria-selected={i === sel} data-i={i}>
-              <button className={i === sel ? "active" : ""} onMouseEnter={() => setSel(i)} onClick={() => choose(it)}>
+            <li key={it.key} role="none" data-i={i}>
+              <button role="option" aria-selected={i === sel} tabIndex={-1} className={i === sel ? "active" : ""} onMouseEnter={() => setSel(i)} onClick={() => choose(it)}>
                 {it.icon}
                 <span className={`truncate ${it.unread ? "qs-unread" : ""}`}>{it.label}</span>
                 {it.sub && <span className="muted small truncate">{it.sub}</span>}

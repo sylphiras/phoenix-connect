@@ -33,5 +33,5 @@ export function ServerIcon({ name, icon, size = 48 }: { name: string; icon: stri
     .map((w) => w[0])
     .join("")
     .slice(0, 3);
-  return <span className="server-icon-text">{initials}</span>;
+  return <span className="server-icon-text" aria-hidden="true">{initials}</span>;
 }

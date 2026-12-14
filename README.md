@@ -688,7 +688,7 @@ Goal: meet **WCAG 2.2 level AA** on every client.
 - **Alt text** for images, with reminders when it's missing
 - **Live captions** in voice and video calls, and **text-to-speech** for messages
 - Role and status colors never carry meaning on their own (icons too)
-- Accessibility checks run automatically in CI, plus a manual audit before each major release
+- Accessibility checks run automatically in CI (`scripts/a11y-audit.mjs` runs axe-core's WCAG 2.2 A and AA rules on every main screen, desktop and phone sizes, and fails on any serious or critical problem), plus a manual audit before each major release. See [docs/accessibility.md](docs/accessibility.md) for the latest audit
 
 ---
 

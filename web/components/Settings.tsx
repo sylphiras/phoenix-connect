@@ -130,9 +130,10 @@ export function UserSettings() {
             <ArrowLeft />
           </button>
           <h1>{sectionTitle(t, section)}</h1>
-          <button className="settings-close" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
+          <button className="settings-close" onClick={ui.closeSettings}>
+            <span className="sr-only">{t("common.usettings.close")}</span>
             <X aria-hidden="true" />
-            <small>ESC</small>
+            <small aria-hidden="true">ESC</small>
           </button>
         </header>
         <div className="settings-body">
@@ -146,7 +147,7 @@ export function UserSettings() {
           {section === "voice" && (
             <>
               <VoiceSettingsPanel />
-              <h3 className="settings-subhead">{t("common.soundboard.title")}</h3>
+              <h2 className="settings-subhead">{t("common.soundboard.title")}</h2>
               <SoundboardSettings />
             </>
           )}
@@ -216,12 +217,12 @@ function AccountSection() {
           <div>
             <dt>{t("common.usettings.display_name")}</dt>
             <dd>{me.display_name || <span className="muted">{t("common.usettings.not_set")}</span>}</dd>
-            <button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.username")}</dt>
             <dd>{me.username}</dd>
-            <button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.email")}</dt>
@@ -231,7 +232,7 @@ function AccountSection() {
                 {t(reveal ? "common.usettings.hide" : "common.usettings.reveal")}
               </button>
             </dd>
-            <button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button></dd>
           </div>
         </dl>
       </div>
@@ -826,7 +827,7 @@ function KeybindsSection() {
       <p className="muted small">{t("common.usettings.keybinds_hint")}</p>
       {KEYBIND_GROUPS.map((g) => (
         <section key={g.group}>
-          <h3 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h3>
+          <h2 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h2>
           <ul className="keybinds">
             {g.keys.map(([k, keys]) => (
               <li key={k}>

@@ -401,7 +401,7 @@ function UserBar() {
   };
   return (
     <footer className="user-bar">
-      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("common.nav.you")}>
+      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
         <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
         <span className="user-bar-name">
           <strong className="truncate">{displayName(me)}</strong>
