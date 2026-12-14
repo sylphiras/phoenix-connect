@@ -20,7 +20,9 @@ export type Perm =
   | "handle_reports"
   | "remove_content"
   | "view_audit"
-  | "view_system";
+  | "view_system"
+  | "view_revenue"
+  | "manage_revenue";
 
 export interface StaffMe {
   rank: string;
@@ -118,7 +120,8 @@ export type StaffView =
   | { tab: "servers"; serverId?: string }
   | { tab: "team" }
   | { tab: "audit" }
-  | { tab: "system" };
+  | { tab: "system" }
+  | { tab: "revenue" };
 
 export function errText(e: unknown) {
   return e instanceof ApiError || e instanceof Error ? e.message : String(e);
