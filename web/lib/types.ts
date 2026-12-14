@@ -99,6 +99,8 @@ export interface Profile {
   member: Member | null;
   status: string;
   is_friend: boolean;
+  activities?: import("./native").Activity[];
+  connections?: import("./native").Connection[];
 }
 
 export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;
@@ -448,7 +450,7 @@ export interface Ready {
   servers: Server[];
   dms: Channel[];
   relationships: Relationship[];
-  presences: { user_id: Id; status: string }[];
+  presences: { user_id: Id; status: string; activities?: import("./native").Activity[] }[];
   voice_states: VoiceState[];
   voice_enabled: boolean;
   transcription?: { enabled: boolean; live_captions: boolean };

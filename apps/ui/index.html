@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Phoenix Connect</title>
+  <style>
+    :root { color-scheme: dark light; --accent: #ff6a00; --bg: #121214; --card: #1b1b1f; --text: #eeeef1; --muted: #a2a2ad; --line: #2c2c33; }
+    @media (prefers-color-scheme: light) { :root { --bg: #f3f3f6; --card: #fff; --text: #17171a; --muted: #5b5b66; --line: #dcdce3; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+    main { width: min(440px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; }
+    .logo { display: block; margin: 0 auto 12px; }
+    h1 { font-size: 24px; text-align: center; margin: 0 0 6px; }
+    p { color: var(--muted); text-align: center; margin: 0 0 24px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input { width: 100%; padding: 12px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+    input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    button { width: 100%; margin-top: 18px; padding: 12px; font: inherit; font-weight: 600; color: #fff; background: #c84f00; border: 0; border-radius: 10px; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: progress; }
+    .error { color: #ff6b6b; text-align: left; margin: 12px 0 0; min-height: 1.5em; }
+    .found { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); text-align: left; color: var(--text); }
+  </style>
+</head>
+<body>
+  <main>
+    <svg class="logo" width="56" height="56" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 3c1.2 3.6 4.6 5.6 4.6 10 0 1.5-.4 2.7-1 3.7 1.7-.6 3.1-1.9 3.8-3.6 1.6 1.9 2.6 4.3 2.6 6.9C26 25.6 21.5 29 16 29S6 25.6 6 20c0-2.6 1-5 2.6-6.9.7 1.7 2.1 3 3.8 3.6-.6-1-1-2.2-1-3.7C11.4 8.6 14.8 6.6 16 3Z" fill="#ff6a00"/>
+    </svg>
+    <h1>Welcome to Phoenix Connect</h1>
+    <p>Phoenix servers are run by communities themselves. Enter the address of the one you use.</p>
+    <form id="form" novalidate>
+      <label for="url">Server address</label>
+      <input id="url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
+        placeholder="chat.example.com" required aria-describedby="hint error">
+      <div id="hint" class="hint">You'll find it in your browser's address bar when you use Phoenix there.</div>
+      <div id="found" class="found" hidden aria-live="polite"></div>
+      <div id="error" class="error" role="alert"></div>
+      <button id="go" type="submit">Connect</button>
+    </form>
+  </main>
+  <script>
+    const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const form = document.getElementById("form");
+    const input = document.getElementById("url");
+    const error = document.getElementById("error");
+    const found = document.getElementById("found");
+    const go = document.getElementById("go");
+
+    function normalize(v) {
+      v = v.trim();
+      if (!/^[a-z]+:\/\//i.test(v)) v = "https://" + v;
+      const u = new URL(v);
+      if (!/^https?:$/.test(u.protocol)) throw new Error("bad scheme");
+      return u.origin;
+    }
+
+    async function check(origin) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        const res = await fetch(origin + "/api/v1/instance", { signal: ctrl.signal });
+        if (!res.ok) throw new Error("status " + res.status);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      error.textContent = "";
+      found.hidden = true;
+      let origin;
+      try {
+        origin = normalize(input.value);
+      } catch {
+        error.textContent = "That doesn't look like a web address. Try something like chat.example.com.";
+        input.focus();
+        return;
+      }
+      go.disabled = true;
+      go.textContent = "Checking…";
+      try {
+        let info;
+        try {
+          info = await check(origin);
+        } catch (err) {
+          // Local servers often have no HTTPS; try plain HTTP when the address didn't say.
+          if (!/^[a-z]+:\/\//i.test(input.value.trim())) {
+            origin = origin.replace(/^https:/, "http:");
+            info = await check(origin);
+          } else throw err;
+        }
+        found.textContent = "Found " + (info.name || "a Phoenix server") + ". Opening…";
+        found.hidden = false;
+        await invoke("set_instance", { url: origin });
+      } catch {
+        error.textContent = "Couldn't reach a Phoenix server at " + origin + ". Check the address and your connection.";
+        input.focus();
+      } finally {
+        go.disabled = false;
+        go.textContent = "Connect";
+      }
+    });
+
+    invoke("get_instance").then((saved) => { if (saved) input.value = saved; }).catch(() => {});
+    input.focus();
+  </script>
+</body>
+</html>

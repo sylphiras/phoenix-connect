@@ -410,7 +410,7 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Streamer mode (hide personal info while streaming)
 - Language and region settings (see [Languages](#languages-easy-to-add-and-edit))
 - Full accessibility plan in [Accessibility](#accessibility)
-- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android)
+- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android). See [apps/README.md](apps/README.md) to build them and publish them to stores
 - Cross-device sync of settings and read state
 
 ---
@@ -688,7 +688,7 @@ Goal: meet **WCAG 2.2 level AA** on every client.
 - **Alt text** for images, with reminders when it's missing
 - **Live captions** in voice and video calls, and **text-to-speech** for messages
 - Role and status colors never carry meaning on their own (icons too)
-- Accessibility checks run automatically in CI, plus a manual audit before each major release
+- Accessibility checks run automatically in CI (`scripts/a11y-audit.mjs` runs axe-core's WCAG 2.2 A and AA rules on every main screen, desktop and phone sizes, and fails on any serious or critical problem), plus a manual audit before each major release. See [docs/accessibility.md](docs/accessibility.md) for the latest audit
 
 ---
 
@@ -712,6 +712,7 @@ locales/
 - Every piece of UI text lives in simple **JSON files**, one folder per language
 - Text uses **ICU MessageFormat**, so plurals, genders, and numbers work correctly in every language
 - Missing text falls back to English, so a half-finished translation still works
+- Shipped today: English (complete), plus starter translations in Spanish (`es`), French (`fr`), German (`de`), Brazilian Portuguese (`pt-BR`), Japanese (`ja`), and Arabic (`ar`). Run `phoenix i18n check` to see how far along each one is; contributions are welcome
 - **Right-to-left** languages (Arabic, Hebrew, Persian) are supported automatically
 
 ### Adding a language
@@ -906,10 +907,10 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Creator marketplace payouts and revenue share
 
 ### Phase 7: Apps and scale
-- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android)
-- Game overlay, rich presence, and connected accounts
-- Horizontal scaling: sharded gateway, database replication, CDN
-- Accessibility audit and localization
+- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android), one Tauri codebase in [`apps/`](apps/README.md)
+- Game overlay, game detection, rich presence (Discord-compatible local RPC), and connected accounts (GitHub, Twitch, Spotify, Reddit, YouTube, Steam; see [docs/connections.md](docs/connections.md))
+- Horizontal scaling: multi-node cluster over Valkey, sharded gateway, database read replicas, CDN (see [docs/scaling.md](docs/scaling.md))
+- Accessibility audit (WCAG 2.2 AA, checked in CI; see [docs/accessibility.md](docs/accessibility.md)) and localization: starter translations in Spanish, French, German, Brazilian Portuguese, Japanese, and Arabic (right to left) cover sign-in, navigation, chat, friends, invites, and profiles, and fall back to English for the rest
 
 ### Phase 8: Revenue ✅
 - Phoenix Shop (cosmetics) and gifting
@@ -931,7 +932,8 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 | `install.sh` | Build-from-source installer |
 | `scripts/phoenix` | The `phoenix` command |
 | `scripts/smoke-test.mjs` | End-to-end check against a running server |
-| `docs/` | Self-hosting, development, and gateway protocol docs |
+| `docs/` | Self-hosting, development, scaling, connected accounts, and gateway protocol docs |
+| `apps/` | Desktop and mobile apps (Tauri) |
 
 ## Contributing
 

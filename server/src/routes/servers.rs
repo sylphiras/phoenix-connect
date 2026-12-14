@@ -66,7 +66,7 @@ pub async fn create(
     if body
         .icon_url
         .as_deref()
-        .is_some_and(|i| !i.is_empty() && !i.starts_with("/api/v1/attachments/"))
+        .is_some_and(|i| !i.is_empty() && !crate::models::is_own_attachment(&state, i))
     {
         return Err(ApiError::bad("Upload the icon to this server first."));
     }
@@ -207,7 +207,7 @@ pub async fn update(
             .await?;
     }
     if let Some(icon) = body.icon_url {
-        if !icon.is_empty() && !icon.starts_with("/api/v1/attachments/") {
+        if !icon.is_empty() && !crate::models::is_own_attachment(&state, &icon) {
             return Err(ApiError::bad("Upload the icon to this server first."));
         }
         if !icon.is_empty()
@@ -433,6 +433,7 @@ pub async fn members(
         if let Some(m) = models::load_member(&state.db, sid, uid).await? {
             let mut v = serde_json::to_value(m).unwrap();
             v["status"] = json!(state.gateway.status_of(uid));
+            v["activities"] = json!(state.gateway.activities_of(uid));
             out.push(v);
         }
     }

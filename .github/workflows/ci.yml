@@ -20,6 +20,9 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-retries=20
+      valkey:
+        image: valkey/valkey:8
+        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -45,6 +48,16 @@ jobs:
           for i in $(seq 1 30); do curl -fs localhost:8080/api/v1/health && break; sleep 1; done
           node ../scripts/staff-test.mjs http://localhost:8080
           node ../scripts/smoke-test.mjs http://localhost:8080
+      - name: Two-node cluster test
+        working-directory: server
+        env:
+          PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+          PHOENIX_VALKEY_URL: redis://127.0.0.1:6379
+        run: |
+          PHOENIX_BIND=127.0.0.1:8081 ./target/debug/phoenix-server serve &
+          PHOENIX_BIND=127.0.0.1:8082 ./target/debug/phoenix-server serve &
+          for p in 8081 8082; do for i in $(seq 1 30); do curl -fs localhost:$p/api/v1/health && break; sleep 1; done; done
+          node ../scripts/cluster-test.mjs http://127.0.0.1:8081 http://127.0.0.1:8082
       - name: Billing test (test payment provider)
         working-directory: server
         env:
@@ -77,3 +90,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck -S warning -e SC1091 install.sh scripts/phoenix
+
+  accessibility:
+    # axe-core (WCAG 2.2 A and AA) on every main screen; fails on serious or critical problems.
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: phoenix
+          MARIADB_USER: phoenix
+          MARIADB_PASSWORD: phoenix
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build
+        env:
+          NEXT_PUBLIC_GATEWAY_URL: ws://localhost:8080/gateway
+        run: |
+          (cd server && cargo build --locked -q)
+          (cd web && npm ci && npm run build)
+          (cd scripts && npm i --no-save playwright axe-core && npx playwright install --with-deps chromium)
+      - name: Audit
+        env:
+          PHOENIX_DATABASE_URL: mysql://phoenix:phoenix@127.0.0.1:3306/phoenix
+          PHOENIX_BIND: 0.0.0.0:8080
+        run: |
+          ./server/target/debug/phoenix-server serve &
+          (cd web && PORT=3000 npm start &)
+          for i in $(seq 1 60); do curl -fs localhost:3000/api/v1/health && break; sleep 1; done
+          node scripts/a11y-audit.mjs http://localhost:3000

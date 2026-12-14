@@ -219,3 +219,7 @@ The first 200 accounts get **Early Phoenix**.
 
 `sudo phoenix update v1.1.0` backs up, builds the new version next to the old one, runs migrations,
 switches over, and restarts. `sudo phoenix rollback` switches back to the previous build.
+
+## Growing past one machine
+
+When one server is not enough, run several Phoenix nodes behind a load balancer, add MariaDB read replicas, and put a CDN in front of uploads. See [docs/scaling.md](scaling.md).

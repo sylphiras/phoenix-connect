@@ -1,0 +1,940 @@
+[
+ {
+  "id": "minecraft",
+  "name": "Minecraft",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Minecraft.Windows.exe"
+   },
+   {
+    "os": "win32",
+    "name": "MinecraftLauncher.exe"
+   }
+  ]
+ },
+ {
+  "id": "fortnite",
+  "name": "Fortnite",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "FortniteClient-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "league-of-legends",
+  "name": "League of Legends",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "League of Legends.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "LeagueofLegends"
+   }
+  ]
+ },
+ {
+  "id": "valorant",
+  "name": "VALORANT",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "VALORANT-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "counter-strike-2",
+  "name": "Counter-Strike 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "cs2.exe"
+   },
+   {
+    "os": "linux",
+    "name": "cs2"
+   }
+  ]
+ },
+ {
+  "id": "dota-2",
+  "name": "Dota 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "dota2.exe"
+   },
+   {
+    "os": "linux",
+    "name": "dota2"
+   }
+  ]
+ },
+ {
+  "id": "apex-legends",
+  "name": "Apex Legends",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "r5apex.exe"
+   },
+   {
+    "os": "win32",
+    "name": "r5apex_dx12.exe"
+   }
+  ]
+ },
+ {
+  "id": "overwatch-2",
+  "name": "Overwatch 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Overwatch.exe"
+   }
+  ]
+ },
+ {
+  "id": "rocket-league",
+  "name": "Rocket League",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "RocketLeague.exe"
+   }
+  ]
+ },
+ {
+  "id": "grand-theft-auto-v",
+  "name": "Grand Theft Auto V",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "GTA5.exe"
+   },
+   {
+    "os": "win32",
+    "name": "GTA5_Enhanced.exe"
+   }
+  ]
+ },
+ {
+  "id": "roblox",
+  "name": "Roblox",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "RobloxPlayerBeta.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "RobloxPlayer"
+   }
+  ]
+ },
+ {
+  "id": "among-us",
+  "name": "Among Us",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Among Us.exe"
+   }
+  ]
+ },
+ {
+  "id": "terraria",
+  "name": "Terraria",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Terraria.exe"
+   },
+   {
+    "os": "linux",
+    "name": "Terraria.bin.x86_64"
+   },
+   {
+    "os": "linux",
+    "name": "Terraria"
+   },
+   {
+    "os": "darwin",
+    "name": "Terraria"
+   }
+  ]
+ },
+ {
+  "id": "stardew-valley",
+  "name": "Stardew Valley",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Stardew Valley.exe"
+   },
+   {
+    "os": "win32",
+    "name": "StardewValley.exe"
+   },
+   {
+    "os": "linux",
+    "name": "StardewValley"
+   },
+   {
+    "os": "linux",
+    "name": "Stardew Valley"
+   },
+   {
+    "os": "darwin",
+    "name": "StardewValley"
+   }
+  ]
+ },
+ {
+  "id": "rust",
+  "name": "Rust",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "RustClient.exe"
+   }
+  ]
+ },
+ {
+  "id": "ark-survival-evolved",
+  "name": "ARK: Survival Evolved",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "ShooterGame.exe"
+   }
+  ]
+ },
+ {
+  "id": "destiny-2",
+  "name": "Destiny 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "destiny2.exe"
+   }
+  ]
+ },
+ {
+  "id": "call-of-duty",
+  "name": "Call of Duty",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "cod.exe"
+   },
+   {
+    "os": "win32",
+    "name": "ModernWarfare.exe"
+   },
+   {
+    "os": "win32",
+    "name": "BlackOpsColdWar.exe"
+   }
+  ]
+ },
+ {
+  "id": "tom-clancy-s-rainbow-six-siege",
+  "name": "Tom Clancy's Rainbow Six Siege",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "RainbowSix.exe"
+   },
+   {
+    "os": "win32",
+    "name": "RainbowSix_Vulkan.exe"
+   }
+  ]
+ },
+ {
+  "id": "pubg-battlegrounds",
+  "name": "PUBG: BATTLEGROUNDS",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "TslGame.exe"
+   }
+  ]
+ },
+ {
+  "id": "team-fortress-2",
+  "name": "Team Fortress 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "tf_win64.exe"
+   },
+   {
+    "os": "linux",
+    "name": "tf_linux64"
+   }
+  ]
+ },
+ {
+  "id": "garry-s-mod",
+  "name": "Garry's Mod",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "gmod.exe"
+   },
+   {
+    "os": "linux",
+    "name": "gmod"
+   }
+  ]
+ },
+ {
+  "id": "world-of-warcraft",
+  "name": "World of Warcraft",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Wow.exe"
+   },
+   {
+    "os": "win32",
+    "name": "WowClassic.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "World of Warcraft"
+   }
+  ]
+ },
+ {
+  "id": "hearthstone",
+  "name": "Hearthstone",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Hearthstone.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "Hearthstone"
+   }
+  ]
+ },
+ {
+  "id": "diablo-iv",
+  "name": "Diablo IV",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Diablo IV.exe"
+   }
+  ]
+ },
+ {
+  "id": "final-fantasy-xiv",
+  "name": "Final Fantasy XIV",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "ffxiv_dx11.exe"
+   }
+  ]
+ },
+ {
+  "id": "genshin-impact",
+  "name": "Genshin Impact",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "GenshinImpact.exe"
+   },
+   {
+    "os": "win32",
+    "name": "YuanShen.exe"
+   }
+  ]
+ },
+ {
+  "id": "honkai-star-rail",
+  "name": "Honkai: Star Rail",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "StarRail.exe"
+   }
+  ]
+ },
+ {
+  "id": "elden-ring",
+  "name": "Elden Ring",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "eldenring.exe"
+   }
+  ]
+ },
+ {
+  "id": "baldur-s-gate-3",
+  "name": "Baldur's Gate 3",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "bg3.exe"
+   },
+   {
+    "os": "win32",
+    "name": "bg3_dx11.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "Baldur's Gate 3"
+   }
+  ]
+ },
+ {
+  "id": "cyberpunk-2077",
+  "name": "Cyberpunk 2077",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Cyberpunk2077.exe"
+   }
+  ]
+ },
+ {
+  "id": "the-witcher-3-wild-hunt",
+  "name": "The Witcher 3: Wild Hunt",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "witcher3.exe"
+   }
+  ]
+ },
+ {
+  "id": "helldivers-2",
+  "name": "Helldivers 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "helldivers2.exe"
+   }
+  ]
+ },
+ {
+  "id": "palworld",
+  "name": "Palworld",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Palworld-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "lethal-company",
+  "name": "Lethal Company",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Lethal Company.exe"
+   }
+  ]
+ },
+ {
+  "id": "phasmophobia",
+  "name": "Phasmophobia",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Phasmophobia.exe"
+   }
+  ]
+ },
+ {
+  "id": "dead-by-daylight",
+  "name": "Dead by Daylight",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "DeadByDaylight-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "valheim",
+  "name": "Valheim",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "valheim.exe"
+   },
+   {
+    "os": "linux",
+    "name": "valheim.x86_64"
+   }
+  ]
+ },
+ {
+  "id": "factorio",
+  "name": "Factorio",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "factorio.exe"
+   },
+   {
+    "os": "linux",
+    "name": "factorio"
+   },
+   {
+    "os": "darwin",
+    "name": "factorio"
+   }
+  ]
+ },
+ {
+  "id": "satisfactory",
+  "name": "Satisfactory",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "FactoryGame-Win64-Shipping.exe"
+   },
+   {
+    "os": "win32",
+    "name": "FactoryGameSteam-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "hollow-knight",
+  "name": "Hollow Knight",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "hollow_knight.exe"
+   },
+   {
+    "os": "linux",
+    "name": "hollow_knight.x86_64"
+   },
+   {
+    "os": "darwin",
+    "name": "hollow_knight"
+   }
+  ]
+ },
+ {
+  "id": "celeste",
+  "name": "Celeste",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Celeste.exe"
+   },
+   {
+    "os": "linux",
+    "name": "Celeste.bin.x86_64"
+   },
+   {
+    "os": "linux",
+    "name": "Celeste"
+   },
+   {
+    "os": "darwin",
+    "name": "Celeste"
+   }
+  ]
+ },
+ {
+  "id": "hades",
+  "name": "Hades",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Hades.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "Hades"
+   }
+  ]
+ },
+ {
+  "id": "hades-ii",
+  "name": "Hades II",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Hades2.exe"
+   }
+  ]
+ },
+ {
+  "id": "sea-of-thieves",
+  "name": "Sea of Thieves",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "SoTGame.exe"
+   }
+  ]
+ },
+ {
+  "id": "fall-guys",
+  "name": "Fall Guys",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "FallGuys_client_game.exe"
+   }
+  ]
+ },
+ {
+  "id": "marvel-rivals",
+  "name": "Marvel Rivals",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Marvel-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "the-sims-4",
+  "name": "The Sims 4",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "TS4_x64.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "The Sims 4"
+   }
+  ]
+ },
+ {
+  "id": "path-of-exile",
+  "name": "Path of Exile",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "PathOfExile.exe"
+   },
+   {
+    "os": "win32",
+    "name": "PathOfExile_x64.exe"
+   },
+   {
+    "os": "win32",
+    "name": "PathOfExileSteam.exe"
+   }
+  ]
+ },
+ {
+  "id": "path-of-exile-2",
+  "name": "Path of Exile 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "PathOfExile2.exe"
+   },
+   {
+    "os": "win32",
+    "name": "PathOfExile2Steam.exe"
+   }
+  ]
+ },
+ {
+  "id": "osu",
+  "name": "osu!",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "osu!.exe"
+   },
+   {
+    "os": "linux",
+    "name": "osu!"
+   },
+   {
+    "os": "darwin",
+    "name": "osu!"
+   }
+  ]
+ },
+ {
+  "id": "geometry-dash",
+  "name": "Geometry Dash",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "GeometryDash.exe"
+   },
+   {
+    "os": "darwin",
+    "name": "Geometry Dash"
+   }
+  ]
+ },
+ {
+  "id": "deep-rock-galactic",
+  "name": "Deep Rock Galactic",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "FSD-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "warframe",
+  "name": "Warframe",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Warframe.x64.exe"
+   }
+  ]
+ },
+ {
+  "id": "euro-truck-simulator-2",
+  "name": "Euro Truck Simulator 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "eurotrucks2.exe"
+   },
+   {
+    "os": "linux",
+    "name": "eurotrucks2"
+   }
+  ]
+ },
+ {
+  "id": "sid-meier-s-civilization-vi",
+  "name": "Sid Meier's Civilization VI",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "CivilizationVI.exe"
+   },
+   {
+    "os": "win32",
+    "name": "CivilizationVI_DX12.exe"
+   },
+   {
+    "os": "linux",
+    "name": "Civ6"
+   },
+   {
+    "os": "darwin",
+    "name": "Civ6"
+   }
+  ]
+ },
+ {
+  "id": "don-t-starve-together",
+  "name": "Don't Starve Together",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "dontstarve_steam_x64.exe"
+   },
+   {
+    "os": "win32",
+    "name": "dontstarve_steam.exe"
+   },
+   {
+    "os": "linux",
+    "name": "dontstarve_steam_x64"
+   }
+  ]
+ },
+ {
+  "id": "slay-the-spire",
+  "name": "Slay the Spire",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "SlayTheSpire.exe"
+   }
+  ]
+ },
+ {
+  "id": "hollow-knight-silksong",
+  "name": "Hollow Knight: Silksong",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Hollow Knight Silksong.exe"
+   }
+  ]
+ },
+ {
+  "id": "starfield",
+  "name": "Starfield",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Starfield.exe"
+   }
+  ]
+ },
+ {
+  "id": "fallout-4",
+  "name": "Fallout 4",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Fallout4.exe"
+   }
+  ]
+ },
+ {
+  "id": "the-elder-scrolls-v-skyrim",
+  "name": "The Elder Scrolls V: Skyrim",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "SkyrimSE.exe"
+   },
+   {
+    "os": "win32",
+    "name": "TESV.exe"
+   }
+  ]
+ },
+ {
+  "id": "portal-2",
+  "name": "Portal 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "portal2.exe"
+   },
+   {
+    "os": "linux",
+    "name": "portal2_linux"
+   }
+  ]
+ },
+ {
+  "id": "left-4-dead-2",
+  "name": "Left 4 Dead 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "left4dead2.exe"
+   },
+   {
+    "os": "linux",
+    "name": "left4dead2_linux"
+   }
+  ]
+ },
+ {
+  "id": "brawlhalla",
+  "name": "Brawlhalla",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Brawlhalla.exe"
+   }
+  ]
+ },
+ {
+  "id": "smite-2",
+  "name": "Smite 2",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Hemingway-Win64-Shipping.exe"
+   }
+  ]
+ },
+ {
+  "id": "escape-from-tarkov",
+  "name": "Escape from Tarkov",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "EscapeFromTarkov.exe"
+   }
+  ]
+ },
+ {
+  "id": "hunt-showdown-1896",
+  "name": "Hunt: Showdown 1896",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "HuntGame.exe"
+   }
+  ]
+ },
+ {
+  "id": "the-finals",
+  "name": "The Finals",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "Discovery.exe"
+   }
+  ]
+ },
+ {
+  "id": "war-thunder",
+  "name": "War Thunder",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "aces.exe"
+   },
+   {
+    "os": "linux",
+    "name": "aces"
+   }
+  ]
+ },
+ {
+  "id": "world-of-tanks",
+  "name": "World of Tanks",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "WorldOfTanks.exe"
+   }
+  ]
+ },
+ {
+  "id": "runescape",
+  "name": "RuneScape",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "rs2client.exe"
+   }
+  ]
+ },
+ {
+  "id": "old-school-runescape",
+  "name": "Old School RuneScape",
+  "executables": [
+   {
+    "os": "win32",
+    "name": "osclient.exe"
+   }
+  ]
+ }
+]
