@@ -21,6 +21,22 @@ export interface User {
   accent_color?: number | null;
   /** Webhooks and apps, not a person. */
   bot?: boolean;
+  /** Phoenix Plus is active. */
+  plus?: boolean;
+  /** Phoenix Shop items being worn. */
+  cosmetics?: Cosmetics | null;
+}
+
+export interface Cosmetic {
+  id: Id;
+  style: string;
+  asset_url: string | null;
+}
+
+export interface Cosmetics {
+  avatar_decoration?: Cosmetic;
+  profile_effect?: Cosmetic;
+  nameplate?: Cosmetic;
 }
 
 export interface Me extends User {
@@ -184,6 +200,11 @@ export interface Server {
   join_messages?: boolean;
   screening?: Screening | null;
   welcome_screen?: WelcomeScreen | null;
+  /** Flares given to the server and the Flare Level they add up to. */
+  flare_count?: number;
+  flare_level?: number;
+  banner_url?: string | null;
+  vanity_code?: string | null;
 }
 
 export interface Screening {

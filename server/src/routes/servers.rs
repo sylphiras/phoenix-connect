@@ -60,11 +60,9 @@ pub async fn create(
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    if joined >= state.cfg.limits.max_servers_per_user {
-        return Err(ApiError::forbidden(format!(
-            "You can be in up to {} servers.",
-            state.cfg.limits.max_servers_per_user
-        )));
+    let max = crate::payments::max_servers(&state, user.id).await;
+    if joined >= max {
+        return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
     }
     if body
         .icon_url
@@ -160,6 +158,10 @@ pub struct UpdateServer {
     name: Option<String>,
     description: Option<String>,
     icon_url: Option<String>,
+    /// Flare Level 2 (animated at level 3).
+    banner_url: Option<String>,
+    /// Flare Level 3: a custom invite link. Empty to remove it.
+    vanity_code: Option<String>,
     /// Transfer ownership (owner only).
     owner_id: Option<String>,
     verification_level: Option<u8>,
@@ -209,11 +211,65 @@ pub async fn update(
         if !icon.is_empty() && !icon.starts_with("/api/v1/attachments/") {
             return Err(ApiError::bad("Upload the icon to this server first."));
         }
+        if !icon.is_empty()
+            && !crate::flares::perks_for(&state, sid).await.animated_icon
+            && is_animated_upload(&state, &icon).await?
+        {
+            return Err(crate::flares::needs_level(1, "An animated server icon"));
+        }
         sqlx::query("UPDATE servers SET icon_url = ? WHERE id = ?")
             .bind((!icon.is_empty()).then_some(icon))
             .bind(sid)
             .execute(&state.db)
             .await?;
+    }
+    if let Some(banner) = body.banner_url {
+        let perks = crate::flares::perks_for(&state, sid).await;
+        if !banner.is_empty() {
+            if !perks.banner {
+                return Err(crate::flares::needs_level(2, "A server banner"));
+            }
+            if !banner.starts_with("/api/v1/attachments/") {
+                return Err(ApiError::bad("Upload the banner to this server first."));
+            }
+            if !perks.animated_banner && is_animated_upload(&state, &banner).await? {
+                return Err(crate::flares::needs_level(3, "An animated banner"));
+            }
+        }
+        sqlx::query("UPDATE servers SET banner_url = ? WHERE id = ?")
+            .bind((!banner.is_empty()).then_some(banner))
+            .bind(sid)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(code) = body.vanity_code {
+        let code = code.trim().to_lowercase();
+        if !code.is_empty() {
+            if !crate::flares::perks_for(&state, sid).await.vanity_url {
+                return Err(crate::flares::needs_level(3, "A custom invite link"));
+            }
+            if !(3..=32).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+                return Err(ApiError::bad("Custom invite links use 3 to 32 letters, numbers and dashes."));
+            }
+            let taken: Option<(u64,)> = sqlx::query_as("SELECT server_id FROM invites WHERE code = ?")
+                .bind(&code)
+                .fetch_optional(&state.db)
+                .await?;
+            if taken.is_some() {
+                return Err(ApiError::Conflict("That invite link is taken.".into()));
+            }
+        }
+        sqlx::query("UPDATE servers SET vanity_code = ? WHERE id = ?")
+            .bind((!code.is_empty()).then_some(code))
+            .bind(sid)
+            .execute(&state.db)
+            .await
+            .map_err(|e| match e {
+                sqlx::Error::Database(d) if d.message().contains("Duplicate") => {
+                    ApiError::Conflict("That invite link is taken.".into())
+                }
+                e => e.into(),
+            })?;
     }
     let mut changes = serde_json::Map::new();
     if let Some(v) = body.verification_level {
@@ -511,7 +567,7 @@ pub struct RoleBody {
     mentionable: Option<bool>,
 }
 
-async fn check_role_edit(
+pub(crate) async fn check_role_edit(
     state: &AppState,
     sid: u64,
     user: &AuthUser,
@@ -589,7 +645,7 @@ pub async fn create_role(
     Ok(Json(role))
 }
 
-async fn load_role(state: &AppState, sid: u64, rid: u64) -> ApiResult<models::Role> {
+pub(crate) async fn load_role(state: &AppState, sid: u64, rid: u64) -> ApiResult<models::Role> {
     let r: Option<models::Role> = sqlx::query_as(&format!(
         "SELECT {} FROM roles WHERE id = ? AND server_id = ?",
         models::ROLE_COLS
@@ -798,4 +854,20 @@ pub async fn remove_member_role(
         false,
     )
     .await
+}
+
+/// Is this upload a GIF or animated PNG?
+async fn is_animated_upload(state: &AppState, url: &str) -> ApiResult<bool> {
+    let Some(aid) = url
+        .strip_prefix("/api/v1/attachments/")
+        .and_then(|r| r.split('/').next())
+        .and_then(|s| s.parse::<u64>().ok())
+    else {
+        return Ok(false);
+    };
+    let t: Option<(String,)> = sqlx::query_as("SELECT content_type FROM attachments WHERE id = ?")
+        .bind(aid)
+        .fetch_optional(&state.db)
+        .await?;
+    Ok(t.is_some_and(|t| t.0 == "image/gif" || t.0 == "image/apng"))
 }

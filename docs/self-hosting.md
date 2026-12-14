@@ -137,6 +137,60 @@ public addresses. If your bots run on the same machine or your LAN, allow privat
 allow_private_endpoints = true   # default false
 ```
 
+### Payments: Phoenix Plus, Flares, the Shop, donations, and the marketplace (optional)
+
+Payments are **off** by default. With them off, nobody is charged, every server gets every Flare perk,
+free Shop cosmetics still work, and the paid screens stay hidden. Turn them on only if you want to take
+money. Phoenix uses [Stripe](https://stripe.com): people pay on Stripe's own checkout page, so card
+details never touch your server.
+
+What you need:
+
+1. **A Stripe account** (free to open; Stripe takes its usual card fee per payment). Finish the
+   business details Stripe asks for before you can take live payments.
+2. **A secret API key**: Dashboard → Developers → API keys. Use `sk_test_...` to try things first,
+   then `sk_live_...`.
+3. **A webhook endpoint** so Stripe can tell Phoenix when money arrives: Dashboard → Developers →
+   Webhooks → Add endpoint, URL `https://your.domain/api/v1/billing/webhooks/stripe`, with these
+   events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`, and (for
+   seller payouts) `account.updated` with "Events on Connected accounts" also selected. Copy its
+   signing secret (`whsec_...`).
+4. **Stripe Connect** (only if creators or app developers will sell things and get paid out): turn on
+   Connect in the Stripe dashboard. Sellers set up their bank details on Stripe's site from
+   Settings → Earnings, and you send each payout from the staff dashboard (Revenue).
+
+```toml
+[payments]
+enabled = true
+provider = "stripe"             # or "test" to try everything with no money moving
+currency = "usd"
+stripe_secret_key = "sk_live_..."
+stripe_webhook_secret = "whsec_..."
+# Prices and rules (these are the defaults)
+plus_monthly_cents = 299
+plus_yearly_cents = 2999
+flare_monthly_cents = 199
+plus_flare_discount_percent = 20
+platform_cut_percent = 15       # Phoenix's share of creator and app sales
+min_donation_cents = 100
+plus_upload_mb = 500            # Plus files over the normal limit are deleted after plus_large_file_days
+plus_large_file_days = 7
+payout_hold_days = 7            # new earnings wait this long before they can be paid out
+min_payout_cents = 1000
+```
+
+Or with environment variables: `PHOENIX_PAYMENTS=stripe` (or `test`, or `off`),
+`PHOENIX_STRIPE_SECRET_KEY`, `PHOENIX_STRIPE_WEBHOOK_SECRET`.
+
+`provider = "test"` is for trying it out: every purchase goes through instantly, subscriptions renew
+on their own, and the app shows a "test mode" banner. Never use it on a server real people pay on.
+
+Turning payments on applies the Flare Level limits from the README (for example 50 emoji, 5 stickers
+and 8 sounds for a server with no Flares). Nothing already uploaded is removed; servers just can't add
+more until they have room.
+
 ## 6. Services and HTTPS
 
 Four processes:

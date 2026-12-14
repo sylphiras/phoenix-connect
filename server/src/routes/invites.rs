@@ -42,6 +42,32 @@ async fn load(state: &AppState, code: &str) -> ApiResult<Option<InviteRow>> {
     .await?)
 }
 
+/// A normal invite, or a Flare Level 3 server's custom invite link. The bool is true for custom links.
+async fn load_any(state: &AppState, code: &str) -> ApiResult<Option<(InviteRow, bool)>> {
+    if let Some(r) = load(state, code).await? {
+        return Ok(Some((r, false)));
+    }
+    let row: Option<(u64, u64, DateTime<Utc>)> =
+        sqlx::query_as("SELECT id, owner_id, created_at FROM servers WHERE vanity_code = ?")
+            .bind(code.to_lowercase())
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((sid, owner, created)) = row else { return Ok(None) };
+    if !crate::flares::perks_for(state, sid).await.vanity_url {
+        return Ok(None);
+    }
+    // Land in the welcome channel, or else the first text channel.
+    let ch: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM channels WHERE server_id = ? AND type = 0 ORDER BY id = (SELECT system_channel_id FROM servers WHERE id = ?) DESC, position, id LIMIT 1",
+    )
+    .bind(sid)
+    .bind(sid)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((cid,)) = ch else { return Ok(None) };
+    Ok(Some(((code.to_lowercase(), sid, cid, owner, 0, 0, None, created), true)))
+}
+
 fn usable(r: &InviteRow) -> bool {
     let not_expired = r.6.map(|e| e > Utc::now()).unwrap_or(true);
     let has_uses = r.4 == 0 || r.5 < r.4;
@@ -137,11 +163,13 @@ pub async fn get(
     State(state): State<AppState>,
     Path(code): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let r = load(&state, &code)
+    let (r, vanity) = load_any(&state, &code)
         .await?
-        .filter(usable)
+        .filter(|(r, _)| usable(r))
         .ok_or(ApiError::NotFound("Invite"))?;
-    Ok(Json(invite_json(&state, &r).await?))
+    let mut v = invite_json(&state, &r).await?;
+    v["vanity"] = json!(vanity);
+    Ok(Json(v))
 }
 
 pub async fn accept(
@@ -150,12 +178,12 @@ pub async fn accept(
     Path(code): Path<String>,
 ) -> ApiResult<Json<Value>> {
     user.require_human()?;
-    let r = load(&state, &code)
+    let (r, vanity) = load_any(&state, &code)
         .await?
-        .filter(usable)
+        .filter(|(r, _)| usable(r))
         .ok_or(ApiError::NotFound("Invite"))?;
     let sid = r.1;
-    Ok(Json(join(&state, sid, user.id, Some(&code)).await?))
+    Ok(Json(join(&state, sid, user.id, (!vanity).then_some(code.as_str())).await?))
 }
 
 /// Join a server (through an invite, or from discovery), or return it if already a member.
@@ -174,11 +202,9 @@ pub async fn join(
             .fetch_one(&state.db)
             .await?;
         check_join_rules(state, sid, user_id).await?;
-        if joined >= state.cfg.limits.max_servers_per_user {
-            return Err(ApiError::forbidden(format!(
-                "You can be in up to {} servers.",
-                state.cfg.limits.max_servers_per_user
-            )));
+        let max = crate::payments::max_servers(state, user_id).await;
+        if joined >= max {
+            return Err(ApiError::forbidden(format!("You can be in up to {max} servers.")));
         }
         if let Some(code) = invite_code {
             // Count the use atomically so max_uses can't be exceeded by racing joins.

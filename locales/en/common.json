@@ -136,7 +136,9 @@
     "moderator": "Phoenix Moderator",
     "developer": "Phoenix Developer",
     "support": "Phoenix Support",
-    "community_team": "Phoenix Community Team"
+    "community_team": "Phoenix Community Team",
+    "plus": "Phoenix Plus",
+    "flare": "Flare"
   },
   "report": {
     "title": "Report this message",

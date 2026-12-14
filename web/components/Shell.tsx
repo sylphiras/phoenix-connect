@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckoutReturnNotice } from "./Billing";
 import { useEffect, useRef } from "react";
 import { useT } from "@/lib/i18n";
 import { isPhone, UiProvider, useUi } from "@/lib/ui";
@@ -178,6 +179,7 @@ function Layout() {
       {gate}
       <EventReminder />
       <Effects />
+      <CheckoutReturnNotice />
       <SoundboardEffects />
       <ShortcutsModal />
       <Tooltips />
