@@ -361,6 +361,13 @@ pub async fn handle(
         None => None,
     };
     let s: Vec<&str> = segs.iter().map(String::as_str).collect();
+    // OAuth2 access tokens: Phoenix's endpoints already answer in Discord's shape.
+    if bot_of(&headers).is_some_and(|t| t.starts_with("phxo_")) {
+        if let (&Method::GET, ["users", "@me"] | ["users", "@me", "guilds"] | ["oauth2", "@me"]) = (&method, s.as_slice()) {
+            let (status, v) = call_json(Method::GET, &format!("/{}", s.join("/")), &headers, None).await;
+            return discord_json(status, if status.is_success() { v } else { shape::error(status.as_u16(), &v, &route) });
+        }
+    }
     let is_custom = custom(&method, &s);
     let planned = if is_custom { None } else { plan(&method, &segs, &query, user.as_ref().map(|u| u.id)) };
     let supported = is_custom || planned.is_some();

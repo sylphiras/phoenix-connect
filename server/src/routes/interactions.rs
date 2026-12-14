@@ -74,10 +74,12 @@ pub struct IxRow {
     pub state: u8,
     pub original_id: Option<u64>,
     pub nonce: Option<String>,
+    /// Came through an app the person added to their account.
+    pub via_user: bool,
 }
 
 const IX_COLS: &str =
-    "id, application_id, type, token, user_id, channel_id, server_id, message_id, name, state, original_id, nonce";
+    "id, application_id, type, token, user_id, channel_id, server_id, message_id, name, state, original_id, nonce, via_user";
 
 fn new_token(ix_id: u64) -> String {
     use base64::Engine;
@@ -453,14 +455,16 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
     }
     let nonce = body.nonce.clone().map(|n| n.chars().take(64).collect::<String>());
     let mut message_id = None;
+    let mut via_user = false;
     let (app_id, data, name) = match body.kind {
         kind::APPLICATION_COMMAND | kind::AUTOCOMPLETE => {
             if p & perms::SEND_MESSAGES == 0 && ch.server_id.is_some() {
                 return Err(ApiError::forbidden("You can't use commands in this channel."));
             }
             let cmd_id = body.data["id"].as_str().map(id).transpose()?.ok_or_else(|| ApiError::bad("Which command?"))?;
-            let available = apps::commands_for(&state, &ch, p).await?;
+            let available = apps::commands_for(&state, &ch, p, user.id).await?;
             let cmd: CommandRow = available.into_iter().find(|c| c.id == cmd_id).ok_or(ApiError::NotFound("Command"))?;
+            via_user = cmd.via_user;
             let mut path = vec![cmd.name.clone()];
             let mut refs = Vec::new();
             let mut focused = false;
@@ -593,7 +597,7 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
     let ix_id = state.id();
     let token = new_token(ix_id);
     sqlx::query(
-        "INSERT INTO interactions (id, application_id, type, token, user_id, channel_id, server_id, message_id, name, nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO interactions (id, application_id, type, token, user_id, channel_id, server_id, message_id, name, nonce, via_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(ix_id)
     .bind(app.id)
@@ -605,6 +609,7 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
     .bind(message_id)
     .bind((!name.is_empty()).then_some(&name))
     .bind(&nonce)
+    .bind(via_user)
     .execute(&state.db)
     .await?;
     let ix = load_ix(&state, ix_id).await?.ok_or(ApiError::NotFound("Interaction"))?;
@@ -626,8 +631,12 @@ pub async fn create(State(state): State<AppState>, user: AuthUser, Json(body): J
         "locale": "en-US",
         "entitlements": [],
         "attachment_size_limit": state.cfg.storage.max_upload_mb * 1024 * 1024,
-        "authorizing_integration_owners": { "0": ch.server_id.map(|s| s.to_string()).unwrap_or_else(|| "0".into()) },
-        "context": if ch.server_id.is_some() { 0 } else { 1 },
+        "authorizing_integration_owners": owners(&ix),
+        "context": match ch.server_id {
+            Some(_) => 0,
+            None if via_user && !ch_has_member(&state, ch.id, app.id).await => 2,
+            None => 1,
+        },
     });
     payload[who_key.as_str()] = who_val;
     if let Some(sid) = ch.server_id {
@@ -777,6 +786,35 @@ fn message_type(ix: &IxRow) -> u8 {
     if ix.kind == kind::APPLICATION_COMMAND { 20 } else { 0 }
 }
 
+/// Who let the app answer here: the server ("0") or the person's own install ("1").
+fn owners(ix: &IxRow) -> Value {
+    match (ix.via_user, ix.server_id) {
+        (false, Some(sid)) => json!({ "0": sid.to_string() }),
+        _ => json!({ "1": ix.user_id.to_string() }),
+    }
+}
+
+async fn ch_has_member(state: &AppState, channel_id: u64, user_id: u64) -> bool {
+    sqlx::query_as::<_, (u64,)>("SELECT user_id FROM channel_recipients WHERE channel_id = ? AND user_id = ?")
+        .bind(channel_id)
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+}
+
+/// Apps someone added to their own account answer only them in servers where they can't use
+/// external apps (Discord's rule).
+async fn forced_private(state: &AppState, ix: &IxRow) -> bool {
+    if !ix.via_user || ix.server_id.is_none() {
+        return false;
+    }
+    let p = perms::channel_perms(&state.db, ix.channel_id, ix.user_id).await.unwrap_or(0);
+    p & perms::ADMINISTRATOR == 0 && p & perms::USE_EXTERNAL_APPS == 0
+}
+
 async fn interaction_meta(state: &AppState, ix: &IxRow) -> ApiResult<Value> {
     Ok(json!({
         "id": ix.id.to_string(),
@@ -785,15 +823,15 @@ async fn interaction_meta(state: &AppState, ix: &IxRow) -> ApiResult<Value> {
         "command_name": ix.name.as_deref().map(|n| n.trim_start_matches('/')),
         "user_id": ix.user_id.to_string(),
         "user": models::load_user(&state.db, ix.user_id).await?,
-        "authorizing_integration_owners": match ix.server_id {
-            Some(sid) => json!({ "0": sid.to_string() }),
-            None => json!({ "1": ix.user_id.to_string() }),
-        },
+        "authorizing_integration_owners": owners(ix),
     }))
 }
 
 /// Post a message from the app in answer to an interaction. Returns its id.
-async fn post_reply(state: &AppState, ix: &IxRow, c: CleanMessage, loading: bool) -> ApiResult<(u64, Value)> {
+async fn post_reply(state: &AppState, ix: &IxRow, mut c: CleanMessage, loading: bool) -> ApiResult<(u64, Value)> {
+    if forced_private(state, ix).await {
+        c.flags |= EPHEMERAL;
+    }
     let ephemeral = c.flags & EPHEMERAL != 0;
     let mid = state.id();
     if ephemeral {
@@ -1241,7 +1279,7 @@ mod tests {
             id: 1, owner_id: 2, name: "x".into(), description: String::new(), icon_url: None,
             public_key: hex::encode(key.verifying_key().to_bytes()), private_key: hex::encode(key.to_bytes()),
             interactions_url: None, bot_public: true, flags: 0, default_permissions: 0, redirect_uris: None,
-            created_at: chrono::Utc::now(), has_token: false,
+            created_at: chrono::Utc::now(), has_token: false, integration_types: 1, has_secret: false,
         };
         let sig = sign(&app, "1700000000", b"{\"type\":1}").unwrap();
         let vk = VerifyingKey::from_bytes(&hex::decode(&app.public_key).unwrap().try_into().unwrap()).unwrap();

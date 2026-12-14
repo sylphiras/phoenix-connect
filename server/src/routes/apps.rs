@@ -46,10 +46,30 @@ pub struct AppRow {
     pub redirect_uris: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub has_token: bool,
+    /// Bit 0: servers can add it. Bit 1: people can add it to their account.
+    pub integration_types: u8,
+    pub has_secret: bool,
+}
+
+/// Where an app or command can be installed (Discord's integration types, as bits).
+pub const INSTALL_SERVER: u8 = 1;
+pub const INSTALL_USER: u8 = 2;
+/// Where a command can be used (Discord's interaction contexts, as bits).
+pub const CTX_SERVER: u8 = 1;
+pub const CTX_BOT_DM: u8 = 2;
+pub const CTX_PRIVATE: u8 = 4;
+
+/// [0, 1] style lists to bits and back.
+pub fn list_to_bits(list: &[u8], max: u8) -> u8 {
+    list.iter().filter(|v| **v <= max).fold(0, |acc, v| acc | 1 << v)
+}
+pub fn bits_to_list(bits: u8) -> Vec<u8> {
+    (0..8).filter(|i| bits & (1 << i) != 0).collect()
 }
 
 const APP_COLS: &str = "id, owner_id, name, description, icon_url, public_key, private_key, interactions_url, \
-     bot_public, flags, default_permissions, redirect_uris, created_at, bot_token_hash IS NOT NULL AS has_token";
+     bot_public, flags, default_permissions, redirect_uris, created_at, bot_token_hash IS NOT NULL AS has_token, integration_types, \
+     client_secret_hash IS NOT NULL AS has_secret";
 
 pub async fn load_app(state: &AppState, app_id: u64) -> ApiResult<Option<AppRow>> {
     Ok(sqlx::query_as(&format!("SELECT {APP_COLS} FROM applications WHERE id = ?"))
@@ -76,6 +96,7 @@ impl AppRow {
             "bot_require_code_grant": false,
             "flags": self.flags,
             "verify_key": self.public_key,
+            "integration_types": bits_to_list(self.integration_types),
         })
     }
 
@@ -96,6 +117,20 @@ impl AppRow {
             .and_then(|r| serde_json::from_str(r).ok())
             .unwrap_or_else(|| json!([]));
         v["install_params"] = json!({ "scopes": ["bot", "applications.commands"], "permissions": self.default_permissions.to_string() });
+        let mut config = json!({});
+        if self.integration_types & INSTALL_SERVER != 0 {
+            config["0"] = json!({ "oauth2_install_params": v["install_params"].clone() });
+        }
+        if self.integration_types & INSTALL_USER != 0 {
+            config["1"] = json!({ "oauth2_install_params": { "scopes": ["applications.commands"], "permissions": "0" } });
+        }
+        v["integration_types_config"] = config;
+        v["has_client_secret"] = json!(self.has_secret);
+        let (users,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM user_app_installs WHERE application_id = ?")
+            .bind(self.id)
+            .fetch_one(&state.db)
+            .await?;
+        v["approximate_user_install_count"] = json!(users);
         v["approximate_guild_count"] = json!(servers);
         v["created_at"] = json!(self.created_at);
         v["online"] = json!(state.gateway.is_connected(self.id));
@@ -248,6 +283,8 @@ pub struct EditApp {
     /// Permission bits, as a string or number.
     default_permissions: Option<Value>,
     redirect_uris: Option<Vec<String>>,
+    /// [0] servers, [1] people's accounts, or both.
+    integration_types: Option<Vec<u8>>,
 }
 
 pub fn parse_bits(v: &Value) -> ApiResult<u64> {
@@ -317,9 +354,19 @@ pub async fn edit(
         }
         None => app.redirect_uris.clone(),
     };
+    let integration_types = match &body.integration_types {
+        Some(list) => {
+            let bits = list_to_bits(list, 1);
+            if bits == 0 {
+                return Err(ApiError::bad("Pick where the app can be added: servers, people's accounts, or both."));
+            }
+            bits
+        }
+        None => app.integration_types,
+    };
     sqlx::query(
         "UPDATE applications SET name = ?, description = ?, icon_url = ?, interactions_url = ?, bot_public = ?, flags = ?, \
-         default_permissions = ?, redirect_uris = ? WHERE id = ?",
+         default_permissions = ?, redirect_uris = ?, integration_types = ? WHERE id = ?",
     )
     .bind(&name)
     .bind(&description)
@@ -329,6 +376,7 @@ pub async fn edit(
     .bind(flags)
     .bind(default_permissions)
     .bind(&redirect_uris)
+    .bind(integration_types)
     .bind(app.id)
     .execute(&state.db)
     .await?;
@@ -433,6 +481,12 @@ pub struct CommandInput {
     pub dm_permission: Option<bool>,
     #[serde(default)]
     pub nsfw: bool,
+    /// [0] server installs, [1] user installs. Default [0].
+    #[serde(default)]
+    pub integration_types: Option<Vec<u8>>,
+    /// [0] servers, [1] DMs with the bot, [2] other DMs and group DMs. Default from dm_permission.
+    #[serde(default)]
+    pub contexts: Option<Vec<u8>>,
     /// Ignored (Discord sends ids in bulk overwrites).
     #[serde(default)]
     #[allow(dead_code)]
@@ -552,6 +606,8 @@ pub struct CleanCommand {
     pub default_member_permissions: Option<u64>,
     pub dm_permission: bool,
     pub nsfw: bool,
+    pub integration_types: u8,
+    pub contexts: u8,
 }
 
 pub fn clean_command(c: CommandInput) -> ApiResult<CleanCommand> {
@@ -580,13 +636,30 @@ pub fn clean_command(c: CommandInput) -> ApiResult<CleanCommand> {
         None | Some(Value::Null) => None,
         Some(v) => Some(parse_bits(v)? & perms::ALL),
     };
+    let integration_types = match &c.integration_types {
+        Some(list) if !list.is_empty() => list_to_bits(list, 1),
+        _ => INSTALL_SERVER,
+    };
+    if integration_types == 0 {
+        return Err(ApiError::bad("integration_types can be 0 (servers) and 1 (people's accounts)."));
+    }
+    let contexts = match &c.contexts {
+        Some(list) if !list.is_empty() => list_to_bits(list, 2),
+        _ if c.dm_permission == Some(false) => CTX_SERVER,
+        _ => CTX_SERVER | CTX_BOT_DM | CTX_PRIVATE,
+    };
+    if contexts == 0 {
+        return Err(ApiError::bad("contexts can be 0 (servers), 1 (DMs with the bot) and 2 (other DMs)."));
+    }
     Ok(CleanCommand {
+        integration_types,
+        contexts,
         kind: c.kind,
         name,
         description: if c.kind == 1 { c.description.trim().to_owned() } else { String::new() },
         options: (!c.options.is_empty()).then(|| serde_json::to_string(&c.options).unwrap()),
         default_member_permissions: dmp,
-        dm_permission: c.dm_permission.unwrap_or(true),
+        dm_permission: contexts & (CTX_BOT_DM | CTX_PRIVATE) != 0,
         nsfw: c.nsfw,
     })
 }
@@ -605,10 +678,15 @@ pub struct CommandRow {
     pub dm_permission: bool,
     pub nsfw: bool,
     pub version: u64,
+    pub integration_types: u8,
+    pub contexts: u8,
+    /// Offered because the person added the app to their account (not through the server).
+    #[sqlx(skip)]
+    pub via_user: bool,
 }
 
 pub const COMMAND_COLS: &str =
-    "id, application_id, server_id, type, name, description, options, default_member_permissions, dm_permission, nsfw, version";
+    "id, application_id, server_id, type, name, description, options, default_member_permissions, dm_permission, nsfw, version, integration_types, contexts";
 
 impl CommandRow {
     pub fn json(&self) -> Value {
@@ -621,8 +699,8 @@ impl CommandRow {
             "options": self.options.as_deref().and_then(|o| serde_json::from_str::<Value>(o).ok()).unwrap_or_else(|| json!([])),
             "default_member_permissions": self.default_member_permissions.map(|p| p.to_string()),
             "dm_permission": self.dm_permission,
-            "contexts": if self.dm_permission { json!([0, 1, 2]) } else { json!([0]) },
-            "integration_types": [0],
+            "contexts": bits_to_list(self.contexts),
+            "integration_types": bits_to_list(self.integration_types),
             "nsfw": self.nsfw,
             "version": self.version.to_string(),
         });
@@ -709,6 +787,15 @@ fn commands_changed(state: &AppState, app_id: u64, sid: u64) {
                 for (s,) in servers {
                     state.gateway.dispatch(Target::Server(s), "APPLICATION_COMMAND_PERMISSIONS_UPDATE", data.clone());
                 }
+                // People who added the app to their account.
+                let users: Vec<(u64,)> = sqlx::query_as("SELECT user_id FROM user_app_installs WHERE application_id = ?")
+                    .bind(app_id)
+                    .fetch_all(&state.db)
+                    .await
+                    .unwrap_or_default();
+                for chunk in users.chunks(500) {
+                    state.gateway.dispatch(Target::Users(chunk.iter().map(|u| u.0).collect()), "APPLICATION_COMMAND_PERMISSIONS_UPDATE", data.clone());
+                }
             });
         }
     }
@@ -726,7 +813,8 @@ async fn upsert(state: &AppState, app_id: u64, sid: u64, c: CleanCommand) -> Api
     let (cid, created) = match existing {
         Some((cid,)) => {
             sqlx::query(
-                "UPDATE application_commands SET description = ?, options = ?, default_member_permissions = ?, dm_permission = ?, nsfw = ?, version = ? WHERE id = ?",
+                "UPDATE application_commands SET description = ?, options = ?, default_member_permissions = ?, dm_permission = ?, nsfw = ?, version = ?, \
+                 integration_types = ?, contexts = ? WHERE id = ?",
             )
             .bind(&c.description)
             .bind(&c.options)
@@ -734,6 +822,8 @@ async fn upsert(state: &AppState, app_id: u64, sid: u64, c: CleanCommand) -> Api
             .bind(c.dm_permission)
             .bind(c.nsfw)
             .bind(version)
+            .bind(c.integration_types)
+            .bind(c.contexts)
             .bind(cid)
             .execute(&state.db)
             .await?;
@@ -752,8 +842,8 @@ async fn upsert(state: &AppState, app_id: u64, sid: u64, c: CleanCommand) -> Api
             }
             let cid = state.id();
             sqlx::query(
-                "INSERT INTO application_commands (id, application_id, server_id, type, name, description, options, default_member_permissions, dm_permission, nsfw, version) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO application_commands (id, application_id, server_id, type, name, description, options, default_member_permissions, dm_permission, nsfw, version, \
+                 integration_types, contexts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(cid)
             .bind(app_id)
@@ -766,6 +856,8 @@ async fn upsert(state: &AppState, app_id: u64, sid: u64, c: CleanCommand) -> Api
             .bind(c.dm_permission)
             .bind(c.nsfw)
             .bind(version)
+            .bind(c.integration_types)
+            .bind(c.contexts)
             .execute(&state.db)
             .await?;
             (cid, true)
@@ -826,6 +918,8 @@ pub struct CommandPatch {
     default_member_permissions: Option<Option<Value>>,
     dm_permission: Option<bool>,
     nsfw: Option<bool>,
+    integration_types: Option<Vec<u8>>,
+    contexts: Option<Vec<u8>>,
 }
 
 async fn do_patch(state: AppState, user: AuthUser, app_id: String, sid: Option<String>, cmd: String, body: CommandPatch) -> ApiResult<Json<Value>> {
@@ -842,6 +936,14 @@ async fn do_patch(state: AppState, user: AuthUser, app_id: String, sid: Option<S
         },
         dm_permission: Some(body.dm_permission.unwrap_or(old.dm_permission)),
         nsfw: body.nsfw.unwrap_or(old.nsfw),
+        integration_types: Some(body.integration_types.unwrap_or_else(|| bits_to_list(old.integration_types))),
+        // Turning dm_permission off narrows the contexts to servers.
+        contexts: Some(match (body.contexts, body.dm_permission) {
+            (Some(c), _) => c,
+            (None, Some(false)) => vec![0],
+            (None, Some(true)) => vec![0, 1, 2],
+            (None, None) => bits_to_list(old.contexts),
+        }),
         id: None,
     };
     let c = clean_command(merged)?;
@@ -858,7 +960,8 @@ async fn do_patch(state: AppState, user: AuthUser, app_id: String, sid: Option<S
         }
     }
     sqlx::query(
-        "UPDATE application_commands SET name = ?, description = ?, options = ?, default_member_permissions = ?, dm_permission = ?, nsfw = ?, version = ? WHERE id = ?",
+        "UPDATE application_commands SET name = ?, description = ?, options = ?, default_member_permissions = ?, dm_permission = ?, nsfw = ?, version = ?, \
+         integration_types = ?, contexts = ? WHERE id = ?",
     )
     .bind(&c.name)
     .bind(&c.description)
@@ -867,6 +970,8 @@ async fn do_patch(state: AppState, user: AuthUser, app_id: String, sid: Option<S
     .bind(c.dm_permission)
     .bind(c.nsfw)
     .bind(state.id())
+    .bind(c.integration_types)
+    .bind(c.contexts)
     .bind(old.id)
     .execute(&state.db)
     .await?;
@@ -938,11 +1043,27 @@ pub async fn apps_in_channel(state: &AppState, ch: &models::Channel) -> ApiResul
     Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
-/// Commands this person can use in this channel.
-pub async fn commands_for(state: &AppState, ch: &models::Channel, p: u64) -> ApiResult<Vec<CommandRow>> {
-    let apps = apps_in_channel(state, ch).await?;
+/// Commands this person can use in this channel: from apps added to the server (or bots in the
+/// DM), and from apps they added to their own account.
+pub async fn commands_for(state: &AppState, ch: &models::Channel, p: u64, user_id: u64) -> ApiResult<Vec<CommandRow>> {
+    let server_apps = apps_in_channel(state, ch).await?;
+    let user_apps: Vec<(u64,)> = sqlx::query_as("SELECT application_id FROM user_app_installs WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_all(&state.db)
+        .await?;
+    let user_apps: Vec<u64> = user_apps.into_iter().map(|r| r.0).collect();
+    let mut apps: Vec<u64> = server_apps.iter().chain(user_apps.iter()).copied().collect();
+    apps.sort_unstable();
+    apps.dedup();
     let mut out = Vec::new();
     for app in apps {
+        // In a DM, is this app's bot one of the people in it?
+        let bot_dm = ch.server_id.is_none() && server_apps.contains(&app);
+        let ctx = match ch.server_id {
+            Some(_) => CTX_SERVER,
+            None if bot_dm => CTX_BOT_DM,
+            None => CTX_PRIVATE,
+        };
         let rows: Vec<CommandRow> = sqlx::query_as(&format!(
             "SELECT {COMMAND_COLS} FROM application_commands WHERE application_id = ? AND (server_id = 0 OR server_id = ?) ORDER BY type, name"
         ))
@@ -950,14 +1071,20 @@ pub async fn commands_for(state: &AppState, ch: &models::Channel, p: u64) -> Api
         .bind(ch.server_id.unwrap_or(u64::MAX))
         .fetch_all(&state.db)
         .await?;
-        for r in rows {
-            if ch.server_id.is_none() && !r.dm_permission {
-                continue;
+        for mut r in rows {
+            let by_server = server_apps.contains(&app)
+                && r.integration_types & INSTALL_SERVER != 0
+                && r.contexts & ctx != 0
+                && (ch.server_id.is_none() || r.allowed(p));
+            let by_user = !by_server
+                && r.server_id == 0
+                && user_apps.contains(&app)
+                && r.integration_types & INSTALL_USER != 0
+                && r.contexts & ctx != 0;
+            if by_server || by_user {
+                r.via_user = by_user;
+                out.push(r);
             }
-            if ch.server_id.is_some() && !r.allowed(p) {
-                continue;
-            }
-            out.push(r);
         }
     }
     Ok(out)
@@ -966,7 +1093,7 @@ pub async fn commands_for(state: &AppState, ch: &models::Channel, p: u64) -> Api
 /// GET /channels/{id}/application-commands: what the "/" menu and the Apps menus offer here.
 pub async fn channel_commands(State(state): State<AppState>, user: AuthUser, Path(channel_id): Path<String>) -> ApiResult<Json<Value>> {
     let (ch, p) = super::channels::visible_channel(&state, id(&channel_id)?, user.id).await?;
-    let cmds = commands_for(&state, &ch, p).await?;
+    let cmds = commands_for(&state, &ch, p, user.id).await?;
     let mut app_ids: Vec<u64> = cmds.iter().map(|c| c.application_id).collect();
     app_ids.sort_unstable();
     app_ids.dedup();
@@ -993,6 +1120,11 @@ pub struct AuthorizeQuery {
     #[serde(default)]
     scope: String,
     permissions: Option<String>,
+    /// 0 (default): add to a server. 1: add to your own account.
+    integration_type: Option<u8>,
+    /// "code" for sign-in with a redirect back to the app.
+    response_type: Option<String>,
+    redirect_uri: Option<String>,
 }
 
 /// Scopes this flow understands.
@@ -1002,11 +1134,55 @@ fn parse_scopes(s: &str) -> ApiResult<Vec<&str>> {
         return Ok(vec!["bot", "applications.commands"]);
     }
     for sc in &scopes {
-        if !matches!(*sc, "bot" | "applications.commands") {
+        if !matches!(*sc, "bot" | "applications.commands" | "identify" | "email" | "guilds") {
             return Err(ApiError::bad(format!("The \"{sc}\" scope isn't supported here.")));
         }
     }
     Ok(scopes)
+}
+
+/// What a request asks for, checked against what the app allows.
+struct Ask<'a> {
+    scopes: Vec<&'a str>,
+    /// Add to your own account (integration type 1).
+    user_install: bool,
+    /// Needs a server picked (bot, or server commands).
+    server: bool,
+    /// Sign-in with a code sent back to redirect_uri.
+    code: bool,
+}
+
+fn check_ask<'a>(app: &AppRow, user: &AuthUser, scope: &'a str, integration_type: Option<u8>, response_type: Option<&str>, redirect: Option<&str>) -> ApiResult<Ask<'a>> {
+    let scopes = parse_scopes(scope)?;
+    let user_install = integration_type == Some(1);
+    let code = response_type == Some("code");
+    if response_type.is_some_and(|r| r != "code") {
+        return Err(ApiError::bad("Only response_type=code is supported."));
+    }
+    if code && redirect.is_none() {
+        return Err(ApiError::bad("Sign-in needs a redirect_uri."));
+    }
+    if !code && scopes.iter().any(|s| matches!(*s, "identify" | "email" | "guilds")) {
+        return Err(ApiError::bad("The identify, email and guilds scopes need response_type=code and a redirect_uri."));
+    }
+    if user_install {
+        if app.integration_types & INSTALL_USER == 0 {
+            return Err(ApiError::bad("This app can't be added to accounts."));
+        }
+        if scopes.contains(&"bot") {
+            return Err(ApiError::bad("The bot scope is for servers. Leave it out when adding the app to your account."));
+        }
+    }
+    let server = !user_install && (scopes.contains(&"bot") || scopes.contains(&"applications.commands"));
+    if server {
+        if app.integration_types & INSTALL_SERVER == 0 {
+            return Err(ApiError::bad("This app can only be added to accounts."));
+        }
+        if !app.bot_public && app.owner_id != user.id {
+            return Err(ApiError::forbidden("Only this app's owner can add it right now."));
+        }
+    }
+    Ok(Ask { scopes, user_install, server, code })
 }
 
 /// GET /oauth2/authorize: what the "Add app" page needs: the app, the permissions it asks for, and
@@ -1014,43 +1190,55 @@ fn parse_scopes(s: &str) -> ApiResult<Vec<&str>> {
 pub async fn authorize_info(State(state): State<AppState>, user: AuthUser, Query(q): Query<AuthorizeQuery>) -> ApiResult<Json<Value>> {
     user.require_human()?;
     let app = load_app(&state, id(&q.client_id)?).await?.ok_or(ApiError::NotFound("Application"))?;
-    let scopes = parse_scopes(&q.scope)?;
-    if !app.bot_public && app.owner_id != user.id {
-        return Err(ApiError::forbidden("Only this app's owner can add it right now."));
+    let ask = check_ask(&app, &user, &q.scope, q.integration_type, q.response_type.as_deref(), q.redirect_uri.as_deref())?;
+    if let Some(r) = &q.redirect_uri {
+        super::oauth::check_redirect(&app, r)?;
     }
     let asked = match q.permissions.as_deref() {
         Some(p) => p.parse::<u64>().map_err(|_| ApiError::bad("Bad permissions."))? & perms::ALL,
         None => app.default_permissions,
     };
-    let rows: Vec<(u64,)> = sqlx::query_as("SELECT server_id FROM members WHERE user_id = ? ORDER BY joined_at")
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?;
     let mut servers = Vec::new();
-    for (sid,) in rows {
-        let p = perms::server_perms(&state.db, sid, user.id).await?.unwrap_or(0);
-        if p & (perms::MANAGE_SERVER | perms::ADMINISTRATOR) == 0 {
-            continue;
-        }
-        if let Some(s) = models::load_server(&state.db, sid).await? {
-            let installed: Option<(u64,)> = sqlx::query_as("SELECT server_id FROM app_installs WHERE application_id = ? AND server_id = ?")
-                .bind(app.id)
-                .bind(sid)
-                .fetch_optional(&state.db)
-                .await?;
-            servers.push(json!({
-                "id": s.id.to_string(), "name": s.name, "icon_url": s.icon_url,
-                "permissions": p.to_string(), "installed": installed.is_some(),
-            }));
+    if ask.server {
+        let rows: Vec<(u64,)> = sqlx::query_as("SELECT server_id FROM members WHERE user_id = ? ORDER BY joined_at")
+            .bind(user.id)
+            .fetch_all(&state.db)
+            .await?;
+        for (sid,) in rows {
+            let p = perms::server_perms(&state.db, sid, user.id).await?.unwrap_or(0);
+            if p & (perms::MANAGE_SERVER | perms::ADMINISTRATOR) == 0 {
+                continue;
+            }
+            if let Some(s) = models::load_server(&state.db, sid).await? {
+                let installed: Option<(u64,)> = sqlx::query_as("SELECT server_id FROM app_installs WHERE application_id = ? AND server_id = ?")
+                    .bind(app.id)
+                    .bind(sid)
+                    .fetch_optional(&state.db)
+                    .await?;
+                servers.push(json!({
+                    "id": s.id.to_string(), "name": s.name, "icon_url": s.icon_url,
+                    "permissions": p.to_string(), "installed": installed.is_some(),
+                }));
+            }
         }
     }
+    let installed_for_me: Option<(u64,)> = sqlx::query_as("SELECT application_id FROM user_app_installs WHERE application_id = ? AND user_id = ?")
+        .bind(app.id)
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await?;
     let mut a = app.public_json();
     a["bot"] = serde_json::to_value(models::load_user(&state.db, app.id).await?).unwrap();
     Ok(Json(json!({
         "application": a,
-        "scopes": scopes,
+        "scopes": ask.scopes,
         "permissions": asked.to_string(),
         "servers": servers,
+        "integration_type": if ask.user_install { 1 } else { 0 },
+        "needs_server": ask.server,
+        "sign_in": ask.code,
+        "redirect_uri": q.redirect_uri,
+        "installed_for_me": installed_for_me.is_some(),
     })))
 }
 
@@ -1061,18 +1249,56 @@ pub struct AuthorizeBody {
     scope: String,
     permissions: Option<Value>,
     #[serde(alias = "guild_id")]
-    server_id: String,
+    server_id: Option<String>,
+    integration_type: Option<u8>,
+    response_type: Option<String>,
+    redirect_uri: Option<String>,
+    state: Option<String>,
+    code_challenge: Option<String>,
+    code_challenge_method: Option<String>,
 }
 
-/// POST /oauth2/authorize: add the app (and its bot, with a role holding the permissions) to a server.
+/// POST /oauth2/authorize: add the app to a server (with its bot and a role holding the
+/// permissions) or to your account, and/or sign in to it (returns `location` to send you back).
 pub async fn authorize(State(state): State<AppState>, user: AuthUser, Json(body): Json<AuthorizeBody>) -> ApiResult<Json<Value>> {
     user.require_human()?;
     let app = load_app(&state, id(&body.client_id)?).await?.ok_or(ApiError::NotFound("Application"))?;
-    if !app.bot_public && app.owner_id != user.id {
-        return Err(ApiError::forbidden("Only this app's owner can add it right now."));
+    let ask = check_ask(&app, &user, &body.scope, body.integration_type, body.response_type.as_deref(), body.redirect_uri.as_deref())?;
+    if body.code_challenge.is_some() && body.code_challenge_method.as_deref().unwrap_or("S256") != "S256" {
+        return Err(ApiError::bad("Only the S256 code_challenge_method is supported."));
     }
-    let scopes = parse_scopes(&body.scope)?;
-    let sid = id(&body.server_id)?;
+    if let Some(r) = &body.redirect_uri {
+        super::oauth::check_redirect(&app, r)?;
+    }
+    let mut out = json!({ "ok": true });
+    if ask.server {
+        let sid = id(body.server_id.as_deref().ok_or_else(|| ApiError::bad("Pick a server."))?)?;
+        out = add_to_server(&state, &user, &app, &ask.scopes, body.permissions.as_ref(), sid).await?;
+    }
+    if ask.user_install {
+        sqlx::query("INSERT INTO user_app_installs (application_id, user_id, scopes) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE scopes = VALUES(scopes)")
+            .bind(app.id)
+            .bind(user.id)
+            .bind(ask.scopes.join(" "))
+            .execute(&state.db)
+            .await?;
+        state.gateway.dispatch(
+            Target::Users(vec![user.id]),
+            "APPLICATION_COMMAND_PERMISSIONS_UPDATE",
+            json!({ "application_id": app.id.to_string() }),
+        );
+        out["installed_for_me"] = json!(true);
+    }
+    if ask.code {
+        let redirect = body.redirect_uri.as_deref().unwrap_or_default();
+        let location = super::oauth::issue_code(&state, &app, user.id, redirect, &ask.scopes, body.state.as_deref(), body.code_challenge.as_deref()).await?;
+        out["location"] = json!(location);
+    }
+    Ok(Json(out))
+}
+
+async fn add_to_server(state: &AppState, user: &AuthUser, app: &AppRow, scopes: &[&str], permissions: Option<&Value>, sid: u64) -> ApiResult<Value> {
+    let state = state.clone();
     let mine = perms::server_perms(&state.db, sid, user.id).await?.ok_or(ApiError::NotFound("Server"))?;
     perms::require(mine, perms::MANAGE_SERVER, "add apps to this server")?;
     let banned: Option<(u64,)> = sqlx::query_as("SELECT user_id FROM bans WHERE server_id = ? AND user_id = ?")
@@ -1084,7 +1310,7 @@ pub async fn authorize(State(state): State<AppState>, user: AuthUser, Json(body)
         return Err(ApiError::forbidden("This bot is banned from the server. Unban it first."));
     }
     // You can only hand out permissions you have yourself.
-    let asked = match &body.permissions {
+    let asked = match permissions {
         Some(v) => parse_bits(v)? & perms::ALL,
         None => app.default_permissions,
     };
@@ -1152,7 +1378,7 @@ pub async fn authorize(State(state): State<AppState>, user: AuthUser, Json(body)
     )
     .await;
     commands_changed(&state, app.id, sid);
-    Ok(Json(json!({ "ok": true, "server_id": sid.to_string(), "bot_added": bot_added, "permissions": granted.to_string() })))
+    Ok(json!({ "ok": true, "server_id": sid.to_string(), "bot_added": bot_added, "permissions": granted.to_string() }))
 }
 
 /// GET /servers/{id}/integrations: apps added to the server.
@@ -1315,6 +1541,7 @@ mod tests {
         let mut c = CommandRow {
             id: 1, application_id: 2, server_id: 0, kind: 1, name: "x".into(), description: "x".into(),
             options: None, default_member_permissions: None, dm_permission: true, nsfw: false, version: 1,
+            integration_types: INSTALL_SERVER, contexts: CTX_SERVER, via_user: false,
         };
         assert!(c.allowed(0));
         c.default_member_permissions = Some(0);
@@ -1334,5 +1561,17 @@ mod tests {
         let mut dm = json!({ "content": "dm", "author": { "id": "5" }, "mentions": [] });
         redact_for_bot(&mut dm, 7);
         assert_eq!(dm["content"], "dm");
+    }
+
+    #[test]
+    fn install_and_context_bits() {
+        assert_eq!(list_to_bits(&[0, 1], 1), 3);
+        assert_eq!(list_to_bits(&[2, 9], 2), 4);
+        assert_eq!(bits_to_list(5), vec![0, 2]);
+        let input = |v: Value| clean_command(serde_json::from_value::<CommandInput>(v).unwrap()).unwrap();
+        let c = input(json!({ "name": "a", "description": "a", "dm_permission": false }));
+        assert_eq!((c.integration_types, c.contexts, c.dm_permission), (INSTALL_SERVER, CTX_SERVER, false));
+        let c = input(json!({ "name": "a", "description": "a", "integration_types": [1], "contexts": [2] }));
+        assert_eq!((c.integration_types, c.contexts, c.dm_permission), (INSTALL_USER, CTX_PRIVATE, true));
     }
 }

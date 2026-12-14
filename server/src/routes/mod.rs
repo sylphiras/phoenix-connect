@@ -4,6 +4,8 @@ pub mod components;
 pub mod auth;
 pub mod billing;
 pub mod channels;
+pub mod oauth;
+pub mod directory;
 pub mod discord_import;
 pub mod community;
 pub mod events;
@@ -413,6 +415,17 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             "/oauth2/authorize",
             get(apps::authorize_info).post(apps::authorize),
         )
+        .route("/oauth2/token", post(oauth::token))
+        .route("/oauth2/token/revoke", post(oauth::revoke))
+        .route("/oauth2/@me", get(oauth::me))
+        .route("/users/@me/guilds", get(oauth::my_guilds))
+        .route("/users/@me/applications", get(oauth::my_apps))
+        .route("/users/@me/applications/{app_id}", delete(oauth::remove_my_app))
+        .route("/applications/{app_id}/secret/reset", post(oauth::reset_secret))
+        .route("/directory/apps", get(directory::list))
+        .route("/directory/apps/{app_id}", get(directory::get))
+        .route("/applications/{app_id}/directory", get(directory::get_listing).patch(directory::edit_listing))
+        .route("/staff/directory/{app_id}", patch(directory::staff_hide))
         .route("/servers/{server_id}/integrations", get(apps::integrations))
         .route(
             "/servers/{server_id}/integrations/{app_id}",
