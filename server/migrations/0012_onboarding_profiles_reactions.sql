@@ -21,12 +21,8 @@ ALTER TABLE members
     ADD COLUMN pronouns VARCHAR(40) NULL;
 UPDATE members SET rules_accepted = FALSE WHERE pending;
 
--- Profile cosmetics, free for everyone. Ids name built-in Phoenix designs.
+-- Profile theme: two colors as 0xRRGGBB
 ALTER TABLE users
-    ADD COLUMN avatar_decoration VARCHAR(32) NULL,
-    ADD COLUMN profile_effect VARCHAR(32) NULL,
-    ADD COLUMN nameplate VARCHAR(32) NULL,
-    -- Profile theme: two colors as 0xRRGGBB
     ADD COLUMN theme_primary INT UNSIGNED NULL,
     ADD COLUMN theme_accent INT UNSIGNED NULL;
 

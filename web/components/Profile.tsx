@@ -1,6 +1,6 @@
 "use client";
 
-import { ProfileEffect } from "./Cosmetics";
+import { ProfileExtras } from "./Activity";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -12,9 +12,10 @@ import { Avatar, ServerIcon } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";
 import { MemberModal } from "./Moderation";
-import { Bug, Egg, Hammer, Handshake, Heart, Hourglass, Languages, LifeBuoy, MessageCircle, PartyPopper, Pencil, Shield, ShieldCheck, Star, UserCheck, UserPlus, Wrench } from "lucide-react";
+import { Bug, Egg, Flame, Gem, Hammer, Handshake, Heart, Hourglass, Languages, LifeBuoy, MessageCircle, PartyPopper, Pencil, Shield, ShieldCheck, Star, UserCheck, UserPlus, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "./Logo";
+import { ProfileEffect } from "./Cosmetics";
 
 const BADGE_ICONS: Record<string, LucideIcon> = {
   early_phoenix: Egg,
@@ -22,6 +23,8 @@ const BADGE_ICONS: Record<string, LucideIcon> = {
   translator: Languages,
   partner: Handshake,
   supporter: Heart,
+  plus: Gem,
+  flare: Flame,
   staff: Shield,
   moderator: Hammer,
   developer: Wrench,
@@ -146,11 +149,11 @@ export function ProfileCard({
   }
   return (
     <div className={`profile-card ${big ? "big" : ""} ${themed ? "themed" : ""}`} style={style}>
-      <ProfileEffect id={user.profile_effect} />
+      <ProfileEffect user={user} />
       <div className="profile-banner" style={banner ? { backgroundImage: `url("${banner}")` } : undefined} />
       <div className="profile-head">
         <span className="profile-avatar">
-          <Avatar user={user} size={big ? 96 : 80} status={status} src={member?.avatar_url} decorate />
+          <Avatar user={user} size={big ? 96 : 80} status={status} src={member?.avatar_url} />
         </span>
         {user.badges.length > 0 && (
           <ul className="profile-badges" aria-label={t("common.profile.badges")}>
@@ -396,6 +399,7 @@ function ProfilePopout({
         style={{ left: pos.left, top: pos.top }}
       >
         <ProfileCard user={user} member={data?.member} server={server} status={status}>
+          <ProfileExtras userId={user.id} activities={data?.activities} connections={data?.connections} />
           {user.id !== state.me?.id && <NoteBox userId={user.id} initial={data?.note ?? ""} />}
           <ProfileButtons user={user} data={data} setData={setData} server={server} onDone={onClose} onManage={onManage} onFull={onFull} />
         </ProfileCard>
@@ -430,7 +434,12 @@ function FullProfile({ user: initialUser, server, onClose }: { user: User; serve
                 </button>
               ))}
             </div>
-            {tab === "about" && <NoteBox userId={user.id} initial={data?.note ?? ""} />}
+            {tab === "about" && (
+              <>
+                <ProfileExtras userId={user.id} activities={data?.activities} connections={data?.connections} />
+                <NoteBox userId={user.id} initial={data?.note ?? ""} />
+              </>
+            )}
             {tab === "servers" && (
               <ul className="mutual-list">
                 {data?.mutual_servers.length === 0 && <li className="muted">{t("common.profile.none_servers")}</li>}

@@ -1,13 +1,14 @@
 "use client";
 
-import { nameplateClass } from "./Cosmetics";
 import { useEffect, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
+import { nameplateClass } from "./Cosmetics";
 import { useProfile } from "./Profile";
+import { ActivityLine } from "./Activity";
 import { Crown, Hourglass } from "lucide-react";
 
 export function MemberList({ server }: { server: Server }) {
@@ -54,11 +55,14 @@ export function MemberList({ server }: { server: Server }) {
           </h3>
           <ul>
             {g.items.map((m) => (
-              <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""}`}>
-                <button className={`member-button ${nameplateClass(m.user.nameplate)}`} onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
-                <Avatar user={m.user} size={32} status={g.status(m)} src={m.avatar_url} decorate />
-                <span className="truncate" style={{ color: roleColor(m) }}>
-                  {m.nickname || displayName(m.user)}
+              <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""} ${nameplateClass(m.user)}`}>
+                <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
+                <Avatar user={m.user} size={32} status={g.status(m)} src={m.avatar_url} />
+                <span className="member-names">
+                  <span className="truncate" style={{ color: roleColor(m) }}>
+                    {m.nickname || displayName(m.user)}
+                  </span>
+                  {g.status(m) !== "offline" && <ActivityLine userId={m.user.id} />}
                 </span>
                 {timedOut(m) && (
                   <span title={t("common.mod.timeout")} aria-label={t("common.mod.timeout")}>

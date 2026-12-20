@@ -255,7 +255,6 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
       <ol
         className="messages"
         ref={listRef}
-        role="log"
         aria-live="polite"
         aria-relevant="additions"
         onScroll={(e) => {
@@ -497,7 +496,7 @@ function MessageRow({
       )}
       {!grouped && (
         <button className="avatar-button" onClick={showProfile} aria-label={displayName(m.author)} tabIndex={-1}>
-          <Avatar user={m.author} size={40} src={member?.avatar_url} decorate />
+          <Avatar user={m.author} size={40} src={member?.avatar_url} />
         </button>
       )}
       {grouped && (
@@ -704,8 +703,9 @@ interface Suggestion {
 
 let uploadLimit: Promise<number> | null = null;
 function maxUploadMb(): Promise<number> {
-  uploadLimit ??= api<{ limits: { max_upload_mb: number } }>("GET", "/instance")
-    .then((i) => i.limits.max_upload_mb)
+  // The server checks the exact limit (it's higher with Phoenix Plus or in servers with Flares).
+  uploadLimit ??= api<{ limits: { max_upload_mb: number; max_upload_mb_any?: number } }>("GET", "/instance")
+    .then((i) => i.limits.max_upload_mb_any ?? i.limits.max_upload_mb)
     .catch(() => 25);
   return uploadLimit;
 }
@@ -1149,8 +1149,7 @@ function Composer({
         onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         aria-autocomplete="list"
-        aria-expanded={suggestions.length > 0}
-        aria-controls="composer-suggestions"
+        aria-controls={suggestions.length ? "composer-suggestions" : undefined}
         onKeyDown={(e) => {
           if (suggestions.length) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {

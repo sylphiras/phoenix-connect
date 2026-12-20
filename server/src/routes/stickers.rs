@@ -168,8 +168,11 @@ pub async fn create_sticker(
         .bind(sid)
         .fetch_one(&state.db)
         .await?;
-    if count >= MAX_STICKERS {
-        return Err(ApiError::bad(format!("A server can have up to {MAX_STICKERS} stickers.")));
+    let max = crate::flares::perks_for(&state, sid).await.stickers.min(MAX_STICKERS);
+    if count >= max {
+        return Err(ApiError::bad(format!(
+            "This server can have up to {max} stickers. Flares unlock more (up to {MAX_STICKERS})."
+        )));
     }
     let stid = state.id();
     sqlx::query("INSERT INTO stickers (id, server_id, name, description, tags, url, format, creator_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
@@ -397,8 +400,11 @@ pub async fn create_sound(
         .bind(sid)
         .fetch_one(&state.db)
         .await?;
-    if count >= MAX_SOUNDS {
-        return Err(ApiError::bad(format!("A server can have up to {MAX_SOUNDS} sounds.")));
+    let max = crate::flares::perks_for(&state, sid).await.sounds.min(MAX_SOUNDS);
+    if count >= max {
+        return Err(ApiError::bad(format!(
+            "This server can have up to {max} sounds. Flares unlock more (up to {MAX_SOUNDS})."
+        )));
     }
     let sound_id = state.id();
     sqlx::query("INSERT INTO soundboard_sounds (id, server_id, name, emoji, volume, url, creator_id) VALUES (?, ?, ?, ?, ?, ?, ?)")

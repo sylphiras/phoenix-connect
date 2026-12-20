@@ -1,14 +1,13 @@
 "use client";
 
-/* More user settings pages: mic and camera tests, chat, streamer mode, advanced, billing and
-   subscriptions. */
+/* More user settings pages: mic and camera tests, chat, streamer mode and advanced. */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { useVoice } from "@/lib/voice";
 import { playSound } from "@/lib/sounds";
-import { CreditCard, Gift, Receipt, Sparkles, Video, VideoOff } from "lucide-react";
+import { Video, VideoOff } from "lucide-react";
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -237,49 +236,3 @@ export function AdvancedSection() {
   );
 }
 
-/* ---------- Billing and subscriptions ---------- */
-
-export function SubscriptionsSection() {
-  const { t } = useT();
-  return (
-    <div className="stack">
-      <div className="free-banner">
-        <Sparkles aria-hidden="true" />
-        <div>
-          <strong>{t("common.billing.free_title")}</strong>
-          <p className="small">{t("common.billing.free_body")}</p>
-        </div>
-      </div>
-      <Group title={t("common.billing.your_subscriptions")}>
-        <div className="empty-state">
-          <Gift aria-hidden="true" />
-          <p>{t("common.billing.no_subscriptions")}</p>
-        </div>
-      </Group>
-      <Group title={t("common.billing.server_supports")}>
-        <p className="muted small">{t("common.billing.server_supports_hint")}</p>
-      </Group>
-    </div>
-  );
-}
-
-export function BillingSection() {
-  const { t } = useT();
-  return (
-    <div className="stack">
-      <p className="muted">{t("common.billing.billing_intro")}</p>
-      <Group title={t("common.billing.payment_methods")}>
-        <div className="empty-state">
-          <CreditCard aria-hidden="true" />
-          <p>{t("common.billing.no_payment_methods")}</p>
-        </div>
-      </Group>
-      <Group title={t("common.billing.history")}>
-        <div className="empty-state">
-          <Receipt aria-hidden="true" />
-          <p>{t("common.billing.no_history")}</p>
-        </div>
-      </Group>
-    </div>
-  );
-}

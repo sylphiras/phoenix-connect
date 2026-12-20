@@ -11,38 +11,53 @@ import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { ProfileCard } from "./Profile";
-import { nameplateClass, ProfileEffect } from "./Cosmetics";
-import { DECORATIONS, EFFECTS, NAMEPLATES, type Cosmetic } from "@/lib/cosmetics";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
-import { AdvancedSection, BillingSection, CameraTest, ChatSection, MicTest, StreamerSection, SubscriptionsSection } from "./SettingsExtra";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, CreditCard, Gem, Globe, MessageSquare, Radio, Wrench, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { ActivitySection, ConnectionsSection } from "./Activity";
+import { Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
+import { usePayments } from "@/lib/billing";
+import { DonateSection, EarningsSection, FlaresSection, GiftsSection, PlusSection } from "./Billing";
+import { ShopSection } from "./Cosmetics";
+import { AdvancedSection, CameraTest, ChatSection, MicTest, StreamerSection } from "./SettingsExtra";
+import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, MessageSquare, Mic, Palette, Radio, ShieldCheck, Smartphone, User, Wrench, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
-  user: ["account", "profile", "privacy", "devices"],
-  billing: ["subscriptions", "billing"],
-  app: ["appearance", "accessibility", "voice", "chat", "notifications", "keybinds", "language", "streamer", "advanced"],
+  user: ["account", "profile", "privacy", "devices", "connections"],
+  extras: ["plus", "flares", "shop", "gifts", "donate", "earnings"],
+  app: ["appearance", "accessibility", "voice", "chat", "notifications", "activity", "keybinds", "language", "streamer", "advanced"],
 } as const;
-type Section = (typeof SECTIONS)[keyof typeof SECTIONS][number];
+type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["extras"][number] | (typeof SECTIONS)["app"][number];
+/** Phoenix extras that only show when this Phoenix server takes payments. */
+const PAID_SECTIONS: Section[] = ["plus", "flares", "donate", "earnings"];
 const ICONS: Record<Section, LucideIcon> = {
   account: User,
   profile: IdCard,
   privacy: Lock,
   devices: Laptop,
+  connections: Link2,
+  activity: Gamepad2,
   appearance: Palette,
   accessibility: Accessibility,
   notifications: Bell,
   voice: Mic,
   keybinds: Keyboard,
   language: Globe,
-  subscriptions: Gem,
-  billing: CreditCard,
+  plus: Gem,
+  flares: Flame,
+  shop: ShoppingBag,
+  gifts: Gift,
+  donate: Heart,
+  earnings: Wallet,
   chat: MessageSquare,
   streamer: Radio,
   advanced: Wrench,
 };
+
+function sectionTitle(t: (k: string) => string, s: Section) {
+  return (SECTIONS.extras as readonly string[]).includes(s) ? t(`billing.sections.${s}`) : t(`common.usettings.${s}`);
+}
 
 function SectionIcon({ Icon }: { Icon: LucideIcon }) {
   return <Icon className="section-icon" aria-hidden="true" />;
@@ -57,6 +72,7 @@ export function UserSettings() {
   const { t } = useT();
   const ui = useUi();
   const { logout, state } = useApp();
+  const payments = usePayments();
   const section = (ui.settings ?? "account") as Section;
   // On phones the list and the section take turns; this tracks which one shows.
   const [showing, setShowing] = useState(ui.settings !== "account");
@@ -84,14 +100,14 @@ export function UserSettings() {
               <X />
             </button>
           </div>
-          {(["user", "billing", "app"] as const).map((g) => (
+          {(["user", "extras", "app"] as const).map((g) => (
             <div key={g}>
-              <h3 className="settings-group">{t(`common.usettings.group_${g}`)}</h3>
+              <h3 className="settings-group">{g === "extras" ? t("billing.group") : t(`common.usettings.group_${g}`)}</h3>
               <ul>
-                {SECTIONS[g].map((s) => (
+                {(SECTIONS[g] as readonly Section[]).filter((s) => payments?.enabled || !PAID_SECTIONS.includes(s)).map((s) => (
                   <li key={s}>
                     <button className={section === s ? "active" : ""} aria-current={section === s ? "page" : undefined} onClick={() => pick(s)}>
-                      <SectionIcon Icon={ICONS[s]} /> {t(`common.usettings.${s}`)}
+                      <SectionIcon Icon={ICONS[s]} /> {sectionTitle(t, s)}
                     </button>
                   </li>
                 ))}
@@ -117,10 +133,11 @@ export function UserSettings() {
           <button className="icon-button settings-back" onClick={() => setShowing(false)} aria-label={t("common.usettings.back")}>
             <ArrowLeft />
           </button>
-          <h1>{t(`common.usettings.${section}`)}</h1>
-          <button className="settings-close" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
+          <h1>{sectionTitle(t, section)}</h1>
+          <button className="settings-close" onClick={ui.closeSettings}>
+            <span className="sr-only">{t("common.usettings.close")}</span>
             <X aria-hidden="true" />
-            <small>ESC</small>
+            <small aria-hidden="true">ESC</small>
           </button>
         </header>
         <div className="settings-body">
@@ -134,21 +151,27 @@ export function UserSettings() {
           {section === "voice" && (
             <>
               <VoiceSettingsPanel />
-              <h3 className="settings-subhead">{t("common.vsettings.mic_test")}</h3>
+              <h2 className="settings-subhead">{t("common.vsettings.mic_test")}</h2>
               <MicTest />
-              <h3 className="settings-subhead">{t("common.vsettings.video")}</h3>
+              <h2 className="settings-subhead">{t("common.vsettings.video")}</h2>
               <CameraTest />
-              <h3 className="settings-subhead">{t("common.soundboard.title")}</h3>
+              <h2 className="settings-subhead">{t("common.soundboard.title")}</h2>
               <SoundboardSettings />
             </>
           )}
+          {section === "connections" && <ConnectionsSection />}
+          {section === "activity" && <ActivitySection />}
           {section === "keybinds" && <KeybindsSection />}
+          {section === "plus" && <PlusSection />}
+          {section === "flares" && <FlaresSection />}
+          {section === "shop" && <ShopSection />}
+          {section === "gifts" && <GiftsSection />}
+          {section === "donate" && <DonateSection />}
+          {section === "earnings" && <EarningsSection />}
           {section === "language" && <LanguageSection />}
           {section === "chat" && <ChatSection />}
           {section === "streamer" && <StreamerSection />}
           {section === "advanced" && <AdvancedSection />}
-          {section === "subscriptions" && <SubscriptionsSection />}
-          {section === "billing" && <BillingSection />}
         </div>
       </section>
     </div>
@@ -205,12 +228,12 @@ function AccountSection() {
           <div>
             <dt>{t("common.usettings.display_name")}</dt>
             <dd>{me.display_name || <span className="muted">{t("common.usettings.not_set")}</span>}</dd>
-            <button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.username")}</dt>
             <dd>{me.username}</dd>
-            <button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.email")}</dt>
@@ -220,7 +243,7 @@ function AccountSection() {
                 {t(reveal ? "common.usettings.hide" : "common.usettings.reveal")}
               </button>
             </dd>
-            <button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button></dd>
           </div>
         </dl>
       </div>
@@ -449,9 +472,6 @@ interface Draft {
   accent_color: number | null;
   avatar_url: string | null;
   banner_url: string | null;
-  avatar_decoration: string | null;
-  profile_effect: string | null;
-  nameplate: string | null;
   theme_primary: number | null;
   theme_accent: number | null;
 }
@@ -464,9 +484,6 @@ function draftOf(me: Me): Draft {
     accent_color: me.accent_color ?? null,
     avatar_url: me.avatar_url,
     banner_url: me.banner_url,
-    avatar_decoration: me.avatar_decoration ?? null,
-    profile_effect: me.profile_effect ?? null,
-    nameplate: me.nameplate ?? null,
     theme_primary: me.theme_primary ?? null,
     theme_accent: me.theme_accent ?? null,
   };
@@ -474,6 +491,7 @@ function draftOf(me: Me): Draft {
 
 function ProfileSection() {
   const { t } = useT();
+  const { openSettings } = useUi();
   const { state, dispatch } = useApp();
   const me = state.me!;
   const original = useMemo(() => draftOf(me), [me]);
@@ -587,28 +605,10 @@ function ProfileSection() {
             )}
           </div>
         </div>
-        <CosmeticPicker
-          title={t("common.cosmetics.decoration")}
-          items={DECORATIONS}
-          value={draft.avatar_decoration}
-          onChange={(v) => set("avatar_decoration", v)}
-          render={(id) => <Avatar user={{ ...me, avatar_url: draft.avatar_url, avatar_decoration: id }} size={44} decorate />}
-        />
-        <CosmeticPicker
-          title={t("common.cosmetics.effect")}
-          items={EFFECTS}
-          value={draft.profile_effect}
-          onChange={(v) => set("profile_effect", v)}
-          tileClass="effect"
-          render={(id) => <ProfileEffect id={id} />}
-        />
-        <CosmeticPicker
-          title={t("common.cosmetics.nameplate")}
-          items={NAMEPLATES}
-          value={draft.nameplate}
-          onChange={(v) => set("nameplate", v)}
-          render={(id) => <span className={`preview-name ${nameplateClass(id)}`}>{draft.display_name || me.username}</span>}
-        />
+        <p className="muted small">
+          {t("common.cosmetics.shop_hint")}{" "}
+          <button className="link" onClick={() => openSettings("shop")}>{t("common.cosmetics.open_shop")}</button>
+        </p>
         <label>
           {t("common.usettings.about_me")}
           <textarea rows={5} value={draft.bio} maxLength={512} placeholder={t("common.usettings.about_placeholder")} onChange={(e) => set("bio", e.target.value)} />
@@ -637,41 +637,6 @@ function ProfileSection() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** A grid of free cosmetics to pick from, with "None" first. */
-function CosmeticPicker({
-  title,
-  items,
-  value,
-  onChange,
-  render,
-  tileClass = "",
-}: {
-  title: string;
-  items: Cosmetic[];
-  value: string | null;
-  onChange: (v: string | null) => void;
-  render: (id: string) => ReactNode;
-  tileClass?: string;
-}) {
-  const { t } = useT();
-  return (
-    <div className="stack tight">
-      <span className="label-text">{title}</span>
-      <div className="cosmetic-grid" role="radiogroup" aria-label={title}>
-        <button role="radio" aria-checked={value == null} className={`cosmetic-tile ${tileClass} ${value == null ? "on" : ""}`} onClick={() => onChange(null)}>
-          <span className="muted">{t("common.cosmetics.none")}</span>
-        </button>
-        {items.map((c) => (
-          <button key={c.id} role="radio" aria-checked={value === c.id} className={`cosmetic-tile ${tileClass} ${value === c.id ? "on" : ""}`} onClick={() => onChange(c.id)}>
-            {render(c.id)}
-            <span>{t(`common.cosmetics.items.${c.id}`)}</span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -900,7 +865,7 @@ function KeybindsSection() {
       <p className="muted small">{t("common.usettings.keybinds_hint")}</p>
       {KEYBIND_GROUPS.map((g) => (
         <section key={g.group}>
-          <h3 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h3>
+          <h2 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h2>
           <ul className="keybinds">
             {g.keys.map(([k, keys]) => (
               <li key={k}>

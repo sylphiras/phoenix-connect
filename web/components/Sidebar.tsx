@@ -1,6 +1,8 @@
 "use client";
 
 import { openOnboarding } from "./Onboarding";
+import { ServerFlaresModal, ServerShopModal } from "./ServerPerks";
+import { usePayments } from "@/lib/billing";
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -105,7 +107,8 @@ function ServerSidebar({ serverId }: { serverId: string }) {
   const { settings } = useSettings();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
-  const [modal, setModal] = useState<"invite" | "channel" | "settings" | "notify" | "nick" | null>(null);
+  const [modal, setModal] = useState<"invite" | "channel" | "settings" | "notify" | "nick" | "flares" | "shop" | null>(null);
+  const payments = usePayments();
   const [editing, setEditing] = useState<Channel | null>(null);
   const canManageChannels = !!server && has(server.permissions, Perm.MANAGE_CHANNELS);
 
@@ -164,6 +167,18 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 {t("common.notify.mark_read")}
               </button>
             </li>
+            <li role="none">
+              <button role="menuitem" onClick={() => setModal("flares")}>
+                {t("billing.flares.server_title")}
+              </button>
+            </li>
+            {payments?.enabled && (
+              <li role="none">
+                <button role="menuitem" onClick={() => setModal("shop")}>
+                  {t("billing.store.open")}
+                </button>
+              </li>
+            )}
             <li role="none">
               <button role="menuitem" onClick={() => setModal("notify")}>
                 {t("common.notify.menu")}
@@ -253,6 +268,8 @@ function ServerSidebar({ serverId }: { serverId: string }) {
       {modal === "channel" && <CreateChannelModal server={server} onClose={() => setModal(null)} />}
       {modal === "settings" && <ServerSettings server={server} onClose={() => setModal(null)} />}
       {modal === "notify" && <ServerNotifyModal server={server} onClose={() => setModal(null)} />}
+      {modal === "flares" && <ServerFlaresModal server={server} onClose={() => setModal(null)} />}
+      {modal === "shop" && <ServerShopModal server={server} onClose={() => setModal(null)} />}
       {modal === "nick" && <NicknameModal server={server} onClose={() => setModal(null)} />}
       {editing && <ChannelSettings server={server} channel={server.channels.find((c) => c.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
     </>
@@ -398,8 +415,8 @@ function UserBar() {
   };
   return (
     <footer className="user-bar">
-      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={t("common.nav.you")}>
-        <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} decorate />
+      <button className="user-chip" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
+        <Avatar user={me} size={32} status={status === "invisible" ? "offline" : status} />
         <span className="user-bar-name">
           <strong className="truncate">{displayName(me)}</strong>
           <span className="muted truncate">

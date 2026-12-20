@@ -606,14 +606,14 @@ check(fire && fire.burst_count === 0 && fire.count === 1, "super reactions can b
 const sp = await call("PATCH", `/servers/${server.id}/members/@me`, b.token, { bio: "Here for the memes", pronouns: "they/them" });
 check(sp.bio === "Here for the memes" && sp.pronouns === "they/them", "per-server bio and pronouns save");
 check(!!(await fail(call("PATCH", `/servers/${server.id}/members/@me`, b.token, { avatar_url: "https://evil.example/x.png" }))), "per-server avatars must be uploads");
-const cos = await call("PATCH", "/users/@me", b.token, { avatar_decoration: "phoenix_wings", profile_effect: "embers", nameplate: "lava", theme_primary: 0x221133, theme_accent: 0xff6a00 });
-check(cos.avatar_decoration === "phoenix_wings" && cos.profile_effect === "embers" && cos.nameplate === "lava" && cos.theme_accent === 0xff6a00, "cosmetics and profile theme save");
-check(!!(await fail(call("PATCH", "/users/@me", b.token, { avatar_decoration: "nope" }))), "unknown cosmetics are refused");
+const cos = await call("PATCH", "/users/@me", b.token, { theme_primary: 0x221133, theme_accent: 0xff6a00 });
+check(cos.theme_primary === 0x221133 && cos.theme_accent === 0xff6a00, "profile theme colors save");
+check(!!(await fail(call("PATCH", "/users/@me", b.token, { theme_accent: 0x1000000 }))), "theme colors must be 24-bit");
 const members = await call("GET", `/servers/${server.id}/members`, a.token);
 const bm = members.find((m) => m.user.id === b.user.id);
-check(bm.bio === "Here for the memes" && bm.user.nameplate === "lava", "the member list carries server profiles and nameplates");
-const cleared = await call("PATCH", "/users/@me", b.token, { profile_effect: null });
-check(cleared.profile_effect === null && cleared.nameplate === "lava", "a cosmetic can be taken off on its own");
+check(bm.bio === "Here for the memes" && bm.user.theme_accent === 0xff6a00, "the member list carries server profiles and themes");
+const cleared = await call("PATCH", "/users/@me", b.token, { theme_primary: null });
+check(cleared.theme_primary === null && cleared.theme_accent === 0xff6a00, "a theme color can be cleared on its own");
 
 // Onboarding with requirements
 const gamers = await call("POST", `/servers/${server.id}/roles`, a.token, { name: "Gamers" });

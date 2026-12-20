@@ -21,13 +21,25 @@ export interface User {
   accent_color?: number | null;
   /** Webhooks and apps, not a person. */
   bot?: boolean;
-  /** Profile cosmetics: ids from lib/cosmetics.ts. */
-  avatar_decoration?: string | null;
-  profile_effect?: string | null;
-  nameplate?: string | null;
   /** Profile theme colors (0xRRGGBB). */
   theme_primary?: number | null;
   theme_accent?: number | null;
+  /** Phoenix Plus is active. */
+  plus?: boolean;
+  /** Phoenix Shop items being worn. */
+  cosmetics?: Cosmetics | null;
+}
+
+export interface Cosmetic {
+  id: Id;
+  style: string;
+  asset_url: string | null;
+}
+
+export interface Cosmetics {
+  avatar_decoration?: Cosmetic;
+  profile_effect?: Cosmetic;
+  nameplate?: Cosmetic;
 }
 
 export interface Me extends User {
@@ -96,6 +108,8 @@ export interface Profile {
   member: Member | null;
   status: string;
   is_friend: boolean;
+  activities?: import("./native").Activity[];
+  connections?: import("./native").Connection[];
 }
 
 export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;
@@ -205,6 +219,11 @@ export interface Server {
   screening?: Screening | null;
   welcome_screen?: WelcomeScreen | null;
   onboarding?: Onboarding | null;
+  /** Flares given to the server and the Flare Level they add up to. */
+  flare_count?: number;
+  flare_level?: number;
+  banner_url?: string | null;
+  vanity_code?: string | null;
 }
 
 export interface Screening {
@@ -484,7 +503,7 @@ export interface Ready {
   servers: Server[];
   dms: Channel[];
   relationships: Relationship[];
-  presences: { user_id: Id; status: string }[];
+  presences: { user_id: Id; status: string; activities?: import("./native").Activity[] }[];
   voice_states: VoiceState[];
   voice_enabled: boolean;
   transcription?: { enabled: boolean; live_captions: boolean };

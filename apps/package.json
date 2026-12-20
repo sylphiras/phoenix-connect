@@ -1,0 +1,19 @@
+{
+  "name": "phoenix-apps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phoenix Connect desktop (Windows, macOS, Linux) and mobile (Android, iOS) apps",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon icon.png",
+    "android:init": "tauri android init",
+    "android:build": "tauri android build",
+    "ios:init": "tauri ios init",
+    "ios:build": "tauri ios build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

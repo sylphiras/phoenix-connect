@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-instance"
+description = "Enables the set_instance command without any pre-configured scope."
+commands.allow = ["set_instance"]
+
+[[permission]]
+identifier = "deny-set-instance"
+description = "Denies the set_instance command without any pre-configured scope."
+commands.deny = ["set_instance"]

@@ -8,7 +8,7 @@ Phoenix Connect is **fully self-hosted**: you build it from source and run every
 
 On top of that baseline, Phoenix Connect adds its own signature features: **Ember** reputation, **Flight Paths** onboarding, **Nests**, built-in **creator tools**, and a **privacy-first** design with end-to-end encrypted DMs.
 
-> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is done: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels are in too, with speakers, an audience, raised hands, and moderators. Phase 3 has started with moderation: bans and softbans, timeouts, bulk delete, an audit log, AutoMod, raid protection, verification levels, and mod notes. Threads (public and private), forum channels with tags and guidelines, and media gallery channels are in too. So are Community servers, with rules screening, a welcome screen, join messages, server discovery with search and categories, and scheduled events with reminders and repeats. The web app has a Discord-style layout in Phoenix colors with dark, midnight, and light themes, works on phones (slide-out panels and a bottom tab bar), and has profile cards, full profiles with notes and mutual servers, profile editing (avatar, banner, bio, pronouns, color), and full user settings (account, privacy, devices, appearance, accessibility, notifications, voice, keybinds, language) that sync across your devices. Chat has @mentions with suggestions, unread markers and mention badges, pins, message search with filters, a full emoji picker, a Ctrl+K quick switcher, and server folders; server admins get a role editor, per-channel permissions, and an invites list. There are also polls, message forwarding, custom server emoji (usable everywhere, free), a mentions inbox, per-server and per-channel notification settings, server nicknames, and server icon uploads. Voice messages are in, with waveforms and playback speed, and they are transcribed for free on your own server by whisper.cpp, which `install.sh` builds for you. Voice channels and Stages have free live captions too. Stickers and the soundboard are in too, free for everyone: servers can add up to 60 stickers and 48 sounds, anyone can use them in any server they share, Phoenix has eight built-in sounds, and you can pick an entrance sound. Channels can have Discord-compatible webhooks (with rich embeds), the message box has slash commands (`/shrug`, `/me`, `/spoiler`, `/nick`, `/poll`, `/timestamp` and more), messages support timestamps, subtext, and lists, and there are Discord-style keyboard shortcuts (press Ctrl+/ to see them all). Servers can set up onboarding: questions that give new members roles, plus join requirements (account age, a profile picture, 2FA). Announcement channels can be followed from other servers, with a Publish button that copies posts across. There are super reactions, per-server profiles (avatar, banner, bio, pronouns), and free profile cosmetics: avatar decorations, animated profile effects, nameplates, and two-color profile themes. User settings also have mic and camera tests, Chat, Streamer mode, Advanced (developer mode), Subscriptions and Billing pages. The rest of Phase 3 and everything after are still to come. See the [roadmap](#roadmap).
+> **Status:** Early development. Phase 0 (foundation) and the core of Phase 1 (text chat) are built: accounts with 2FA, servers, channels, roles and permissions, invites, real-time messaging, reactions, friends, DMs, file uploads, link previews, and reporting. Phase 2 voice and video is done: voice channels, DM and group calls, camera, and screen share up to 1080p 60fps for everyone, powered by a self-hosted LiveKit that `install.sh` builds for you. Stage channels are in too, with speakers, an audience, raised hands, and moderators. Phase 3 has started with moderation: bans and softbans, timeouts, bulk delete, an audit log, AutoMod, raid protection, verification levels, and mod notes. Threads (public and private), forum channels with tags and guidelines, and media gallery channels are in too. So are Community servers, with rules screening, a welcome screen, join messages, server discovery with search and categories, and scheduled events with reminders and repeats. The web app has a Discord-style layout in Phoenix colors with dark, midnight, and light themes, works on phones (slide-out panels and a bottom tab bar), and has profile cards, full profiles with notes and mutual servers, profile editing (avatar, banner, bio, pronouns, color), and full user settings (account, privacy, devices, appearance, accessibility, notifications, voice, keybinds, language) that sync across your devices. Chat has @mentions with suggestions, unread markers and mention badges, pins, message search with filters, a full emoji picker, a Ctrl+K quick switcher, and server folders; server admins get a role editor, per-channel permissions, and an invites list. There are also polls, message forwarding, custom server emoji (usable everywhere, free), a mentions inbox, per-server and per-channel notification settings, server nicknames, and server icon uploads. Voice messages are in, with waveforms and playback speed, and they are transcribed for free on your own server by whisper.cpp, which `install.sh` builds for you. Voice channels and Stages have free live captions too. Stickers and the soundboard are in too, free for everyone: servers can add up to 60 stickers and 48 sounds, anyone can use them in any server they share, Phoenix has eight built-in sounds, and you can pick an entrance sound. Channels can have Discord-compatible webhooks (with rich embeds), the message box has slash commands (`/shrug`, `/me`, `/spoiler`, `/nick`, `/poll`, `/timestamp` and more), messages support timestamps, subtext, and lists, and there are Discord-style keyboard shortcuts (press Ctrl+/ to see them all). Phase 8 revenue is built and off until the owner turns it on: Phoenix Plus, Flares with Flare Levels, the Phoenix Shop (with plenty of free cosmetics) and gifting, donations with the Phoenix Supporter badge, and a creator and app marketplace with a 15% platform cut and Stripe payouts (see [payments setup](docs/self-hosting.md#payments-phoenix-plus-flares-the-shop-donations-and-the-marketplace-optional)). Servers can set up onboarding: questions that give new members roles, plus join requirements (account age, a profile picture, 2FA). Announcement channels can be followed from other servers, with a Publish button that copies posts across. There are super reactions, per-server profiles (avatar, banner, bio, pronouns), two-color profile themes, mic and camera tests, and Chat, Streamer mode and Advanced settings pages. The rest of Phase 3 and the phases in between are still to come. See the [roadmap](#roadmap).
 
 ---
 
@@ -410,7 +410,7 @@ Features below are free for every user unless marked **(Plus)** for Phoenix Plus
 - Streamer mode (hide personal info while streaming)
 - Language and region settings (see [Languages](#languages-easy-to-add-and-edit))
 - Full accessibility plan in [Accessibility](#accessibility)
-- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android)
+- Clients: web, desktop (Windows, macOS, Linux), and mobile (iOS, Android). See [apps/README.md](apps/README.md) to build them and publish them to stores
 - Cross-device sync of settings and read state
 
 ---
@@ -688,7 +688,7 @@ Goal: meet **WCAG 2.2 level AA** on every client.
 - **Alt text** for images, with reminders when it's missing
 - **Live captions** in voice and video calls, and **text-to-speech** for messages
 - Role and status colors never carry meaning on their own (icons too)
-- Accessibility checks run automatically in CI, plus a manual audit before each major release
+- Accessibility checks run automatically in CI (`scripts/a11y-audit.mjs` runs axe-core's WCAG 2.2 A and AA rules on every main screen, desktop and phone sizes, and fails on any serious or critical problem), plus a manual audit before each major release. See [docs/accessibility.md](docs/accessibility.md) for the latest audit
 
 ---
 
@@ -712,6 +712,7 @@ locales/
 - Every piece of UI text lives in simple **JSON files**, one folder per language
 - Text uses **ICU MessageFormat**, so plurals, genders, and numbers work correctly in every language
 - Missing text falls back to English, so a half-finished translation still works
+- Shipped today: English (complete), plus starter translations in Spanish (`es`), French (`fr`), German (`de`), Brazilian Portuguese (`pt-BR`), Japanese (`ja`), and Arabic (`ar`). Run `phoenix i18n check` to see how far along each one is; contributions are welcome
 - **Right-to-left** languages (Arabic, Hebrew, Persian) are supported automatically
 
 ### Adding a language
@@ -906,12 +907,12 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 - Creator marketplace payouts and revenue share
 
 ### Phase 7: Apps and scale
-- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android)
-- Game overlay, rich presence, and connected accounts
-- Horizontal scaling: sharded gateway, database replication, CDN
-- Accessibility audit and localization
+- Desktop apps (Windows, macOS, Linux) and mobile apps (iOS, Android), one Tauri codebase in [`apps/`](apps/README.md)
+- Game overlay, game detection, rich presence (Discord-compatible local RPC), and connected accounts (GitHub, Twitch, Spotify, Reddit, YouTube, Steam; see [docs/connections.md](docs/connections.md))
+- Horizontal scaling: multi-node cluster over Valkey, sharded gateway, database read replicas, CDN (see [docs/scaling.md](docs/scaling.md))
+- Accessibility audit (WCAG 2.2 AA, checked in CI; see [docs/accessibility.md](docs/accessibility.md)) and localization: starter translations in Spanish, French, German, Brazilian Portuguese, Japanese, and Arabic (right to left) cover sign-in, navigation, chat, friends, invites, and profiles, and fall back to English for the rest
 
-### Phase 8: Revenue
+### Phase 8: Revenue ✅
 - Phoenix Shop (cosmetics) and gifting
 - Creator and app marketplace with a 15% platform cut and payouts
 - Donations with the Phoenix Supporter badge
@@ -931,7 +932,8 @@ See [Free vs. Phoenix Plus](#free-vs-phoenix-plus) for the full comparison.
 | `install.sh` | Build-from-source installer |
 | `scripts/phoenix` | The `phoenix` command |
 | `scripts/smoke-test.mjs` | End-to-end check against a running server |
-| `docs/` | Self-hosting, development, and gateway protocol docs |
+| `docs/` | Self-hosting, development, scaling, connected accounts, and gateway protocol docs |
+| `apps/` | Desktop and mobile apps (Tauri) |
 
 ## Contributing
 

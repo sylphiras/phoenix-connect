@@ -167,7 +167,7 @@ export function NicknameModal({ server, onClose }: { server: Server; onClose: ()
       <form className="stack server-profile-form" onSubmit={save}>
         <p className="muted small">{t("common.server_profile.hint", { server: server.name })}</p>
         <div className="server-profile-preview" style={{ backgroundImage: banner || me?.banner_url ? `url(${banner || me?.banner_url})` : undefined }}>
-          <Avatar user={me} size={72} src={avatar || null} decorate />
+          <Avatar user={me} size={72} src={avatar || null} />
         </div>
         <div className="row wrap">
           <label className="button-like">

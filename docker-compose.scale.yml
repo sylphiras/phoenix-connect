@@ -1,0 +1,49 @@
+# Optional: try a scaled-out Phoenix Connect (see docs/scaling.md).
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml up --build
+# Three API + gateway nodes share Valkey, a MariaDB replica takes heavy reads, and Caddy
+# load-balances between the nodes.
+services:
+  valkey:
+    image: valkey/valkey:8
+    restart: unless-stopped
+
+  db:
+    command: ["--server-id=1", "--log-bin=mysql-bin", "--binlog-format=ROW"]
+    environment:
+      MARIADB_REPLICATION_USER: replicator
+      MARIADB_REPLICATION_PASSWORD: ${PHOENIX_REPLICATION_PASSWORD:-change-me-too}
+
+  db-replica:
+    image: mariadb:11
+    restart: unless-stopped
+    command: ["--server-id=2", "--read-only=ON"]
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_MASTER_HOST: db
+      MARIADB_REPLICATION_USER: replicator
+      MARIADB_REPLICATION_PASSWORD: ${PHOENIX_REPLICATION_PASSWORD:-change-me-too}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    deploy:
+      replicas: 3
+    environment:
+      PHOENIX_VALKEY_URL: redis://valkey:6379
+      PHOENIX_DATABASE_REPLICAS: mysql://phoenix:${PHOENIX_DB_PASSWORD:-change-me}@db-replica:3306/phoenix
+    volumes:
+      # Every node must see the same uploads.
+      - uploads:/var/lib/phoenix/data/uploads
+    depends_on:
+      valkey:
+        condition: service_started
+      db-replica:
+        condition: service_started
+
+  proxy:
+    volumes:
+      - ./docker/Caddyfile.scale:/etc/caddy/Caddyfile:ro
+
+volumes:
+  uploads:

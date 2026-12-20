@@ -30,23 +30,11 @@ pub struct UpdateMe {
     status_text: Option<String>,
     #[serde(default, deserialize_with = "crate::models::double_option")]
     accent_color: Option<Option<u32>>,
-    /// Built-in cosmetics: an id from COSMETICS, or "" / null to clear.
-    #[serde(default, deserialize_with = "crate::models::double_option")]
-    avatar_decoration: Option<Option<String>>,
-    #[serde(default, deserialize_with = "crate::models::double_option")]
-    profile_effect: Option<Option<String>>,
-    #[serde(default, deserialize_with = "crate::models::double_option")]
-    nameplate: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::models::double_option")]
     theme_primary: Option<Option<u32>>,
     #[serde(default, deserialize_with = "crate::models::double_option")]
     theme_accent: Option<Option<u32>>,
 }
-
-/// Phoenix's own cosmetics. All free; the client draws them. Keep in step with web/lib/cosmetics.ts.
-pub const DECORATIONS: &[&str] = &["ember_ring", "flame_crown", "phoenix_wings", "halo", "starfield", "frost", "leafy", "neon", "rainbow", "crescent"];
-pub const EFFECTS: &[&str] = &["embers", "snowfall", "sparkles", "aurora", "hearts", "confetti", "rain", "fireflies"];
-pub const NAMEPLATES: &[&str] = &["sunset", "ocean", "forest", "midnight", "candy", "lava", "aurora", "gold"];
 
 fn clean(v: Option<String>, max: usize) -> Option<Option<String>> {
     v.map(|s| {
@@ -62,7 +50,7 @@ pub async fn update_me(
 ) -> ApiResult<Json<models::Me>> {
     for url in [&b.avatar_url, &b.banner_url].into_iter().flatten() {
         let url = url.trim();
-        if !url.is_empty() && !url.starts_with("/api/v1/attachments/") {
+        if !url.is_empty() && !crate::models::is_own_attachment(&state, url) {
             return Err(ApiError::bad("Upload the picture to this server first."));
         }
     }
@@ -90,22 +78,6 @@ pub async fn update_me(
         }
         sqlx::query("UPDATE users SET accent_color = ? WHERE id = ?")
             .bind(color)
-            .bind(user.id)
-            .execute(&state.db)
-            .await?;
-    }
-    for (col, val, allowed) in [
-        ("avatar_decoration", b.avatar_decoration, DECORATIONS),
-        ("profile_effect", b.profile_effect, EFFECTS),
-        ("nameplate", b.nameplate, NAMEPLATES),
-    ] {
-        let Some(val) = val else { continue };
-        let val = val.filter(|v| !v.is_empty());
-        if val.as_deref().is_some_and(|v| !allowed.contains(&v)) {
-            return Err(ApiError::bad(format!("Unknown {}.", col.replace('_', " "))));
-        }
-        sqlx::query(&format!("UPDATE users SET {col} = ? WHERE id = ?"))
-            .bind(val)
             .bind(user.id)
             .execute(&state.db)
             .await?;
