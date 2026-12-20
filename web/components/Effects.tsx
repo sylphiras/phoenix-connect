@@ -26,8 +26,11 @@ export function Effects() {
     root.toggleAttribute("data-compact", settings.compact);
     root.toggleAttribute("data-reduce-motion", settings.reduced_motion);
     root.toggleAttribute("data-hide-embeds", !settings.show_embeds);
+    root.toggleAttribute("data-hide-reactions", settings.show_reactions === false);
+    root.toggleAttribute("data-reveal-spoilers", !!settings.reveal_spoilers);
+    root.toggleAttribute("data-streamer", !!settings.streamer_mode);
     clock.h24 = settings.time_24h;
-  }, [settings.font_size, settings.compact, settings.reduced_motion, settings.show_embeds, settings.time_24h]);
+  }, [settings.font_size, settings.compact, settings.reduced_motion, settings.show_embeds, settings.show_reactions, settings.reveal_spoilers, settings.streamer_mode, settings.time_24h]);
 
   // Theme and language follow you between devices.
   const synced = state.me?.settings;
@@ -75,7 +78,7 @@ export function Effects() {
         document.visibilityState === "visible" &&
         ((view.kind === "home" && view.dmId === d.channel_id) || (view.kind === "server" && (view.channelId === d.channel_id || view.threadId === d.channel_id)));
       if (viewing) return;
-      if (status === "dnd") return;
+      if (status === "dnd" || settings.streamer_mode) return;
       if (settings.notifications.sounds) ping();
       if (settings.notifications.desktop && isNative()) {
         nativeNotify(displayName(d.author), d.content.slice(0, 200)).catch(() => {});

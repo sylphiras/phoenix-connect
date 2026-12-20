@@ -9,6 +9,7 @@ pub mod invites;
 pub mod messages;
 pub mod misc;
 pub mod moderation;
+pub mod onboarding;
 pub mod profile;
 pub mod reading;
 pub mod servers;
@@ -160,6 +161,12 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route(
             "/servers/{server_id}/screening/@me",
             put(community::accept_screening),
+        )
+        .route("/servers/{server_id}/onboarding", put(onboarding::update))
+        .route("/servers/{server_id}/onboarding/@me", get(onboarding::mine))
+        .route(
+            "/servers/{server_id}/members/@me/onboarding",
+            put(onboarding::complete),
         )
         .route(
             "/servers/{server_id}/events",
@@ -359,6 +366,11 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(webhooks::list_channel).post(webhooks::create),
         )
         .route("/servers/{server_id}/webhooks", get(webhooks::list_server))
+        .route("/channels/{channel_id}/followers", post(webhooks::follow))
+        .route(
+            "/channels/{channel_id}/messages/{message_id}/crosspost",
+            post(webhooks::crosspost),
+        )
         .route(
             "/webhooks/{webhook_id}",
             get(webhooks::get).patch(webhooks::edit).delete(webhooks::remove),

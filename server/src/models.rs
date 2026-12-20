@@ -14,7 +14,7 @@ pub struct Badge {
     pub granted_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Default, Serialize, FromRow)]
 pub struct User {
     #[serde(with = "as_string")]
     pub id: u64,
@@ -35,6 +35,9 @@ pub struct User {
     /// Shop items being worn: `{ avatar_decoration: { id, style, asset_url }, profile_effect, nameplate }`.
     #[serde(serialize_with = "raw_json")]
     pub cosmetics: Option<String>,
+    /// Profile theme colors, as 0xRRGGBB.
+    pub theme_primary: Option<u32>,
+    pub theme_accent: Option<u32>,
     #[sqlx(skip)]
     pub badges: Vec<Badge>,
     /// Webhooks and apps (not a person).
@@ -45,6 +48,7 @@ pub struct User {
 
 pub const USER_COLS: &str =
     "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, \
+     theme_primary, theme_accent, \
      plus_until, (SELECT JSON_OBJECTAGG(i.kind, JSON_OBJECT('id', CAST(i.id AS CHAR), 'style', i.style, 'asset_url', i.asset_url)) \
      FROM shop_items i WHERE i.id IN (users.avatar_decoration, users.profile_effect, users.nameplate)) AS cosmetics";
 
@@ -148,6 +152,9 @@ pub struct Server {
     /// `{ enabled, description, channels: [{ channel_id, description, emoji }] }`
     #[serde(serialize_with = "raw_json")]
     pub welcome_screen: Option<String>,
+    /// `{ enabled, requirements, prompts: [...], default_channel_id }` (see routes::onboarding)
+    #[serde(serialize_with = "raw_json")]
+    pub onboarding: Option<String>,
     /// Flares given to this server, and the Flare Level they add up to.
     pub flare_count: u32,
     pub flare_level: u8,
@@ -159,7 +166,7 @@ pub const SERVER_COLS: &str = "id, name, icon_url, description, owner_id, create
     verification_level, mfa_level, raid_protection, alert_channel_id, \
     IF(joins_paused_until > CURRENT_TIMESTAMP(3), joins_paused_until, NULL) AS joins_paused_until, \
     community, discoverable, discovery_category, discovery_keywords, rules_channel_id, \
-    system_channel_id, join_messages, screening, welcome_screen, flare_count, flare_level, banner_url, vanity_code";
+    system_channel_id, join_messages, screening, welcome_screen, onboarding, flare_count, flare_level, banner_url, vanity_code";
 
 /// Serialize a JSON column stored as text as the JSON it holds (or null).
 fn raw_json<S: serde::Serializer>(v: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
@@ -462,8 +469,16 @@ pub struct Member {
     pub joined_at: DateTime<Utc>,
     /// Set while the member is timed out.
     pub communication_disabled_until: Option<DateTime<Utc>>,
-    /// True until they accept the server's rules (rules screening).
+    /// True until they accept the server's rules and finish onboarding: they can read but not talk.
     pub pending: bool,
+    /// Which of those steps are done.
+    pub rules_accepted: bool,
+    pub onboarded: bool,
+    /// Per-server profile: shown in this server instead of the user's own.
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
+    pub bio: Option<String>,
+    pub pronouns: Option<String>,
 }
 
 pub async fn load_member(
@@ -471,17 +486,30 @@ pub async fn load_member(
     server_id: u64,
     user_id: u64,
 ) -> ApiResult<Option<Member>> {
-    type Row = (Option<String>, DateTime<Utc>, Option<DateTime<Utc>>, bool);
+    #[derive(FromRow)]
+    struct Row {
+        nickname: Option<String>,
+        joined_at: DateTime<Utc>,
+        until: Option<DateTime<Utc>>,
+        pending: bool,
+        rules_accepted: bool,
+        onboarded: bool,
+        avatar_url: Option<String>,
+        banner_url: Option<String>,
+        bio: Option<String>,
+        pronouns: Option<String>,
+    }
     let row: Option<Row> = sqlx::query_as(
         "SELECT nickname, joined_at, \
-         IF(communication_disabled_until > CURRENT_TIMESTAMP(3), communication_disabled_until, NULL), pending \
+         IF(communication_disabled_until > CURRENT_TIMESTAMP(3), communication_disabled_until, NULL) AS until, pending, \
+         rules_accepted, onboarded, avatar_url, banner_url, bio, pronouns \
          FROM members WHERE server_id = ? AND user_id = ?",
     )
     .bind(server_id)
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let Some((nickname, joined_at, communication_disabled_until, pending)) = row else {
+    let Some(r) = row else {
         return Ok(None);
     };
     let Some(user) = load_user(db, user_id).await? else {
@@ -496,19 +524,29 @@ pub async fn load_member(
     Ok(Some(Member {
         user,
         server_id,
-        nickname,
+        nickname: r.nickname,
         roles: roles.into_iter().map(|r| r.0.to_string()).collect(),
-        joined_at,
-        communication_disabled_until,
-        pending,
+        joined_at: r.joined_at,
+        communication_disabled_until: r.until,
+        pending: r.pending,
+        rules_accepted: r.rules_accepted,
+        onboarded: r.onboarded,
+        avatar_url: r.avatar_url,
+        banner_url: r.banner_url,
+        bio: r.bio,
+        pronouns: r.pronouns,
     }))
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Reaction {
     pub emoji: String,
+    /// Normal reactions.
     pub count: i64,
     pub me: bool,
+    /// Super reactions (free for everyone).
+    pub burst_count: i64,
+    pub me_burst: bool,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -693,19 +731,10 @@ pub async fn hydrate_messages(
             m.author = Some(User {
                 id: wid,
                 username: w["name"].as_str().unwrap_or("Webhook").to_owned(),
-                display_name: None,
                 avatar_url: w["avatar_url"].as_str().map(str::to_owned),
-                banner_url: None,
-                bio: None,
-                pronouns: None,
-                status_text: None,
-                staff_rank: None,
                 created_at: m.created_at,
-                accent_color: None,
-                plus_until: None,
-                cosmetics: None,
-                badges: Vec::new(),
                 bot: true,
+                ..Default::default()
             });
         }
         if let Some(raw) = &m.sticker_json {
@@ -714,19 +743,24 @@ pub async fn hydrate_messages(
                 m.sticker_items = vec![st];
             }
         }
-        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
-            "SELECT CONVERT(emoji USING utf8mb4), COUNT(*), CAST(SUM(user_id = ?) AS SIGNED) FROM reactions WHERE message_id = ? GROUP BY emoji ORDER BY MIN(created_at)",
+        let rows: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
+            "SELECT CONVERT(emoji USING utf8mb4), CAST(SUM(NOT burst) AS SIGNED), CAST(SUM(user_id = ? AND NOT burst) AS SIGNED), \
+             CAST(SUM(burst) AS SIGNED), CAST(SUM(user_id = ? AND burst) AS SIGNED) \
+             FROM reactions WHERE message_id = ? GROUP BY emoji ORDER BY MIN(created_at)",
         )
+        .bind(viewer)
         .bind(viewer)
         .bind(m.id)
         .fetch_all(db)
         .await?;
         m.reactions = rows
             .into_iter()
-            .map(|(emoji, count, me)| Reaction {
+            .map(|(emoji, count, me, burst_count, me_burst)| Reaction {
                 emoji,
                 count,
                 me: me > 0,
+                burst_count,
+                me_burst: me_burst > 0,
             })
             .collect();
         let mut atts: Vec<Attachment> = sqlx::query_as(&format!(

@@ -1,6 +1,6 @@
 import { channelPrefs, serverPrefs } from "./notify";
 import type { Activity } from "./native";
-import type { Caption, Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
+import type { Caption, Channel, Me, Member, Message, Reaction, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
@@ -393,16 +393,20 @@ function applyDispatch(state: State, t: string, d: any): State {
           ...state.messages,
           [d.channel_id]: list.map((m) => {
             if (m.id !== d.message_id) return m;
+            const burst = !!d.burst;
+            const step = add ? 1 : -1;
+            const bump = (r: Reaction): Reaction =>
+              burst
+                ? { ...r, burst_count: (r.burst_count ?? 0) + step, me_burst: mine ? add : r.me_burst }
+                : { ...r, count: r.count + step, me: mine ? add : r.me };
             const existing = m.reactions.find((r) => r.emoji === d.emoji);
             let reactions = m.reactions;
             if (existing) {
               reactions = m.reactions
-                .map((r) =>
-                  r.emoji === d.emoji ? { ...r, count: r.count + (add ? 1 : -1), me: mine ? add : r.me } : r,
-                )
-                .filter((r) => r.count > 0);
+                .map((r) => (r.emoji === d.emoji ? bump(r) : r))
+                .filter((r) => r.count + (r.burst_count ?? 0) > 0);
             } else if (add) {
-              reactions = [...m.reactions, { emoji: d.emoji, count: 1, me: mine }];
+              reactions = [...m.reactions, bump({ emoji: d.emoji, count: 0, me: false, burst_count: 0, me_burst: false })];
             }
             return { ...m, reactions };
           }),

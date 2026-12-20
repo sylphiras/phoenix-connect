@@ -4,14 +4,16 @@ import { AvatarDecoration } from "./Cosmetics";
 
 const COLORS = ["#ff6a00", "#e0457b", "#7c5cff", "#2bb3a3", "#3b82f6", "#d97706"];
 
-export function Avatar({ user, size = 40, status }: { user: User | null | undefined; size?: number; status?: string }) {
+/** `src` overrides the picture (a per-server avatar). */
+export function Avatar({ user, size = 40, status, src }: { user: User | null | undefined; size?: number; status?: string; src?: string | null }) {
   const name = displayName(user);
   const color = COLORS[Number(BigInt(user?.id ?? "0") % BigInt(COLORS.length))];
+  const picture = src || user?.avatar_url;
   return (
     <span className="avatar" style={{ width: size, height: size }} aria-hidden="true">
-      {user?.avatar_url ? (
+      {picture ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={user.avatar_url} alt="" width={size} height={size} />
+        <img src={picture} alt="" width={size} height={size} />
       ) : (
         <span className="avatar-fallback" style={{ background: color, fontSize: size * 0.42 }}>
           {name.slice(0, 1).toUpperCase()}

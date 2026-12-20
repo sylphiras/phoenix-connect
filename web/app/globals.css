@@ -1272,3 +1272,72 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border-radius: 4
   .settings-modal > .tabs button { white-space: nowrap; }
 }
 label .muted.small { text-transform: none; font-weight: 400; letter-spacing: 0; }
+
+.theme-swatches { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.theme-swatches input[type="color"] { width: 56px; height: 40px; padding: 2px; }
+
+/* Super reactions */
+.reaction.super { border-color: transparent; background: linear-gradient(var(--bg-2), var(--bg-2)) padding-box, linear-gradient(120deg, #ffb347, #ff3d77, #7c5cff) border-box; border: 1px solid transparent; position: relative; }
+.reaction.super.me { background: linear-gradient(color-mix(in srgb, var(--accent) 22%, var(--bg-2)), color-mix(in srgb, var(--accent) 22%, var(--bg-2))) padding-box, linear-gradient(120deg, #ffb347, #ff3d77, #7c5cff) border-box; }
+.reaction.super svg.super-icon { width: 12px; height: 12px; color: #ff9f43; vertical-align: -1px; }
+.reaction.super .burst { position: absolute; inset: -6px; pointer-events: none; border-radius: 12px; animation: super-burst 0.9s ease-out 1 forwards; box-shadow: 0 0 0 0 #ff9f43aa; }
+@keyframes super-burst { 0% { box-shadow: 0 0 0 0 #ff9f43cc, 0 0 0 0 #ff3d7799; opacity: 1; } 100% { box-shadow: 0 0 0 10px #ff9f4300, 0 0 18px 14px #ff3d7700; opacity: 0; } }
+.reaction.super .emoji-wrap { display: inline-block; animation: super-pop 0.6s cubic-bezier(.3,1.6,.5,1) 1; }
+@keyframes super-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.emoji-picker button.super-toggle.on { background: linear-gradient(120deg, #ffb34755, #ff3d7755); color: #ff9f43; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction.super * { animation: none !important; }
+}
+.server-profile-preview { height: 96px; border-radius: 8px; background: var(--accent) center / cover; display: flex; align-items: flex-end; padding: 0 12px; margin-bottom: 30px; }
+.server-profile-preview .avatar { transform: translateY(36px); border: 5px solid var(--bg-1); border-radius: 50%; }
+
+/* Onboarding */
+.onboarding { max-width: 560px; }
+.onboarding-reqs ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 8px; }
+.onboarding-reqs li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--bg-2); }
+.onboarding-reqs li svg { flex-shrink: 0; width: 20px; height: 20px; }
+.onboarding-reqs li.met svg { color: var(--success); }
+.onboarding-reqs li.unmet svg { color: var(--danger); }
+.onboarding-prompt h3 { margin: 4px 0 0; font-size: 16px; }
+.onboarding-prompt .required { color: var(--danger); }
+.onboarding-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+.onboarding-option { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 8px; background: var(--bg-2); border: 2px solid transparent; color: var(--text); font-weight: 400; }
+.onboarding-option:hover { background: var(--bg-3); }
+.onboarding-option.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-2)); }
+.onboarding-option .opt-emoji { font-size: 22px; }
+.onboarding-option .opt-check { color: var(--accent); width: 18px; height: 18px; }
+.onboarding-edit { border: 1px solid var(--bg-3); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.onboarding-edit-option { display: grid; gap: 6px; padding: 8px; border-radius: 6px; background: var(--bg-2); }
+.onboarding-edit .emoji-input { width: 48px; text-align: center; }
+.role-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.role-chip { padding: 2px 10px; border-radius: 999px; font-size: 12px; background: var(--bg-1); border: 1px solid var(--role, var(--bg-4)); color: var(--text); font-weight: 500; }
+.role-chip.on { background: color-mix(in srgb, var(--role, var(--accent)) 30%, var(--bg-1)); }
+
+/* Profile themes: a gradient card with a see-through inner panel. */
+.profile-card { position: relative; }
+.profile-card.themed { background: linear-gradient(180deg, var(--profile-primary), var(--profile-secondary)); padding-top: 0; box-shadow: 0 8px 32px #0007; }
+.profile-card.themed .profile-avatar { background: var(--profile-primary); }
+.profile-card.themed .profile-avatar .presence { border-color: var(--profile-primary); }
+.profile-card.themed .profile-inner { background: color-mix(in srgb, #000 45%, transparent); backdrop-filter: blur(4px); }
+.profile-card.themed .profile-badges { background: color-mix(in srgb, #000 40%, transparent); }
+.profile-card.themed .profile-inner section { border-top-color: #ffffff22; }
+
+/* Chat settings */
+:root[data-hide-reactions] .reactions { display: none; }
+:root[data-reveal-spoilers] .spoiler { background: var(--bg-3); color: inherit; }
+:root[data-streamer] .streamer-hide { filter: blur(6px); user-select: none; pointer-events: none; }
+
+/* Voice & video tests */
+.level-meter { display: flex; gap: 3px; align-items: center; flex: 1; height: 24px; }
+.level-meter span { flex: 1; height: 100%; border-radius: 2px; background: var(--bg-3); transition: background 60ms; }
+.level-meter span.lit { background: var(--success); }
+.level-meter span.lit:nth-child(n+18) { background: #f0b232; }
+.level-meter span.lit:nth-child(n+22) { background: var(--danger); }
+.mic-test { align-items: center; gap: 16px; }
+.camera-preview { width: 100%; max-width: 420px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--bg-0); display: grid; place-items: center; }
+.camera-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera-off svg { width: 40px; height: 40px; color: var(--muted); }
+.free-banner { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: 10px; background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 30%, var(--bg-2)), var(--bg-2)); }
+.free-banner svg { width: 28px; height: 28px; color: var(--accent); flex-shrink: 0; }
+.bullet-list { padding-left: 20px; margin: 0; display: grid; gap: 4px; }

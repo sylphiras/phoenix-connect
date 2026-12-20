@@ -1,5 +1,6 @@
 "use client";
 
+import { openOnboarding } from "./Onboarding";
 import { ServerFlaresModal, ServerShopModal } from "./ServerPerks";
 import { usePayments } from "@/lib/billing";
 import { useEffect, useMemo, useState } from "react";
@@ -17,10 +18,10 @@ import { EventsButton } from "./Events";
 import { NicknameModal, ServerNotifyModal } from "./Notify";
 import { channelPrefs } from "@/lib/notify";
 import { useVoice } from "@/lib/voice";
-import { THEMES, useUi } from "@/lib/ui";
+import { useUi } from "@/lib/ui";
 import { useSettings } from "@/lib/settings";
 import { isUnread, mentionCount } from "@/lib/store";
-import { Check, ChevronDown, Globe, Hash, HeadphoneOff, Headphones, LogOut, Megaphone, MessagesSquare, Mic, MicOff, Palette, Pencil, Radio, Settings, Users, Volume2 } from "lucide-react";
+import { Check, ChevronDown, Globe, Hash, HeadphoneOff, Headphones, LogOut, Megaphone, MessagesSquare, Mic, MicOff, Pencil, Radio, Settings, Users, Volume2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Image as ImageIcon } from "lucide-react";
 
@@ -103,6 +104,7 @@ function ServerSidebar({ serverId }: { serverId: string }) {
   const { setNavOpen: closeNav } = useUi();
   const { t } = useT();
   const voiceCtx = useVoice();
+  const { settings } = useSettings();
   const server = state.servers[serverId];
   const [menu, setMenu] = useState(false);
   const [modal, setModal] = useState<"invite" | "channel" | "settings" | "notify" | "nick" | "flares" | "shop" | null>(null);
@@ -182,10 +184,22 @@ function ServerSidebar({ serverId }: { serverId: string }) {
                 {t("common.notify.menu")}
               </button>
             </li>
-            {has(perms, Perm.CHANGE_NICKNAME) && (
+            <li role="none">
+              <button role="menuitem" onClick={() => setModal("nick")}>
+                {t("common.notify.server_profile")}
+              </button>
+            </li>
+            {server.onboarding?.enabled && (
               <li role="none">
-                <button role="menuitem" onClick={() => setModal("nick")}>
-                  {t("common.notify.server_profile")}
+                <button role="menuitem" onClick={() => openOnboarding(server.id)}>
+                  {t("common.onboarding.channels_roles")}
+                </button>
+              </li>
+            )}
+            {settings.developer_mode && (
+              <li role="none">
+                <button role="menuitem" onClick={() => navigator.clipboard?.writeText(server.id).catch(() => {})}>
+                  {t("common.advanced.copy_server_id")}
                 </button>
               </li>
             )}
@@ -288,7 +302,7 @@ function InviteModal({ server, onClose }: { server: Server; onClose: () => void 
     <Modal title={t("common.server.invite_people")} onClose={onClose}>
       <p>{t("common.server.invite_copy")}</p>
       <div className="row">
-        <input readOnly value={link ?? "…"} aria-label={t("common.server.invite_people")} onFocus={(e) => e.target.select()} />
+        <input readOnly className="streamer-hide" value={link ?? "…"} aria-label={t("common.server.invite_people")} onFocus={(e) => e.target.select()} />
         <button
           className="primary"
           disabled={!link}
@@ -389,7 +403,7 @@ export function MentionBadge({ count }: { count: number }) {
 function UserBar() {
   const { state, status, setStatus, logout, connection } = useApp();
   const { t, locale, locales, setLocale } = useT();
-  const { theme, setTheme, openSettings } = useUi();
+  const { openSettings } = useUi();
   const { update } = useSettings();
   const voice = useVoice();
   const [menu, setMenu] = useState(false);
@@ -446,16 +460,11 @@ function UserBar() {
             </li>
           ))}
           <hr />
-          {THEMES.map((th) => (
-            <li key={th} role="none">
-              <button role="menuitemradio" aria-checked={theme === th} onClick={pick(() => {
-                  setTheme(th);
-                  update({ theme: th });
-                })}>
-                <Palette /> {t(`common.theme.${th}`)} {theme === th && <Check className="menu-check" />}
-              </button>
-            </li>
-          ))}
+          <li role="none">
+            <button role="menuitem" onClick={pick(() => openSettings("account"))}>
+              <Settings /> {t("common.usettings.title")}
+            </button>
+          </li>
           {locales.length > 1 && (
             <>
               <hr />

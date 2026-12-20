@@ -39,7 +39,7 @@ A bad token closes the socket with code `4004`; an invalid shard with `4010`. Mi
 | `SCHEDULED_EVENT_USER_ADD` / `SCHEDULED_EVENT_USER_REMOVE` | Someone marked themselves interested, or stopped: `event_id`, `server_id`, `user_id` |
 | `SCHEDULED_EVENT_REMINDER` | Sent to interested people 15 minutes before an event starts |
 | `MESSAGE_DELETE_BULK` | A moderator deleted several messages at once: `ids`, `channel_id`, `server_id` |
-| `REACTION_ADD` / `REACTION_REMOVE` | Reactions on messages you can see |
+| `REACTION_ADD` / `REACTION_REMOVE` | Reactions on messages you can see. `burst: true` marks a super reaction (sent with `?type=1`) |
 | `TYPING_START` | Someone started typing (lasts about 10 seconds) |
 | `PRESENCE_UPDATE` | A friend or server-mate's status changed |
 | `VOICE_STATE_UPDATE` | Someone joined, left, muted, deafened, or started a camera or stream in a voice channel or call you can see. A leave has `channel_id: null` and `left_channel_id`. Your voice state clears when your last connection closes |

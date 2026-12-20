@@ -30,6 +30,10 @@ pub struct UpdateMe {
     status_text: Option<String>,
     #[serde(default, deserialize_with = "crate::models::double_option")]
     accent_color: Option<Option<u32>>,
+    #[serde(default, deserialize_with = "crate::models::double_option")]
+    theme_primary: Option<Option<u32>>,
+    #[serde(default, deserialize_with = "crate::models::double_option")]
+    theme_accent: Option<Option<u32>>,
 }
 
 fn clean(v: Option<String>, max: usize) -> Option<Option<String>> {
@@ -74,6 +78,17 @@ pub async fn update_me(
         }
         sqlx::query("UPDATE users SET accent_color = ? WHERE id = ?")
             .bind(color)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    for (col, val) in [("theme_primary", b.theme_primary), ("theme_accent", b.theme_accent)] {
+        let Some(val) = val else { continue };
+        if val.is_some_and(|c| c > 0xFF_FFFF) {
+            return Err(ApiError::bad("Theme colors must be 24-bit colors."));
+        }
+        sqlx::query(&format!("UPDATE users SET {col} = ? WHERE id = ?"))
+            .bind(val)
             .bind(user.id)
             .execute(&state.db)
             .await?;

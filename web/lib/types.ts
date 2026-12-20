@@ -21,6 +21,9 @@ export interface User {
   accent_color?: number | null;
   /** Webhooks and apps, not a person. */
   bot?: boolean;
+  /** Profile theme colors (0xRRGGBB). */
+  theme_primary?: number | null;
+  theme_accent?: number | null;
   /** Phoenix Plus is active. */
   plus?: boolean;
   /** Phoenix Shop items being worn. */
@@ -55,6 +58,12 @@ export interface UserSettings {
   reduced_motion?: boolean;
   autoplay_gifs?: boolean;
   show_embeds?: boolean;
+  show_reactions?: boolean;
+  reveal_spoilers?: boolean;
+  /** Hides personal info (email, invite links) and quiets notifications while streaming. */
+  streamer_mode?: boolean;
+  /** Adds "Copy ID" to messages, users, channels and servers. */
+  developer_mode?: boolean;
   dm_from_server_members?: boolean;
   friend_requests?: { everyone?: boolean; mutual_friends?: boolean; mutual_servers?: boolean };
   notifications?: { desktop?: boolean; sounds?: boolean; mentions_only?: boolean };
@@ -169,6 +178,13 @@ export interface Member {
   communication_disabled_until?: string | null;
   /** True until they accept the server's rules. */
   pending?: boolean;
+  rules_accepted?: boolean;
+  onboarded?: boolean;
+  /** Per-server profile: shown instead of the main profile in this server. */
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  bio?: string | null;
+  pronouns?: string | null;
   status?: string;
 }
 
@@ -202,6 +218,7 @@ export interface Server {
   join_messages?: boolean;
   screening?: Screening | null;
   welcome_screen?: WelcomeScreen | null;
+  onboarding?: Onboarding | null;
   /** Flares given to the server and the Flare Level they add up to. */
   flare_count?: number;
   flare_level?: number;
@@ -263,8 +280,12 @@ export interface ScheduledEvent {
 
 export interface Reaction {
   emoji: string;
+  /** Normal reactions. */
   count: number;
   me: boolean;
+  /** Super reactions. */
+  burst_count?: number;
+  me_burst?: boolean;
 }
 
 export interface Attachment {
@@ -369,9 +390,41 @@ export interface Webhook {
   token?: string;
   url?: string;
   user?: User | null;
+  /** Type 2 (follower): the announcement channel it copies from. */
+  source_channel?: { id: Id; name: string } | null;
+  source_guild?: { id: Id; name: string; icon_url: string | null } | null;
 }
 
-export const MessageFlag = { VOICE: 1 << 13 } as const;
+export const MessageFlag = { CROSSPOSTED: 1, IS_CROSSPOST: 2, VOICE: 1 << 13 } as const;
+
+export interface OnboardingOption {
+  id: string;
+  title: string;
+  description?: string | null;
+  emoji?: string | null;
+  role_ids: Id[];
+}
+
+export interface OnboardingPrompt {
+  id: string;
+  title: string;
+  single_select: boolean;
+  required: boolean;
+  options: OnboardingOption[];
+}
+
+export interface Onboarding {
+  enabled: boolean;
+  requirements: { account_age_days: number; require_avatar: boolean; require_2fa: boolean };
+  prompts: OnboardingPrompt[];
+  default_channel_id?: Id | null;
+}
+
+export interface OnboardingRequirement {
+  key: "account_age" | "avatar" | "mfa";
+  met: boolean;
+  value?: number;
+}
 
 export interface Caption {
   channel_id: Id;

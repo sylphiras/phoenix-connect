@@ -8,6 +8,7 @@ import { useApp } from "./AppContext";
 import { ServerIcon } from "./Avatar";
 import { NavButton } from "./HeaderControls";
 import { Modal } from "./Modal";
+import { onboardingPending, OnboardingModal } from "./Onboarding";
 import { ArrowRight, Compass, X } from "lucide-react";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
@@ -19,23 +20,35 @@ const welcomeKey = (sid: string) => `phoenix_welcome_${sid}`;
 /** Shows rules screening, then the welcome screen, when you open a community server. */
 export function CommunityGate({ server }: { server: Server }) {
   const [screening, setScreening] = useState(false);
+  const [onboarding, setOnboarding] = useState(false);
   const [welcome, setWelcome] = useState(false);
-  const pending = !!server.member?.pending && !!server.screening?.enabled;
+  const pending = rulesPending(server);
+  const toOnboard = onboardingPending(server);
   useEffect(() => {
     if (pending) {
       setScreening(true);
       return;
     }
+    if (toOnboard) {
+      setOnboarding(true);
+      return;
+    }
     if (server.community && server.welcome_screen?.enabled && !localStorage.getItem(welcomeKey(server.id))) setWelcome(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server.id, pending]);
+  }, [server.id, pending, toOnboard]);
   // Anywhere in the app can ask to show the rules again (for example the composer).
   useEffect(() => {
     const open = (e: Event) => (e as CustomEvent).detail === server.id && setScreening(true);
+    const openOb = (e: Event) => (e as CustomEvent).detail === server.id && setOnboarding(true);
     window.addEventListener("phoenix:screening", open);
-    return () => window.removeEventListener("phoenix:screening", open);
+    window.addEventListener("phoenix:onboarding", openOb);
+    return () => {
+      window.removeEventListener("phoenix:screening", open);
+      window.removeEventListener("phoenix:onboarding", openOb);
+    };
   }, [server.id]);
   if (screening && pending) return <ScreeningModal server={server} onClose={() => setScreening(false)} />;
+  if (onboarding && !pending && server.onboarding?.enabled) return <OnboardingModal server={server} onClose={() => setOnboarding(false)} />;
   if (welcome)
     return (
       <WelcomeModal
@@ -48,6 +61,10 @@ export function CommunityGate({ server }: { server: Server }) {
     );
   return null;
 }
+
+/** Still has to accept this server's rules. */
+export const rulesPending = (server: Server) =>
+  !!server.screening?.enabled && (server.member?.rules_accepted === undefined ? !!server.member?.pending : !server.member.rules_accepted);
 
 export function openScreening(serverId: string) {
   window.dispatchEvent(new CustomEvent("phoenix:screening", { detail: serverId }));

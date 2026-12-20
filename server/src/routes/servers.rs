@@ -493,6 +493,11 @@ pub async fn kick(
 #[derive(Deserialize)]
 pub struct UpdateMember {
     nickname: Option<String>,
+    /// Your per-server profile (only for yourself). Empty clears a field.
+    avatar_url: Option<String>,
+    banner_url: Option<String>,
+    bio: Option<String>,
+    pronouns: Option<String>,
 }
 
 pub async fn update_member(
@@ -508,7 +513,34 @@ pub async fn update_member(
         id(&target)?
     };
     let p = member_perms(&state, sid, user.id).await?;
-    if target == user.id {
+    let profile = [
+        ("avatar_url", &body.avatar_url, 512),
+        ("banner_url", &body.banner_url, 512),
+        ("bio", &body.bio, 512),
+        ("pronouns", &body.pronouns, 40),
+    ];
+    if profile.iter().any(|(_, v, _)| v.is_some()) {
+        if target != user.id {
+            return Err(ApiError::forbidden("You can only change your own server profile."));
+        }
+        for (col, val, max) in profile {
+            let Some(val) = val else { continue };
+            let v: String = val.trim().chars().take(max).collect();
+            if col.ends_with("_url") && !v.is_empty() && !v.starts_with("/api/v1/attachments/") {
+                return Err(ApiError::bad("Upload the picture to this server first."));
+            }
+            // Column names come from the fixed list above, never from input.
+            sqlx::query(&format!("UPDATE members SET {col} = ? WHERE server_id = ? AND user_id = ?"))
+                .bind((!v.is_empty()).then_some(v))
+                .bind(sid)
+                .bind(target)
+                .execute(&state.db)
+                .await?;
+        }
+    }
+    if body.nickname.is_none() {
+        // Profile-only change.
+    } else if target == user.id {
         perms::require(p, perms::CHANGE_NICKNAME, "change your nickname")?;
     } else {
         perms::require(

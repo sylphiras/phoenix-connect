@@ -19,13 +19,14 @@ import { Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
 import { usePayments } from "@/lib/billing";
 import { DonateSection, EarningsSection, FlaresSection, GiftsSection, PlusSection } from "./Billing";
 import { ShopSection } from "./Cosmetics";
-import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { AdvancedSection, CameraTest, ChatSection, MicTest, StreamerSection } from "./SettingsExtra";
+import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, MessageSquare, Mic, Palette, Radio, ShieldCheck, Smartphone, User, Wrench, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
   user: ["account", "profile", "privacy", "devices", "connections"],
   extras: ["plus", "flares", "shop", "gifts", "donate", "earnings"],
-  app: ["appearance", "accessibility", "notifications", "voice", "activity", "keybinds", "language"],
+  app: ["appearance", "accessibility", "voice", "chat", "notifications", "activity", "keybinds", "language", "streamer", "advanced"],
 } as const;
 type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["extras"][number] | (typeof SECTIONS)["app"][number];
 /** Phoenix extras that only show when this Phoenix server takes payments. */
@@ -49,6 +50,9 @@ const ICONS: Record<Section, LucideIcon> = {
   gifts: Gift,
   donate: Heart,
   earnings: Wallet,
+  chat: MessageSquare,
+  streamer: Radio,
+  advanced: Wrench,
 };
 
 function sectionTitle(t: (k: string) => string, s: Section) {
@@ -147,6 +151,10 @@ export function UserSettings() {
           {section === "voice" && (
             <>
               <VoiceSettingsPanel />
+              <h2 className="settings-subhead">{t("common.vsettings.mic_test")}</h2>
+              <MicTest />
+              <h2 className="settings-subhead">{t("common.vsettings.video")}</h2>
+              <CameraTest />
               <h2 className="settings-subhead">{t("common.soundboard.title")}</h2>
               <SoundboardSettings />
             </>
@@ -161,6 +169,9 @@ export function UserSettings() {
           {section === "donate" && <DonateSection />}
           {section === "earnings" && <EarningsSection />}
           {section === "language" && <LanguageSection />}
+          {section === "chat" && <ChatSection />}
+          {section === "streamer" && <StreamerSection />}
+          {section === "advanced" && <AdvancedSection />}
         </div>
       </section>
     </div>
@@ -227,7 +238,7 @@ function AccountSection() {
           <div>
             <dt>{t("common.usettings.email")}</dt>
             <dd>
-              {reveal ? me.email : masked}{" "}
+              <span className={reveal ? "streamer-hide" : ""}>{reveal ? me.email : masked}</span>{" "}
               <button className="link" onClick={() => setReveal(!reveal)}>
                 {t(reveal ? "common.usettings.hide" : "common.usettings.reveal")}
               </button>
@@ -461,6 +472,8 @@ interface Draft {
   accent_color: number | null;
   avatar_url: string | null;
   banner_url: string | null;
+  theme_primary: number | null;
+  theme_accent: number | null;
 }
 
 function draftOf(me: Me): Draft {
@@ -471,11 +484,14 @@ function draftOf(me: Me): Draft {
     accent_color: me.accent_color ?? null,
     avatar_url: me.avatar_url,
     banner_url: me.banner_url,
+    theme_primary: me.theme_primary ?? null,
+    theme_accent: me.theme_accent ?? null,
   };
 }
 
 function ProfileSection() {
   const { t } = useT();
+  const { openSettings } = useUi();
   const { state, dispatch } = useApp();
   const me = state.me!;
   const original = useMemo(() => draftOf(me), [me]);
@@ -570,6 +586,29 @@ function ProfileSection() {
             )}
           </div>
         </div>
+        <div className="stack tight">
+          <span className="label-text">{t("common.cosmetics.theme")}</span>
+          <p className="muted small">{t("common.cosmetics.theme_hint")}</p>
+          <div className="theme-swatches">
+            <label className="stack tight small">
+              {t("common.cosmetics.primary")}
+              <input type="color" value={hexColor(draft.theme_primary) ?? "#2b1a12"} onChange={(e) => set("theme_primary", parseInt(e.target.value.slice(1), 16))} />
+            </label>
+            <label className="stack tight small">
+              {t("common.cosmetics.accent")}
+              <input type="color" value={hexColor(draft.theme_accent) ?? "#ff6a00"} onChange={(e) => set("theme_accent", parseInt(e.target.value.slice(1), 16))} />
+            </label>
+            {(draft.theme_primary != null || draft.theme_accent != null) && (
+              <button className="link" onClick={() => setDraft((d) => ({ ...d, theme_primary: null, theme_accent: null }))}>
+                {t("common.usettings.reset")}
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="muted small">
+          {t("common.cosmetics.shop_hint")}{" "}
+          <button className="link" onClick={() => openSettings("shop")}>{t("common.cosmetics.open_shop")}</button>
+        </p>
         <label>
           {t("common.usettings.about_me")}
           <textarea rows={5} value={draft.bio} maxLength={512} placeholder={t("common.usettings.about_placeholder")} onChange={(e) => set("bio", e.target.value)} />
@@ -782,7 +821,6 @@ function AccessibilitySection() {
     <div className="stack">
       <Group>
         <Toggle label={t("common.usettings.reduced_motion")} hint={t("common.usettings.reduced_motion_hint")} checked={settings.reduced_motion} onChange={(v) => update({ reduced_motion: v })} />
-        <Toggle label={t("common.usettings.show_embeds")} hint={t("common.usettings.show_embeds_hint")} checked={settings.show_embeds} onChange={(v) => update({ show_embeds: v })} />
       </Group>
     </div>
   );

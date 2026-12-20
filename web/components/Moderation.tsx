@@ -19,6 +19,7 @@ import {
 } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { CommunityTab } from "./Community";
+import { OnboardingTab } from "./Onboarding";
 import { Avatar, ServerIcon } from "./Avatar";
 import { Modal } from "./Modal";
 import { EmojiTab, InvitesTab, RolesTab } from "./ServerAdmin";
@@ -291,7 +292,7 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "flares" | "store" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans";
+type Tab = "overview" | "flares" | "store" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "onboarding" | "safety" | "automod" | "audit" | "bans";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
@@ -301,7 +302,9 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
   if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
   if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji", "stickers", "soundboard");
   if (has(p, Perm.MANAGE_WEBHOOKS)) tabs.push("integrations");
-  if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community", "safety", "automod");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("invites", "community");
+  if (has(p, Perm.MANAGE_SERVER) && has(p, Perm.MANAGE_ROLES)) tabs.push("onboarding");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("safety", "automod");
   if (has(p, Perm.VIEW_AUDIT_LOG)) tabs.push("audit");
   if (has(p, Perm.BAN_MEMBERS)) tabs.push("bans");
   const [tab, setTab] = useState<Tab>(tabs[0] ?? "overview");
@@ -326,6 +329,7 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
           {tab === "integrations" && <WebhooksTab server={server} />}
           {tab === "invites" && <InvitesTab server={server} />}
           {tab === "community" && <CommunityTab server={server} />}
+          {tab === "onboarding" && <OnboardingTab server={server} />}
           {tab === "safety" && <SafetyTab server={server} />}
           {tab === "automod" && <AutoModTab server={server} />}
           {tab === "audit" && <AuditTab server={server} />}

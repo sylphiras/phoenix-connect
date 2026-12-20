@@ -429,6 +429,7 @@ async fn reaction_change(
     message_id: &str,
     emoji: &str,
     add: bool,
+    burst: bool,
 ) -> ApiResult<Json<Value>> {
     let (cid, mid) = (id(channel_id)?, id(message_id)?);
     let (ch, p) = visible_channel(state, cid, user.id).await?;
@@ -446,13 +447,14 @@ async fn reaction_change(
         .await?
         .ok_or(ApiError::NotFound("Message"))?;
     let changed = if add {
-        sqlx::query("INSERT IGNORE INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)")
+        sqlx::query("INSERT IGNORE INTO reactions (message_id, user_id, emoji, burst) VALUES (?, ?, ?, ?)")
     } else {
-        sqlx::query("DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?")
+        sqlx::query("DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ? AND burst = ?")
     }
     .bind(mid)
     .bind(user.id)
     .bind(&emoji)
+    .bind(burst)
     .execute(&state.db)
     .await?
     .rows_affected();
@@ -470,24 +472,34 @@ async fn reaction_change(
                 "server_id": ch.server_id.map(|s| s.to_string()),
                 "user_id": user.id.to_string(),
                 "emoji": emoji,
+                "burst": burst,
             }),
         );
     }
     Ok(Json(json!({ "ok": true })))
 }
 
+#[derive(Deserialize)]
+pub struct ReactionQuery {
+    /// 1 for a super reaction (Discord's `type=1`), 0 or unset for a normal one.
+    #[serde(rename = "type")]
+    kind: Option<u8>,
+}
+
 pub async fn react(
     State(state): State<AppState>,
     user: AuthUser,
     Path((channel_id, message_id, emoji)): Path<(String, String, String)>,
+    Query(q): Query<ReactionQuery>,
 ) -> ApiResult<Json<Value>> {
-    reaction_change(&state, &user, &channel_id, &message_id, &emoji, true).await
+    reaction_change(&state, &user, &channel_id, &message_id, &emoji, true, q.kind == Some(1)).await
 }
 
 pub async fn unreact(
     State(state): State<AppState>,
     user: AuthUser,
     Path((channel_id, message_id, emoji)): Path<(String, String, String)>,
+    Query(q): Query<ReactionQuery>,
 ) -> ApiResult<Json<Value>> {
-    reaction_change(&state, &user, &channel_id, &message_id, &emoji, false).await
+    reaction_change(&state, &user, &channel_id, &message_id, &emoji, false, q.kind == Some(1)).await
 }

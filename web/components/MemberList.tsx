@@ -57,7 +57,7 @@ export function MemberList({ server }: { server: Server }) {
             {g.items.map((m) => (
               <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""} ${nameplateClass(m.user)}`}>
                 <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
-                <Avatar user={m.user} size={32} status={g.status(m)} />
+                <Avatar user={m.user} size={32} status={g.status(m)} src={m.avatar_url} />
                 <span className="member-names">
                   <span className="truncate" style={{ color: roleColor(m) }}>
                     {m.nickname || displayName(m.user)}

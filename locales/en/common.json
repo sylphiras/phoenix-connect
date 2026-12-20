@@ -295,7 +295,8 @@
     "tab_emoji": "Emoji",
     "tab_stickers": "Stickers",
     "tab_soundboard": "Soundboard",
-    "tab_integrations": "Integrations"
+    "tab_integrations": "Integrations",
+    "tab_onboarding": "Onboarding"
   },
   "automod": {
     "intro": "AutoMod checks every message before it's posted. People with Manage Server are never checked.",
@@ -688,7 +689,10 @@
     "kb_focus_composer": "Jump to the message box",
     "kb_edit_last": "Edit your last message (in an empty message box)",
     "kb_emoji_picker": "Open the emoji picker",
-    "kb_sticker_picker": "Open the sticker picker"
+    "kb_sticker_picker": "Open the sticker picker",
+    "chat": "Chat",
+    "streamer": "Streamer mode",
+    "advanced": "Advanced"
   },
   "unread": {
     "new": "New",
@@ -1051,6 +1055,125 @@
     "bad_time": "That time couldn't be read. Try something like 2026-12-31 20:00.",
     "server_only": "That command works in servers.",
     "failed": "That didn't work: {reason}"
+  },
+  "reactions": {
+    "super": "Super reaction",
+    "super_toggle": "Super react"
+  },
+  "follow": {
+    "tag": "SERVER",
+    "tag_hint": "Published from an announcement channel this channel follows.",
+    "publish": "Publish to followers",
+    "published": "(published)",
+    "button": "Follow",
+    "title": "Follow #{channel}",
+    "intro": "Posts published here will be copied into a channel you pick. You can stop following any time from that server's Integrations settings.",
+    "no_servers": "You need a server where you can manage webhooks to follow this channel.",
+    "server": "Server",
+    "channel": "Post into",
+    "follow": "Follow",
+    "done": "Done! Published posts will show up in #{channel}.",
+    "close": "Close",
+    "follows": "Follows #{channel} in {server}",
+    "hint": "This copies posts published in the announcement channel it follows. Delete it to stop following."
+  },
+  "server_profile": {
+    "hint": "Change how you look in {server} only. Empty fields use your main profile.",
+    "change_avatar": "Change avatar",
+    "reset_avatar": "Use main avatar",
+    "change_banner": "Change banner",
+    "reset_banner": "Use main banner",
+    "pronouns": "Pronouns",
+    "bio": "About me"
+  },
+  "onboarding": {
+    "channels_roles": "Channels & Roles",
+    "title": "Welcome to {name}",
+    "intro": "Answer a few questions so we can set you up with the right roles.",
+    "loading": "Loading…",
+    "requirements": "Requirements",
+    "req_age": "Account at least {count, plural, one {# day} other {# days}} old",
+    "req_avatar": "Has a profile picture",
+    "req_mfa": "Two-factor authentication turned on",
+    "fix_age": "Your account is too new for this server. Check back later.",
+    "fix_avatar": "Add a profile picture in User Settings > Profiles.",
+    "fix_mfa": "Turn on 2FA in User Settings > My Account.",
+    "check_again": "Check again",
+    "required": "Required",
+    "pick_one": "Pick one",
+    "pick_any": "Pick as many as you like",
+    "finish": "Finish",
+    "answer_required": "Answer the required questions first",
+    "pending_composer": "Finish onboarding to start chatting.",
+    "finish_link": "Finish onboarding",
+    "admin_intro": "New members answer these questions when they join and get roles based on their answers. Members can't talk until they finish.",
+    "enable": "Turn on onboarding",
+    "requirements_hint": "New members must meet these before they can finish onboarding.",
+    "min_age": "Minimum account age (days, 0 for none)",
+    "need_avatar": "Must have a profile picture",
+    "need_mfa": "Must have two-factor authentication on",
+    "landing": "Send new members to",
+    "landing_none": "Wherever they were",
+    "questions": "Questions",
+    "no_questions": "No questions yet. Members will just confirm the requirements.",
+    "question_placeholder": "What are you here for?",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "remove_question": "Remove question",
+    "single": "Only one answer",
+    "emoji": "Emoji",
+    "answer_placeholder": "Answer",
+    "description_placeholder": "Description (optional)",
+    "remove_answer": "Remove answer",
+    "gives_roles": "Gives roles:",
+    "no_roles": "Create a role without moderator permissions first.",
+    "add_answer": "Add answer",
+    "add_question": "Add question",
+    "saved": "Saved"
+  },
+  "cosmetics": {
+    "theme": "Profile theme",
+    "theme_hint": "Two colors that tint your profile card.",
+    "primary": "Primary",
+    "accent": "Accent",
+    "shop_hint": "Avatar decorations, profile effects and nameplates live in the Phoenix Shop, with plenty free for everyone.",
+    "open_shop": "Open the Shop"
+  },
+  "vsettings": {
+    "mic_test": "Mic test",
+    "mic_test_hint": "Having mic trouble? Start a test and say something. You'll hear yourself played back.",
+    "lets_check": "Let's check",
+    "stop_test": "Stop testing",
+    "mic_level": "Microphone level",
+    "in_call_note": "You're in a call, so others won't hear this test.",
+    "test_speakers": "Play a test sound",
+    "video": "Video",
+    "camera": "Camera",
+    "default_camera": "Default camera",
+    "test_camera": "Test video",
+    "stop_camera": "Stop video"
+  },
+  "csettings": {
+    "media": "Links and media",
+    "reactions": "Reactions",
+    "show_reactions": "Show reactions on messages",
+    "show_reactions_hint": "Hide every reaction if they distract you.",
+    "spoilers": "Spoilers",
+    "reveal_spoilers": "Always show spoilers",
+    "reveal_spoilers_hint": "Skip the click to reveal hidden text."
+  },
+  "streamer": {
+    "intro": "Streaming or sharing your screen? Streamer mode keeps personal info off camera.",
+    "enable": "Turn on streamer mode",
+    "hides_email": "Hides your email address.",
+    "hides_invites": "Blurs invite links.",
+    "mutes_notifications": "Silences notification sounds and pop-ups."
+  },
+  "advanced": {
+    "developer_mode": "Developer mode",
+    "developer_mode_hint": "Adds \"Copy ID\" to messages and servers, for bots and webhooks.",
+    "copy_id": "Copy message ID",
+    "copy_server_id": "Copy server ID"
   },
   "activity": {
     "playing": "Playing {name}",
