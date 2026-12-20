@@ -9,6 +9,7 @@ import { initialState, reducer, type Action, type State } from "@/lib/store";
 export type View =
   | { kind: "home"; dmId?: string; messageId?: string }
   | { kind: "discover" }
+  | { kind: "nest"; nestId: string; tab?: "chat" | "board" | "notes" | "media"; messageId?: string }
   | { kind: "server"; serverId: string; channelId?: string; threadId?: string; messageId?: string };
 
 interface AppCtx {
@@ -68,13 +69,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // If the saved server or channel went away, fall back to something that exists.
   useEffect(() => {
+    if (connection === "ready" && view.kind === "nest" && !state.nests[view.nestId]) {
+      setViewState({ kind: "home" });
+      return;
+    }
     if (connection !== "ready" || view.kind !== "server") return;
     const s = state.servers[view.serverId];
     if (!s) setViewState({ kind: "home" });
     else if (view.channelId && !s.channels.some((c) => c.id === view.channelId)) {
       setViewState({ kind: "server", serverId: s.id });
     }
-  }, [connection, state.servers, view]);
+  }, [connection, state.servers, state.nests, view]);
 
   const setView = (v: View) => {
     setViewState(v);

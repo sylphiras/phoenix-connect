@@ -139,6 +139,77 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             put(users::put_relationship).delete(users::delete_relationship),
         )
         .route("/users/{user_id}", get(users::get_user))
+        // Nests
+        .route("/users/@me/nests", get(crate::nests::mine))
+        .route("/nests", post(crate::nests::create))
+        .route(
+            "/nests/{nest_id}",
+            get(crate::nests::get)
+                .patch(crate::nests::update)
+                .delete(crate::nests::remove),
+        )
+        .route(
+            "/nests/{nest_id}/members/{user_id}",
+            put(crate::nests::add).delete(crate::nests::kick),
+        )
+        .route(
+            "/nests/{nest_id}/board",
+            get(crate::nests::board).post(crate::nests::add_item),
+        )
+        .route(
+            "/nests/{nest_id}/board/{item_id}",
+            patch(crate::nests::edit_item).delete(crate::nests::delete_item),
+        )
+        .route(
+            "/nests/{nest_id}/notes",
+            get(crate::nests::notes).put(crate::nests::save_notes),
+        )
+        .route("/nests/{nest_id}/media", get(crate::nests::media))
+        .route("/servers/{server_id}/nests", get(crate::nests::for_server))
+        // Creator tools
+        .route(
+            "/servers/{server_id}/creator",
+            get(crate::creator::overview).patch(crate::creator::update_settings),
+        )
+        .route("/servers/{server_id}/creator/tiers", post(crate::creator::create_tier))
+        .route(
+            "/servers/{server_id}/creator/tiers/{tier_id}",
+            patch(crate::creator::update_tier).delete(crate::creator::retire_tier),
+        )
+        .route(
+            "/servers/{server_id}/creator/tiers/{tier_id}/subscribe",
+            post(crate::creator::subscribe),
+        )
+        .route(
+            "/servers/{server_id}/creator/subscription",
+            delete(crate::creator::cancel),
+        )
+        .route("/servers/{server_id}/creator/tips", post(crate::creator::tip))
+        .route(
+            "/servers/{server_id}/creator/drops",
+            get(crate::creator::drops).post(crate::creator::create_drop),
+        )
+        .route(
+            "/servers/{server_id}/creator/drops/{drop_id}",
+            delete(crate::creator::delete_drop),
+        )
+        .route(
+            "/servers/{server_id}/creator/dashboard",
+            get(crate::creator::dashboard),
+        )
+        // End-to-end encryption and disappearing messages
+        .route(
+            "/users/@me/devices",
+            get(crate::privacy::my_devices).post(crate::privacy::add_device),
+        )
+        .route(
+            "/users/@me/devices/{device_id}",
+            put(crate::privacy::touch_device).delete(crate::privacy::remove_device),
+        )
+        .route("/users/{user_id}/devices", get(crate::privacy::user_devices))
+        .route("/channels/{channel_id}/devices", get(crate::privacy::channel_devices))
+        .route("/channels/{channel_id}/e2ee/signal", post(crate::privacy::signal))
+        .route("/channels/{channel_id}/privacy", patch(crate::privacy::update_settings))
         // Servers
         .route("/servers", post(servers::create))
         .route(

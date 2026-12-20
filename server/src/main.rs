@@ -9,6 +9,7 @@ mod automod;
 mod cluster;
 mod config;
 mod connections;
+mod creator;
 mod creator_hooks;
 mod embeds;
 mod error;
@@ -19,8 +20,10 @@ mod i18n;
 mod ids;
 mod marketplace;
 mod models;
+mod nests;
 mod payments;
 mod perms;
+mod privacy;
 mod routes;
 mod shop;
 mod sign;
@@ -239,6 +242,8 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
     tokio::spawn(connections::spotify_loop(state.clone()));
+    tokio::spawn(privacy::expiry_loop(state.clone()));
+    tokio::spawn(creator::creator_loop(state.clone()));
     tokio::spawn(payments::billing_loop(state.clone()));
     if payments::test_mode(&state) {
         tracing::warn!("payments are in TEST mode: purchases go through with no money changing hands");

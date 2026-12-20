@@ -82,6 +82,8 @@ pub async fn check_join(
         }
         // Calls in DMs and group DMs: every recipient may join and talk.
         channel_type::DM | channel_type::GROUP_DM => Ok((ch, true, perms::ALL)),
+        // Nest voice rooms: every member of the Nest may join and talk.
+        k if crate::nests::is_nest_voice(k) => Ok((ch, true, perms::ALL)),
         _ => Err(ApiError::bad("This channel doesn't have voice.")),
     }
 }

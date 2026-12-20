@@ -14,6 +14,7 @@ import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
+import { DeviceKeysSection } from "./Privacy";
 import { ActivitySection, ConnectionsSection } from "./Activity";
 import { Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
 import { usePayments } from "@/lib/billing";
@@ -710,6 +711,7 @@ function DevicesSection() {
           </div>
         </Group>
       )}
+      <DeviceKeysSection />
     </div>
   );
 }

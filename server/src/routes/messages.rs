@@ -115,6 +115,8 @@ pub struct CreateMessage {
     /// Send a sticker (one per message) from any server you're in.
     #[serde(default)]
     sticker_ids: Vec<String>,
+    /// End-to-end encrypted DMs: the encrypted envelope. `content` must be empty.
+    e2ee: Option<Value>,
 }
 
 pub async fn create(
@@ -129,7 +131,7 @@ pub async fn create(
     if matches!(
         ch.kind,
         channel_type::CATEGORY | channel_type::VOICE | channel_type::STAGE
-    ) {
+    ) || crate::nests::is_nest_voice(ch.kind) {
         return Err(ApiError::bad(
             "You can't send messages in this kind of channel yet.",
         ));
@@ -138,6 +140,19 @@ pub async fn create(
         return Err(ApiError::bad("Start a new post, or reply inside one."));
     }
     let content = body.content.trim_end().to_owned();
+    let envelope = match (&body.e2ee, ch.e2ee) {
+        (Some(v), true) => {
+            if !content.is_empty() || body.poll.is_some() || body.forward.is_some() || body.flags != 0 {
+                return Err(ApiError::bad("In an encrypted chat, everything you send goes inside the encryption."));
+            }
+            Some(crate::privacy::check_envelope(v)?)
+        }
+        (None, true) if body.sticker_ids.is_empty() => {
+            return Err(ApiError::bad("This chat is end-to-end encrypted. Update or reload the app to send here."));
+        }
+        (Some(_), false) => return Err(ApiError::bad("This chat isn't end-to-end encrypted.")),
+        _ => None,
+    };
     if body.attachment_ids.len() > 10 {
         return Err(ApiError::bad("Up to 10 files per message."));
     }
@@ -175,7 +190,7 @@ pub async fn create(
             _ => return Err(ApiError::bad("Record the voice message again: the audio is missing its length.")),
         }
     }
-    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() && sticker.is_none() {
+    if envelope.is_none() && content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() && sticker.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
     for aid in &attachment_ids {
@@ -235,7 +250,9 @@ pub async fn create(
     if let Some(sid) = ch.server_id {
         crate::routes::moderation::check_can_talk(&state, sid, user.id).await?;
     }
-    crate::automod::check(&state, &ch, user.id, &content).await?;
+    if envelope.is_none() {
+        crate::automod::check(&state, &ch, user.id, &content).await?;
+    }
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
     let mut reply_author = None;
     if let Some(r) = reply_to {
@@ -254,12 +271,14 @@ pub async fn create(
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
     // A message that's only a GIF link shows the GIF right away (see embeds::instant_embeds).
-    let instant = if state.cfg.embeds.enabled {
+    let instant = if state.cfg.embeds.enabled && envelope.is_none() {
         crate::embeds::instant_embeds(&content)
     } else {
         None
     };
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, embeds, sticker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    let expires = (ch.disappear_seconds > 0)
+        .then(|| chrono::Utc::now() + chrono::Duration::seconds(ch.disappear_seconds as i64));
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, embeds, sticker, e2ee, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
@@ -270,6 +289,8 @@ pub async fn create(
         .bind(flags)
         .bind(instant)
         .bind(sticker)
+        .bind(&envelope)
+        .bind(expires)
         .execute(&state.db)
         .await?;
     if let Some(p) = &poll {
@@ -303,14 +324,19 @@ pub async fn create(
     if flags != 0 {
         crate::transcribe::spawn_voice_message(state.clone(), cid, mid, attachment_ids[0], target.clone());
     }
-    crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    if envelope.is_none() {
+        crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    }
     super::reading::after_send(state.clone(), ch, mid, user.id, mentions);
     Ok(Json(payload))
 }
 
 #[derive(Deserialize)]
 pub struct EditMessage {
+    #[serde(default)]
     content: String,
+    /// End-to-end encrypted chats: the new encrypted envelope.
+    e2ee: Option<Value>,
 }
 
 pub async fn edit(
@@ -331,6 +357,25 @@ pub async fn edit(
         return Err(ApiError::bad("Voice messages can't be edited."));
     }
     perms::require(p, perms::SEND_MESSAGES, "edit messages here")?;
+    if msg.e2ee_json.is_some() {
+        let Some(v) = &body.e2ee else {
+            return Err(ApiError::bad("Encrypted messages are edited with a new encrypted envelope."));
+        };
+        let envelope = crate::privacy::check_envelope(v)?;
+        sqlx::query("UPDATE messages SET e2ee = ?, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
+            .bind(envelope)
+            .bind(mid)
+            .execute(&state.db)
+            .await?;
+        let mut msg = models::load_message(&state, cid, mid, user.id)
+            .await?
+            .ok_or(ApiError::NotFound("Message"))?;
+        msg.server_id = ch.server_id.map(|s| s.to_string());
+        state
+            .gateway
+            .dispatch(target_for(&state, &ch).await?, "MESSAGE_UPDATE", &msg);
+        return Ok(Json(msg));
+    }
     let content = body.content.trim_end().to_owned();
     if content.trim().is_empty() && msg.attachments.is_empty() {
         return Err(ApiError::bad(

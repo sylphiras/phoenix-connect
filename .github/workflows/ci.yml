@@ -68,6 +68,7 @@ jobs:
           ./target/debug/phoenix-server serve &
           for i in $(seq 1 30); do curl -fs localhost:8081/api/v1/health && break; sleep 1; done
           node ../scripts/billing-test.mjs http://localhost:8081
+          node ../scripts/phase6-test.mjs http://localhost:8081
 
   web:
     runs-on: ubuntu-latest

@@ -1,12 +1,14 @@
 import { channelPrefs, serverPrefs } from "./notify";
 import type { Activity } from "./native";
-import type { Caption, Channel, Me, Member, Message, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
+import type { Caption, Channel, Me, Member, Message, Nest, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
   me: Me | null;
   servers: Record<string, Server>;
   serverOrder: string[];
   dms: Record<string, Channel>;
+  /** Nests I'm in. */
+  nests: Record<string, Nest>;
   relationships: Record<string, Relationship>;
   presences: Record<string, string>;
   /** What people are doing (rich presence), by user id. Mine too, when this device shares it. */
@@ -35,6 +37,7 @@ export const initialState: State = {
   servers: {},
   serverOrder: [],
   dms: {},
+  nests: {},
   relationships: {},
   presences: {},
   activities: {},
@@ -226,6 +229,7 @@ function applyDispatch(state: State, t: string, d: any): State {
         servers: Object.fromEntries(r.servers.map((s) => [s.id, s])),
         serverOrder: r.servers.map((s) => s.id),
         dms: Object.fromEntries(r.dms.map((c) => [c.id, c])),
+        nests: Object.fromEntries((r.nests ?? []).map((n) => [n.id, n])),
         relationships: Object.fromEntries(r.relationships.map((x) => [x.id, x])),
         presences: Object.fromEntries(r.presences.map((p) => [p.user_id, p.status])),
         activities: {
@@ -254,9 +258,22 @@ function applyDispatch(state: State, t: string, d: any): State {
       delete servers[d.id];
       return { ...state, servers, serverOrder: state.serverOrder.filter((x) => x !== d.id) };
     }
+    case "NEST_CREATE":
+    case "NEST_UPDATE":
+      return { ...state, nests: { ...state.nests, [d.id]: d as Nest } };
+    case "NEST_DELETE": {
+      const nests = { ...state.nests };
+      delete nests[d.id];
+      return { ...state, nests };
+    }
     case "CHANNEL_CREATE":
     case "CHANNEL_UPDATE": {
       const c = d as Channel;
+      if (c.nest_id) {
+        const n = state.nests[c.nest_id];
+        if (!n || n.chat_channel_id !== c.id) return state;
+        return { ...state, nests: { ...state.nests, [n.id]: { ...n, chat_channel: c } } };
+      }
       if (!c.server_id) return { ...state, dms: { ...state.dms, [c.id]: c } };
       return patchServer(state, c.server_id, (s) => {
         const others = s.channels.filter((x) => x.id !== c.id);
@@ -265,6 +282,7 @@ function applyDispatch(state: State, t: string, d: any): State {
     }
     case "CHANNEL_DELETE": {
       if (!d.server_id) {
+        if (!state.dms[d.id]) return state;
         const dms = { ...state.dms };
         delete dms[d.id];
         return { ...state, dms };

@@ -78,9 +78,9 @@ export function Effects() {
       if (status === "dnd") return;
       if (settings.notifications.sounds) ping();
       if (settings.notifications.desktop && isNative()) {
-        nativeNotify(displayName(d.author), d.content.slice(0, 200)).catch(() => {});
+        nativeNotify(displayName(d.author), d.e2ee ? "🔒" : d.content.slice(0, 200)).catch(() => {});
       } else if (settings.notifications.desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        const n = new Notification(displayName(d.author), { body: d.content.slice(0, 200), tag: d.channel_id, icon: d.author?.avatar_url ?? undefined });
+        const n = new Notification(displayName(d.author), { body: d.e2ee ? "🔒" : d.content.slice(0, 200), tag: d.channel_id, icon: d.author?.avatar_url ?? undefined });
         n.onclick = () => {
           window.focus();
           if (direct) setView({ kind: "home", dmId: d.channel_id });

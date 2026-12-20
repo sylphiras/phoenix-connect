@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  ExternalE2EEKeyProvider,
+  isE2EESupported,
   VideoPreset,
   Room,
   RoomEvent,
@@ -13,6 +15,7 @@ import { captureSpeech, extensionFor } from "./recorder";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/components/AppContext";
 import { api, ApiError } from "./api";
+import { callKeyFor } from "./e2ee";
 
 export interface VoiceSettings {
   inputId: string;
@@ -85,6 +88,8 @@ interface Voice {
   /** Live captions: you see what people say as text. */
   captions: boolean;
   toggleCaptions: () => void;
+  /** The call is end-to-end encrypted (DMs and group DMs with encryption on). */
+  encrypted: boolean;
 }
 
 const Ctx = createContext<Voice | null>(null);
@@ -113,6 +118,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [canSpeak, setCanSpeak] = useState(true);
   const [stage, setStage] = useState(false);
   const [moderator, setModerator] = useState(false);
+  const [encrypted, setEncrypted] = useState(false);
+  const live = useRef(state);
+  live.current = state;
   const audioBox = useRef<HTMLDivElement>(null);
   const pttDown = useRef(false);
 
@@ -138,7 +146,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     !!channelId && state.transcription.live_captions && Object.values(state.voice).some((v) => v.channel_id === channelId && v.self_captions);
   const micId = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack.id;
   useEffect(() => {
-    if (!room || !channelId || muted || !canSpeak || !someoneWantsCaptions || !micId) return;
+    // Encrypted calls never send audio to the server, so no captions there.
+    if (!room || !channelId || muted || !canSpeak || !someoneWantsCaptions || !micId || encrypted) return;
     const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
     if (!mic) return;
     return captureSpeech(mic, (blob, type) => {
@@ -150,7 +159,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         body: form,
       }).catch(() => {});
     });
-  }, [room, channelId, muted, canSpeak, someoneWantsCaptions, micId]);
+  }, [room, channelId, muted, canSpeak, someoneWantsCaptions, micId, encrypted]);
 
   const applyVolumes = useCallback(
     (r: Room, deaf: boolean, s: VoiceSettings) => {
@@ -168,6 +177,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     setScreen(false);
     setSpeaking(new Set());
     send("voice_state_update", { channel_id: null });
+    setEncrypted(false);
     if (r) await r.disconnect();
     if (audioBox.current) audioBox.current.innerHTML = "";
   }, [room, send]);
@@ -184,7 +194,21 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           `/channels/${cid}/voice`,
         );
         const s = loadSettings();
+        // Encrypted DMs get encrypted calls: media is encrypted in the browser with a key only
+        // the people in the chat have, so the media server can't hear or see anything.
+        const now = live.current;
+        const dm = now.dms[cid];
+        let e2ee: { keyProvider: ExternalE2EEKeyProvider; worker: Worker } | undefined;
+        if (dm?.e2ee && now.me) {
+          if (!isE2EESupported()) throw new Error("This browser can't join encrypted calls. Try a current Chrome, Edge, Firefox, or Safari.");
+          const others = Object.values(now.voice).some((v) => v.channel_id === cid && v.user_id !== now.me!.id);
+          const key = await callKeyFor(cid, now.me.id, others);
+          const keyProvider = new ExternalE2EEKeyProvider();
+          await keyProvider.setKey(key.slice().buffer);
+          e2ee = { keyProvider, worker: new Worker("/livekit-e2ee-worker.mjs", { type: "module" }) };
+        }
         const r = new Room({
+          ...(e2ee ? { e2ee } : {}),
           adaptiveStream: true,
           dynacast: true,
           audioCaptureDefaults: {
@@ -245,7 +269,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             setRoom((cur) => (cur === r ? null : cur));
             setChannelId((cur) => (cur === cid ? null : cur));
           });
+        if (e2ee) await (r as unknown as { setE2EEEnabled: (on: boolean) => Promise<void> }).setE2EEEnabled(true);
         await r.connect(livekitUrl(grant.url), grant.token);
+        setEncrypted(!!e2ee);
         await r.startAudio().catch(() => {});
         const startMuted = !grant.can_speak || s.pushToTalk;
         if (grant.can_speak) await r.localParticipant.setMicrophoneEnabled(!startMuted).catch((e) => setError(String(e.message ?? e)));
@@ -442,6 +468,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         raiseHand,
         setSuppress,
         captions,
+        encrypted,
         toggleCaptions: () => setCaptions((c) => !c),
       }}
     >
