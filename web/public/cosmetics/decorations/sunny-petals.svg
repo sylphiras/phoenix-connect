@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" ><style>
+.spin{transform-box:view-box;transform-origin:60px 60px;animation:spin 14s linear infinite}
+.spin-r{transform-box:view-box;transform-origin:60px 60px;animation:spin 18s linear infinite reverse}
+.bob{transform-box:fill-box;transform-origin:center;animation:bob 3s ease-in-out infinite}
+.tw{transform-box:fill-box;transform-origin:center;animation:tw 2.4s ease-in-out infinite}
+.pulse{transform-box:view-box;transform-origin:60px 60px;animation:pulse 2.8s ease-in-out infinite}
+.sway{transform-box:fill-box;animation:sway 3.2s ease-in-out infinite}
+.fall{animation:fall 6s linear infinite}
+.rise{animation:rise 5s linear infinite}
+.flick{transform-box:fill-box;transform-origin:50% 100%;animation:flick 1.1s ease-in-out infinite alternate}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes tw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.6)}}
+@keyframes pulse{50%{transform:scale(1.04);opacity:.75}}
+@keyframes sway{50%{transform:rotate(var(--s,6deg))}}
+@keyframes fall{0%{transform:translate(0,-14px);opacity:0}15%{opacity:1}100%{transform:translate(-10px,60px);opacity:0}}
+@keyframes rise{0%{transform:translateY(16px);opacity:0}20%{opacity:.9}100%{transform:translateY(-70px);opacity:0}}
+@keyframes flick{to{transform:scaleY(1.12) skewX(-3deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style><g class="spin" style="animation-duration:30s"><ellipse cx="60.0" cy="5.0" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(0 60.0 5.0)"/><ellipse cx="74.24" cy="6.87" rx="3.2" ry="7" fill="#facc15" transform="rotate(15 74.24 6.87)"/><ellipse cx="87.5" cy="12.37" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(30 87.5 12.37)"/><ellipse cx="98.89" cy="21.11" rx="3.2" ry="7" fill="#facc15" transform="rotate(45 98.89 21.11)"/><ellipse cx="107.63" cy="32.5" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(60 107.63 32.5)"/><ellipse cx="113.13" cy="45.76" rx="3.2" ry="7" fill="#facc15" transform="rotate(75 113.13 45.76)"/><ellipse cx="115.0" cy="60.0" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(90 115.0 60.0)"/><ellipse cx="113.13" cy="74.24" rx="3.2" ry="7" fill="#facc15" transform="rotate(105 113.13 74.24)"/><ellipse cx="107.63" cy="87.5" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(120 107.63 87.5)"/><ellipse cx="98.89" cy="98.89" rx="3.2" ry="7" fill="#facc15" transform="rotate(135 98.89 98.89)"/><ellipse cx="87.5" cy="107.63" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(150 87.5 107.63)"/><ellipse cx="74.24" cy="113.13" rx="3.2" ry="7" fill="#facc15" transform="rotate(165 74.24 113.13)"/><ellipse cx="60.0" cy="115.0" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(180 60.0 115.0)"/><ellipse cx="45.76" cy="113.13" rx="3.2" ry="7" fill="#facc15" transform="rotate(195 45.76 113.13)"/><ellipse cx="32.5" cy="107.63" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(210 32.5 107.63)"/><ellipse cx="21.11" cy="98.89" rx="3.2" ry="7" fill="#facc15" transform="rotate(225 21.11 98.89)"/><ellipse cx="12.37" cy="87.5" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(240 12.37 87.5)"/><ellipse cx="6.87" cy="74.24" rx="3.2" ry="7" fill="#facc15" transform="rotate(255 6.87 74.24)"/><ellipse cx="5.0" cy="60.0" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(270 5.0 60.0)"/><ellipse cx="6.87" cy="45.76" rx="3.2" ry="7" fill="#facc15" transform="rotate(285 6.87 45.76)"/><ellipse cx="12.37" cy="32.5" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(300 12.37 32.5)"/><ellipse cx="21.11" cy="21.11" rx="3.2" ry="7" fill="#facc15" transform="rotate(315 21.11 21.11)"/><ellipse cx="32.5" cy="12.37" rx="3.2" ry="7" fill="#f59e0b" transform="rotate(330 32.5 12.37)"/><ellipse cx="45.76" cy="6.87" rx="3.2" ry="7" fill="#facc15" transform="rotate(345 45.76 6.87)"/></g></svg>

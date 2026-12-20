@@ -123,7 +123,17 @@
     "send_gift": "Send gift for {price}",
     "pick_friend": "Pick a friend",
     "leaving": "Leaving {date}",
-    "preview": "Preview"
+    "preview": "Preview",
+    "search": "Search the Shop",
+    "filter": "Show",
+    "filters": {
+      "all": "Everything",
+      "owned": "Yours",
+      "free": "Free",
+      "paid": "To buy"
+    },
+    "none": "Nothing here matches.",
+    "count": "{count} items"
   },
   "gifts": {
     "title": "Gifts",

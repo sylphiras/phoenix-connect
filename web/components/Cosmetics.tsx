@@ -1,7 +1,8 @@
 "use client";
 
 // Phoenix Shop cosmetics: avatar decorations, profile effects, and nameplates, drawn in CSS
-// (see app/billing.css) or from an uploaded image, plus the Shop itself.
+// (see app/billing.css) or from an image (the original art in public/cosmetics, or one staff
+// upload), plus the Shop itself.
 
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
@@ -37,11 +38,29 @@ export function ProfileEffect({ user }: { user: User }) {
   );
 }
 
-/** Class for a member-list row wearing a nameplate. */
+/** Class for a member-list or DM row wearing a nameplate. */
 export function nameplateClass(user: User | null | undefined): string {
   const n = user?.cosmetics?.nameplate;
   return n ? `nameplate plate-${n.style}` : "";
 }
+
+/** Inline style for a nameplate drawn from an image. Pair with nameplateClass. */
+export function nameplateStyle(user: User | null | undefined): React.CSSProperties | undefined {
+  const url = user?.cosmetics?.nameplate?.asset_url;
+  return url ? { backgroundImage: `url("${url.replace(/["\\]/g, "")}")` } : undefined;
+}
+
+/** Banner art for the Shop's collections, keyed by collection name. */
+const COLLECTION_ART: Record<string, string> = {
+  "Phoenix Basics": "phoenix-basics",
+  "Phoenix Rising": "phoenix-rising",
+  "Night Garden": "night-garden",
+  Starfall: "starfall",
+  "Ocean Drift": "ocean-drift",
+  Critters: "critters",
+  Seasons: "seasons",
+  Arcade: "arcade",
+};
 
 interface ShopItem {
   id: string;
@@ -66,6 +85,7 @@ interface ShopData {
 }
 
 const KINDS: ShopItem["kind"][] = ["avatar_decoration", "profile_effect", "nameplate"];
+type Filter = "all" | "owned" | "free" | "paid";
 
 function errText(e: unknown) {
   return e instanceof ApiError || e instanceof Error ? e.message : String(e);
@@ -85,7 +105,7 @@ function ItemPreview({ item, me }: { item: ShopItem; me: User }) {
     );
   }
   return (
-    <span className={`shop-plate-preview nameplate plate-${item.style}`}>
+    <span className={`shop-plate-preview nameplate plate-${item.style}`} style={item.asset_url ? { backgroundImage: `url("${item.asset_url}")` } : undefined}>
       <Avatar user={me} size={24} /> <span className="truncate">{displayName(me)}</span>
     </span>
   );
@@ -98,6 +118,9 @@ export function ShopSection() {
   const [data, setData] = useState<ShopData | null>(null);
   const [error, setError] = useState("");
   const [gifting, setGifting] = useState<ShopItem | null>(null);
+  const [kind, setKind] = useState<ShopItem["kind"]>("avatar_decoration");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const load = () =>
     api<ShopData>("GET", "/shop")
       .then(setData)
@@ -139,54 +162,102 @@ export function ShopSection() {
       <p className="muted small">{t("billing.shop.hint")}</p>
       {payments?.test_mode && <p className="notice small">{t("billing.common.test_mode")}</p>}
       {error && <p className="error">{error}</p>}
-      {KINDS.map((kind) => {
-        const items = (data?.items ?? []).filter((i) => i.kind === kind);
-        if (items.length === 0) return null;
-        return (
-          <section key={kind} className="settings-group-box">
-            <h2>{t(`billing.shop.kinds.${kind}`)}</h2>
-            <ul className="shop-grid">
-              {items.map((item) => {
-                const wearing = data?.equipped[kind] === item.id;
-                return (
-                  <li key={item.id} className={`shop-item ${wearing ? "wearing" : ""}`}>
-                    <div className="shop-item-preview">
-                      <ItemPreview item={item} me={me} />
-                    </div>
-                    <strong>{item.name}</strong>
-                    {item.description && <span className="muted small">{item.description}</span>}
-                    {item.collection && <span className="shop-collection small">{item.collection}</span>}
-                    {item.available_until && (
-                      <span className="muted small">{t("billing.shop.leaving", { date: new Date(item.available_until).toLocaleDateString(locale) })}</span>
-                    )}
-                    <div className="row shop-item-actions">
-                      {item.owned ? (
-                        wearing ? (
-                          <button onClick={() => wear(null, kind)}>{t("billing.shop.take_off")}</button>
-                        ) : (
-                          <button className="primary" onClick={() => wear(item, kind)}>
-                            {t("billing.shop.wear")}
-                          </button>
-                        )
-                      ) : (
-                        <button className="primary" onClick={() => buy(item)}>
-                          {t("billing.common.buy_for", { price: price(item.price_cents) })}
-                        </button>
-                      )}
-                      {item.price_cents > 0 && data?.payments_enabled && item.on_sale && (
-                        <button className="icon-button" onClick={() => setGifting(item)} aria-label={t("billing.shop.gift_to")} title={t("billing.shop.gift_to")}>
-                          <Gift />
-                        </button>
-                      )}
-                    </div>
-                    {item.price_cents === 0 && <span className="shop-free small">{t("billing.common.free")}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+      <div className="shop-toolbar">
+        <div className="shop-tabs" role="tablist" aria-label={t("billing.shop.title")}>
+          {KINDS.map((k) => (
+            <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
+              {t(`billing.shop.kinds.${k}`)}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          className="shop-search"
+          placeholder={t("billing.shop.search")}
+          aria-label={t("billing.shop.search")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select aria-label={t("billing.shop.filter")} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          {(["all", "owned", "free", "paid"] as Filter[]).map((f) => (
+            <option key={f} value={f}>
+              {t(`billing.shop.filters.${f}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {(() => {
+        const q = query.trim().toLowerCase();
+        const items = (data?.items ?? []).filter(
+          (i) =>
+            i.kind === kind &&
+            (!q || `${i.name} ${i.description ?? ""} ${i.collection ?? ""}`.toLowerCase().includes(q)) &&
+            (filter === "all" ||
+              (filter === "owned" && i.owned) ||
+              (filter === "free" && i.price_cents === 0) ||
+              (filter === "paid" && i.price_cents > 0)),
         );
-      })}
+        if (data && items.length === 0) return <p className="muted">{t("billing.shop.none")}</p>;
+        // Group by collection, keeping the catalog's order.
+        const groups: { name: string; items: ShopItem[] }[] = [];
+        for (const i of items) {
+          const name = i.collection ?? "";
+          const g = groups.find((x) => x.name === name);
+          if (g) g.items.push(i);
+          else groups.push({ name, items: [i] });
+        }
+        return groups.map((g) => {
+          const art = COLLECTION_ART[g.name];
+          return (
+            <section key={g.name} className="settings-group-box shop-collection-box">
+              {g.name && (
+                <header className="shop-banner" style={art ? { backgroundImage: `url("/cosmetics/banners/${art}.svg")` } : undefined}>
+                  <h2>{g.name}</h2>
+                  <span className="small">{t("billing.shop.count", { count: g.items.length })}</span>
+                </header>
+              )}
+              <ul className="shop-grid">
+                {g.items.map((item) => {
+                  const wearing = data?.equipped[kind] === item.id;
+                  return (
+                    <li key={item.id} className={`shop-item ${wearing ? "wearing" : ""}`}>
+                      <div className="shop-item-preview">
+                        <ItemPreview item={item} me={me} />
+                      </div>
+                      <strong>{item.name}</strong>
+                      {item.description && <span className="muted small">{item.description}</span>}
+                      {item.available_until && (
+                        <span className="muted small">{t("billing.shop.leaving", { date: new Date(item.available_until).toLocaleDateString(locale) })}</span>
+                      )}
+                      <div className="row shop-item-actions">
+                        {item.owned ? (
+                          wearing ? (
+                            <button onClick={() => wear(null, kind)}>{t("billing.shop.take_off")}</button>
+                          ) : (
+                            <button className="primary" onClick={() => wear(item, kind)}>
+                              {t("billing.shop.wear")}
+                            </button>
+                          )
+                        ) : (
+                          <button className="primary" onClick={() => buy(item)}>
+                            {t("billing.common.buy_for", { price: price(item.price_cents) })}
+                          </button>
+                        )}
+                        {item.price_cents > 0 && data?.payments_enabled && item.on_sale && (
+                          <button className="icon-button" onClick={() => setGifting(item)} aria-label={t("billing.shop.gift_to")} title={t("billing.shop.gift_to")}>
+                            <Gift />
+                          </button>
+                        )}
+                      </div>
+                      {item.price_cents === 0 && <span className="shop-free small">{t("billing.common.free")}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        });
+      })()}
       {gifting && (
         <GiftModal
           title={gifting.name}

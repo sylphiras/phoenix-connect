@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 import { displayName, timedOut, type Member, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
-import { nameplateClass } from "./Cosmetics";
+import { nameplateClass, nameplateStyle } from "./Cosmetics";
 import { useProfile } from "./Profile";
 import { ActivityLine } from "./Activity";
 import { Crown, Hourglass } from "lucide-react";
@@ -55,7 +55,7 @@ export function MemberList({ server }: { server: Server }) {
           </h3>
           <ul>
             {g.items.map((m) => (
-              <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""} ${nameplateClass(m.user)}`}>
+              <li key={m.user.id} className={`member ${g.status(m) === "offline" ? "offline" : ""} ${nameplateClass(m.user)}`} style={nameplateStyle(m.user)}>
                 <button className="member-button" onClick={(e) => openProfile(m.user, { x: e.currentTarget.getBoundingClientRect().left - 316, y: e.currentTarget.getBoundingClientRect().top }, server)}>
                 <Avatar user={m.user} size={32} status={g.status(m)} />
                 <span className="member-names">

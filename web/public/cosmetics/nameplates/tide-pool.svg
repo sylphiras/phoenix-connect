@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 44" preserveAspectRatio="xMidYMid slice"><style>
+.spin{transform-box:view-box;transform-origin:60px 60px;animation:spin 14s linear infinite}
+.spin-r{transform-box:view-box;transform-origin:60px 60px;animation:spin 18s linear infinite reverse}
+.bob{transform-box:fill-box;transform-origin:center;animation:bob 3s ease-in-out infinite}
+.tw{transform-box:fill-box;transform-origin:center;animation:tw 2.4s ease-in-out infinite}
+.pulse{transform-box:view-box;transform-origin:60px 60px;animation:pulse 2.8s ease-in-out infinite}
+.sway{transform-box:fill-box;animation:sway 3.2s ease-in-out infinite}
+.fall{animation:fall 6s linear infinite}
+.rise{animation:rise 5s linear infinite}
+.flick{transform-box:fill-box;transform-origin:50% 100%;animation:flick 1.1s ease-in-out infinite alternate}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes tw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.6)}}
+@keyframes pulse{50%{transform:scale(1.04);opacity:.75}}
+@keyframes sway{50%{transform:rotate(var(--s,6deg))}}
+@keyframes fall{0%{transform:translate(0,-14px);opacity:0}15%{opacity:1}100%{transform:translate(-10px,60px);opacity:0}}
+@keyframes rise{0%{transform:translateY(16px);opacity:0}20%{opacity:.9}100%{transform:translateY(-70px);opacity:0}}
+@keyframes flick{to{transform:scaleY(1.12) skewX(-3deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style><defs><linearGradient id="bg" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#0284c7" stop-opacity=".1"/></linearGradient></defs><rect width="300" height="44" fill="url(#bg)"/><g class="bob" style="animation-duration:4s"><path d="M0 44 L0 30.0 L6 31.0 L12 31.9 L18 32.5 L24 32.9 L30 33.0 L36 32.7 L42 32.2 L48 31.4 L54 30.4 L60 29.4 L66 28.5 L72 27.7 L78 27.2 L84 27.0 L90 27.1 L96 27.6 L102 28.3 L108 29.2 L114 30.2 L120 31.1 L126 32.0 L132 32.6 L138 32.9 L144 33.0 L150 32.7 L156 32.1 L162 31.2 L168 30.3 L174 29.3 L180 28.4 L186 27.6 L192 27.2 L198 27.0 L204 27.2 L210 27.7 L216 28.4 L222 29.3 L228 30.3 L234 31.3 L240 32.1 L246 32.7 L252 33.0 L258 32.9 L264 32.6 L270 32.0 L276 31.1 L282 30.1 L288 29.1 L294 28.2 L300 27.5 L300 44Z" fill="#0e7490" opacity=".45"/></g><g class="bob" style="animation-duration:5s;animation-delay:-2s"><path d="M0 44 L0 38.3 L6 37.8 L12 37.1 L18 36.4 L24 35.5 L30 34.7 L36 34.1 L42 33.7 L48 33.5 L54 33.6 L60 34.0 L66 34.6 L72 35.3 L78 36.1 L84 36.9 L90 37.6 L96 38.2 L102 38.5 L108 38.5 L114 38.2 L120 37.7 L126 37.0 L132 36.2 L138 35.4 L144 34.6 L150 34.0 L156 33.6 L162 33.5 L168 33.6 L174 34.0 L180 34.7 L186 35.4 L192 36.3 L198 37.1 L204 37.7 L210 38.2 L216 38.5 L222 38.5 L228 38.2 L234 37.6 L240 36.9 L246 36.1 L252 35.3 L258 34.5 L264 34.0 L270 33.6 L276 33.5 L282 33.7 L288 34.1 L294 34.8 L300 35.5 L300 44Z" fill="#155e75" opacity=".55"/></g></svg>
