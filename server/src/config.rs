@@ -21,6 +21,7 @@ pub struct Config {
     /// Connected accounts: `[connections.github] client_id = "..." client_secret = "..."`.
     /// A service shows up in settings once it has a client id (Steam: `enabled = true`).
     pub connections: std::collections::HashMap<String, ConnectionProvider>,
+    pub developers: DevelopersConfig,
     pub payments: PaymentsConfig,
 }
 
@@ -51,6 +52,19 @@ pub struct CdnConfig {
     /// Origin of a pull-through CDN in front of this server, e.g. `https://cdn.example.com`.
     /// Attachment and media-proxy links point there instead of at the API. Empty means no CDN.
     pub url: String,
+}
+
+/// Bots, apps, and outgoing requests to developers' servers.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct DevelopersConfig {
+    /// Let interactions endpoints and outgoing webhooks point at private addresses (localhost, LAN).
+    /// Handy when your bots run on the same machine; leave off on a public instance.
+    pub allow_private_endpoints: bool,
+    /// Where the Discord importer reads servers from. Leave empty for https://discord.com/api/v10.
+    pub discord_api_url: String,
+    /// Where it downloads emoji, icons, avatars and files from. Empty means https://cdn.discordapp.com.
+    pub discord_cdn_url: String,
 }
 
 /// Phoenix Plus, Flares, the Phoenix Shop, donations, and the creator and app marketplace.
@@ -278,6 +292,7 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
+            developers: DevelopersConfig::default(),
             cluster: ClusterConfig::default(),
             cdn: CdnConfig::default(),
             connections: Default::default(),
@@ -367,6 +382,15 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_UPLOADS") {
             cfg.storage.path = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DISCORD_API_URL") {
+            cfg.developers.discord_api_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DISCORD_CDN_URL") {
+            cfg.developers.discord_cdn_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_ALLOW_PRIVATE_ENDPOINTS") {
+            cfg.developers.allow_private_endpoints = matches!(v.as_str(), "1" | "true" | "yes");
         }
         if let Ok(v) = std::env::var("PHOENIX_VALKEY_URL") {
             cfg.cluster.valkey_url = v;

@@ -304,7 +304,10 @@ export interface Embed {
   timestamp?: string;
 }
 
-export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, AUTOMOD_ALERT: 24 } as const;
+export const MessageType = { DEFAULT: 0, PIN: 6, MEMBER_JOIN: 7, COMMAND_REPLY: 20, AUTOMOD_ALERT: 24 } as const;
+
+/** A regular chat message (including an app's reply to a command), not a system notice. */
+export const isChat = (m: { type?: number }) => (m.type ?? 0) === 0 || m.type === MessageType.COMMAND_REPLY;
 
 export interface Message {
   id: Id;
@@ -332,6 +335,169 @@ export interface Message {
   flags?: number;
   sticker_items?: StickerItem[];
   webhook_id?: Id;
+  /** Copied from Discord by the server importer. */
+  imported?: boolean;
+  /** Buttons and select menus sent by an app. */
+  components?: ActionRow[];
+  /** The app that sent the message. */
+  application_id?: Id;
+  /** The command this message answers. */
+  interaction_metadata?: { id: Id; type: number; name: string | null; user?: User | null };
+}
+
+/** Message flags. */
+export const MessageFlags = {
+  EPHEMERAL: 1 << 6,
+  LOADING: 1 << 7,
+} as const;
+
+export interface ComponentEmoji {
+  id?: Id;
+  name?: string;
+  animated?: boolean;
+}
+
+export interface MessageComponent {
+  type: number;
+  custom_id?: string;
+  /** Buttons: 1 primary, 2 secondary, 3 success, 4 danger, 5 link. */
+  style?: number;
+  label?: string;
+  emoji?: ComponentEmoji;
+  url?: string;
+  disabled?: boolean;
+  placeholder?: string;
+  min_values?: number;
+  max_values?: number;
+  options?: { label: string; value: string; description?: string; emoji?: ComponentEmoji; default?: boolean }[];
+  channel_types?: number[];
+  /** Text inputs in modals. */
+  min_length?: number;
+  max_length?: number;
+  required?: boolean;
+  value?: string;
+}
+
+export interface ActionRow {
+  type: 1;
+  components: MessageComponent[];
+}
+
+export const ComponentType = {
+  ACTION_ROW: 1,
+  BUTTON: 2,
+  STRING_SELECT: 3,
+  TEXT_INPUT: 4,
+  USER_SELECT: 5,
+  ROLE_SELECT: 6,
+  MENTIONABLE_SELECT: 7,
+  CHANNEL_SELECT: 8,
+} as const;
+
+export interface CommandOption {
+  type: number;
+  name: string;
+  description: string;
+  required?: boolean;
+  choices?: { name: string; value: string | number }[];
+  options?: CommandOption[];
+  channel_types?: number[];
+  min_value?: number;
+  max_value?: number;
+  min_length?: number;
+  max_length?: number;
+  autocomplete?: boolean;
+}
+
+export const OptionType = {
+  SUB_COMMAND: 1,
+  SUB_COMMAND_GROUP: 2,
+  STRING: 3,
+  INTEGER: 4,
+  BOOLEAN: 5,
+  USER: 6,
+  CHANNEL: 7,
+  ROLE: 8,
+  MENTIONABLE: 9,
+  NUMBER: 10,
+  ATTACHMENT: 11,
+} as const;
+
+export interface ApplicationCommand {
+  id: Id;
+  application_id: Id;
+  guild_id?: Id;
+  /** 1 slash, 2 user, 3 message. */
+  type: number;
+  name: string;
+  description: string;
+  options: CommandOption[];
+  default_member_permissions: string | null;
+  dm_permission: boolean;
+  nsfw: boolean;
+  version: string;
+}
+
+export interface AppInfo {
+  id: Id;
+  name: string;
+  description: string;
+  icon_url: string | null;
+  bot_public: boolean;
+  flags: number;
+  verify_key: string;
+  bot?: User | null;
+  /** 0: can be added to servers. 1: can be added to people's accounts. */
+  integration_types?: number[];
+}
+
+/** An app as its owner sees it in the developer portal. */
+export interface OwnedApp extends AppInfo {
+  owner: User | null;
+  has_bot_token: boolean;
+  interactions_endpoint_url: string | null;
+  redirect_uris: string[];
+  install_params: { scopes: string[]; permissions: string };
+  approximate_guild_count: number;
+  approximate_user_install_count?: number;
+  has_client_secret?: boolean;
+  created_at: string;
+  online: boolean;
+}
+
+/** An app in the App Directory. */
+export interface DirectoryApp extends AppInfo {
+  summary: string;
+  category: string | null;
+  tags: string[];
+  server_count: number;
+  user_count: number;
+  can_add_to_server: boolean;
+  can_add_to_account: boolean;
+  permissions: string;
+  details?: string | null;
+  website_url?: string | null;
+  support_url?: string | null;
+  privacy_url?: string | null;
+  terms_url?: string | null;
+  commands?: { type: number; name: string; description: string; integration_types: number[] }[];
+}
+
+/** An app's own directory listing, as its developer edits it. */
+export interface DirectoryListing {
+  listed: boolean;
+  hidden_by_staff: boolean;
+  summary: string;
+  details: string | null;
+  category: string | null;
+  tags: string[];
+  website_url: string | null;
+  support_url: string | null;
+  privacy_url: string | null;
+  terms_url: string | null;
+  server_count: number;
+  user_count: number;
+  categories: string[];
 }
 
 export interface StickerItem {
@@ -485,6 +651,7 @@ export const Perm = {
   MANAGE_EXPRESSIONS: 1n << 30n,
   MANAGE_WEBHOOKS: 1n << 29n,
   USE_SOUNDBOARD: 1n << 42n,
+  USE_EXTERNAL_APPS: 1n << 50n,
   MENTION_EVERYONE: 1n << 17n,
   CHANGE_NICKNAME: 1n << 26n,
   MANAGE_NICKNAMES: 1n << 27n,

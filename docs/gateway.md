@@ -5,7 +5,7 @@ Connect a WebSocket to `/gateway`. Every frame is JSON: `{ "op": string, "d": an
 | Direction | op | Payload |
 |---|---|---|
 | server → client | `hello` | `{ heartbeat_interval }` in ms |
-| client → server | `identify` | `{ token, shard? }`, within 10 seconds. `shard: [shard_id, num_shards]` splits a big bot's servers across connections (see [scaling](scaling.md#2-gateway-sharding-for-big-bots)) |
+| client → server | `identify` | `{ token, shard? }`, within 10 seconds. Bots send `Bot <token>` (see [bots.md](bots.md)). `shard: [shard_id, num_shards]` splits a big bot's servers across connections (see [scaling](scaling.md#2-gateway-sharding-for-big-bots)) |
 | client → server | `heartbeat` | none; send every `heartbeat_interval` |
 | server → client | `heartbeat_ack` | none |
 | client → server | `presence_update` | `{ status: "online" \| "idle" \| "dnd" \| "invisible" }` |
@@ -32,6 +32,11 @@ A bad token closes the socket with code `4004`; an invalid shard with `4010`. Mi
 | `SERVER_STICKERS_UPDATE` | A server's stickers changed: `server_id`, `stickers` (the full list) |
 | `SOUNDBOARD_SOUNDS_UPDATE` | A server's soundboard sounds changed: `server_id`, `sounds` (the full list) |
 | `VOICE_CHANNEL_EFFECT_SEND` | Someone in your voice channel played a soundboard sound: `channel_id`, `guild_id`, `user_id`, `sound_id` (`default:*` for Phoenix's built-in sounds, played by the client), `sound_volume`, `sound_url`, `sound_name`, `emoji`, `entrance` |
+| `INTERACTION_CREATE` | (Bots) someone ran a command, clicked a component, or submitted a modal. See [bots.md](bots.md) |
+| `INTERACTION_SUCCESS` / `INTERACTION_FAILURE` | (You) the app answered your interaction, or didn't: `id`, `nonce`, and `message` on failure |
+| `INTERACTION_MODAL_CREATE` | (You) an app opened a form: `id`, `nonce`, `channel_id`, `application`, `custom_id`, `title`, `components` |
+| `APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE` | (You) autocomplete choices: `nonce`, `choices` |
+| `APPLICATION_COMMAND_PERMISSIONS_UPDATE` | An app's commands changed in a server: `application_id`, `guild_id` (refetch `/channels/{id}/application-commands`) |
 | `WEBHOOKS_UPDATE` | A webhook in a server was created, changed, or deleted: `guild_id`, `channel_id` |
 | `THREAD_CREATE` / `THREAD_UPDATE` / `THREAD_DELETE` | Threads and forum posts you can see (a channel object with `thread_metadata`). Archived threads still get `THREAD_UPDATE` |
 | `THREAD_MEMBERS_UPDATE` | You joined or left a thread: `id`, `server_id`, `joined` |

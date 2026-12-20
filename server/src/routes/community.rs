@@ -486,6 +486,7 @@ pub async fn join(
     user: AuthUser,
     Path(server_id): Path<String>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let sid = id(&server_id)?;
     let s = models::load_server(&state.db, sid)
         .await?

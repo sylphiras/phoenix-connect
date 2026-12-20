@@ -75,7 +75,32 @@ pub async fn list(
         v
     };
     models::hydrate_messages(&state, &mut msgs, user.id).await?;
+    redact_for(&state, &user, &mut msgs).await;
     Ok(Json(msgs))
+}
+
+/// Bots without the Message Content intent get messages without their text (see apps::redact_for_bot).
+pub async fn redact_for(state: &AppState, user: &AuthUser, msgs: &mut [models::Message]) {
+    if !user.bot || super::apps::has_message_content(state, user.id).await {
+        return;
+    }
+    for m in msgs.iter_mut() {
+        let dm = m.server_id.is_none() && sqlx::query_as::<_, (Option<u64>,)>("SELECT server_id FROM channels WHERE id = ?")
+            .bind(m.channel_id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|(s,)| s.is_none());
+        if m.author_id == user.id || dm || m.mentions.iter().any(|u| *u == user.id.to_string()) {
+            continue;
+        }
+        m.content.clear();
+        m.embeds.clear();
+        m.attachments.clear();
+        m.components = None;
+        m.poll = None;
+    }
 }
 
 pub async fn get(
@@ -86,11 +111,12 @@ pub async fn get(
     let (cid, mid) = (id(&channel_id)?, id(&message_id)?);
     let (_, p) = visible_channel(&state, cid, user.id).await?;
     perms::require(p, perms::READ_MESSAGE_HISTORY, "read message history")?;
-    Ok(Json(
-        models::load_message(&state, cid, mid, user.id)
-            .await?
-            .ok_or(ApiError::NotFound("Message"))?,
-    ))
+    let mut m = [models::load_message(&state, cid, mid, user.id)
+        .await?
+        .ok_or(ApiError::NotFound("Message"))?];
+    redact_for(&state, &user, &mut m).await;
+    let [m] = m;
+    Ok(Json(m))
 }
 
 #[derive(Deserialize)]
@@ -115,6 +141,10 @@ pub struct CreateMessage {
     /// Send a sticker (one per message) from any server you're in.
     #[serde(default)]
     sticker_ids: Vec<String>,
+    /// Bots only: rich embeds (Discord's shape).
+    embeds: Option<Vec<super::webhooks::InEmbed>>,
+    /// Bots only: buttons and select menus (Discord's shape).
+    components: Option<Value>,
 }
 
 pub async fn create(
@@ -175,7 +205,20 @@ pub async fn create(
             _ => return Err(ApiError::bad("Record the voice message again: the audio is missing its length.")),
         }
     }
-    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() && sticker.is_none() {
+    if (body.embeds.as_ref().is_some_and(|e| !e.is_empty()) || body.components.as_ref().is_some_and(|c| !c.is_null())) && !user.bot {
+        return Err(ApiError::bad("Only bots can send embeds and components."));
+    }
+    let bot_parts = if user.bot {
+        let c = super::interactions::clean_app_message(
+            &state,
+            super::interactions::AppMessage { content: None, embeds: body.embeds, components: body.components, flags: 0, allowed_mentions: None },
+            false,
+        )?;
+        (c.embeds.flatten(), c.components.flatten())
+    } else {
+        (None, None)
+    };
+    if content.trim().is_empty() && attachment_ids.is_empty() && poll.is_none() && forward.is_none() && sticker.is_none() && bot_parts.0.is_none() && bot_parts.1.is_none() {
         return Err(ApiError::bad("Messages can't be empty."));
     }
     for aid in &attachment_ids {
@@ -254,12 +297,15 @@ pub async fn create(
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
     let mid = state.id();
     // A message that's only a GIF link shows the GIF right away (see embeds::instant_embeds).
-    let instant = if state.cfg.embeds.enabled {
+    let has_rich = bot_parts.0.is_some();
+    let instant = if has_rich {
+        bot_parts.0.clone()
+    } else if state.cfg.embeds.enabled {
         crate::embeds::instant_embeds(&content)
     } else {
         None
     };
-    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, embeds, sticker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, mentions, forward, flags, embeds, sticker, components, application_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(cid)
         .bind(user.id)
@@ -270,6 +316,8 @@ pub async fn create(
         .bind(flags)
         .bind(instant)
         .bind(sticker)
+        .bind(&bot_parts.1)
+        .bind(user.bot.then_some(user.id))
         .execute(&state.db)
         .await?;
     if let Some(p) = &poll {
@@ -303,14 +351,21 @@ pub async fn create(
     if flags != 0 {
         crate::transcribe::spawn_voice_message(state.clone(), cid, mid, attachment_ids[0], target.clone());
     }
-    crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    if !has_rich {
+        crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    }
     super::reading::after_send(state.clone(), ch, mid, user.id, mentions);
     Ok(Json(payload))
 }
 
 #[derive(Deserialize)]
 pub struct EditMessage {
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
+    /// Bots only.
+    embeds: Option<Vec<super::webhooks::InEmbed>>,
+    /// Bots only.
+    components: Option<Value>,
 }
 
 pub async fn edit(
@@ -331,8 +386,24 @@ pub async fn edit(
         return Err(ApiError::bad("Voice messages can't be edited."));
     }
     perms::require(p, perms::SEND_MESSAGES, "edit messages here")?;
-    let content = body.content.trim_end().to_owned();
-    if content.trim().is_empty() && msg.attachments.is_empty() {
+    if (body.embeds.is_some() || body.components.is_some()) && !user.bot {
+        return Err(ApiError::bad("Only bots can send embeds and components."));
+    }
+    let bot_parts = if user.bot {
+        let c = super::interactions::clean_app_message(
+            &state,
+            super::interactions::AppMessage { content: None, embeds: body.embeds, components: body.components, flags: 0, allowed_mentions: None },
+            false,
+        )?;
+        Some((c.embeds, c.components))
+    } else {
+        None
+    };
+    let content = body.content.as_deref().map(|c| c.trim_end().to_owned()).unwrap_or_else(|| msg.content.clone());
+    let keeps_rich = bot_parts.as_ref().is_some_and(|(e, c)| {
+        e.as_ref().map_or(msg.embeds_json.is_some(), Option::is_some) || c.as_ref().map_or(msg.components_json.is_some(), Option::is_some)
+    });
+    if content.trim().is_empty() && msg.attachments.is_empty() && !keeps_rich {
         return Err(ApiError::bad(
             "Messages can't be empty. Delete the message instead.",
         ));
@@ -356,9 +427,21 @@ pub async fn edit(
     }
     let mentions_json =
         (!super::reading::is_empty(&mentions)).then(|| serde_json::to_string(&mentions).unwrap());
-    sqlx::query("UPDATE messages SET content = ?, mentions = ?, embeds = NULL, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
+    // A bot's own embeds and components stay unless it sends new ones; link previews are redone.
+    let (embeds, components, rich) = match &bot_parts {
+        Some((e, c)) => {
+            let e = e.clone().unwrap_or(msg.embeds_json.clone().filter(|_| msg.embeds.iter().any(|x| x.kind == "rich")));
+            let c = c.clone().unwrap_or(msg.components_json.clone());
+            let rich = e.is_some();
+            (e, c, rich)
+        }
+        None => (None, None, false),
+    };
+    sqlx::query("UPDATE messages SET content = ?, mentions = ?, embeds = ?, components = ?, edited_at = CURRENT_TIMESTAMP(3) WHERE id = ?")
         .bind(&content)
         .bind(mentions_json)
+        .bind(embeds)
+        .bind(components)
         .bind(mid)
         .execute(&state.db)
         .await?;
@@ -370,7 +453,9 @@ pub async fn edit(
     state
         .gateway
         .dispatch(target.clone(), "MESSAGE_UPDATE", &msg);
-    crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    if !rich {
+        crate::embeds::spawn_for_message(state.clone(), cid, mid, content, target);
+    }
     Ok(Json(msg))
 }
 

@@ -39,7 +39,10 @@ pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
 pub const CREATE_PRIVATE_THREADS: u64 = 1 << 36;
 pub const SEND_MESSAGES_IN_THREADS: u64 = 1 << 38;
 
-pub const ALL: u64 = (1 << 45) - 1;
+/// Apps people added to their own account can post publicly here (otherwise only they see the answer).
+pub const USE_EXTERNAL_APPS: u64 = 1 << 50;
+
+pub const ALL: u64 = ((1 << 45) - 1) | USE_EXTERNAL_APPS;
 
 /// Permissions that a server's "moderators need 2FA" rule takes away from people without 2FA.
 pub const ELEVATED: u64 = KICK_MEMBERS
@@ -133,7 +136,8 @@ pub const DEFAULT_EVERYONE: u64 = CREATE_INVITE
     | CHANGE_NICKNAME
     | CREATE_PUBLIC_THREADS
     | CREATE_PRIVATE_THREADS
-    | SEND_MESSAGES_IN_THREADS;
+    | SEND_MESSAGES_IN_THREADS
+    | USE_EXTERNAL_APPS;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Overwrite {

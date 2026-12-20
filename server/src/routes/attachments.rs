@@ -218,21 +218,79 @@ async fn store(
     let Some((filename, size, sha256, md5, head)) = saved else {
         return Err(ApiError::bad("Add a file in the `file` field."));
     };
+    let file = Saved { aid, cid, filename, size, sha256, md5, head, description, duration, waveform };
+    finish(state, user.id, file, &tmp_path, &final_path).await
+}
+
+struct Saved {
+    aid: u64,
+    cid: u64,
+    filename: String,
+    size: u64,
+    sha256: Vec<u8>,
+    md5: Vec<u8>,
+    head: Vec<u8>,
+    description: Option<String>,
+    duration: Option<f32>,
+    waveform: Option<String>,
+}
+
+/// Save a file that is already in memory (the Discord importer's downloads). `cid` 0 is profile
+/// and server media. Returns the attachment id.
+pub async fn store_bytes(
+    state: &AppState,
+    uploader_id: u64,
+    cid: u64,
+    filename: &str,
+    bytes: &[u8],
+    description: Option<String>,
+) -> ApiResult<u64> {
+    let aid = state.id();
+    tokio::fs::create_dir_all(&state.cfg.storage.path)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let final_path = file_path(state, aid);
+    let tmp_path = final_path.with_extension("part");
+    tokio::fs::write(&tmp_path, bytes).await.map_err(anyhow::Error::from)?;
+    let file = Saved {
+        aid,
+        cid,
+        filename: clean_filename(filename),
+        size: bytes.len() as u64,
+        sha256: Sha256::digest(bytes).to_vec(),
+        md5: Md5::digest(bytes).to_vec(),
+        head: bytes[..bytes.len().min(8192)].to_vec(),
+        description: description.map(|d| d.chars().take(1024).collect()),
+        duration: None,
+        waveform: None,
+    };
+    finish(state, uploader_id, file, &tmp_path, &final_path).await
+}
+
+/// Check a written file against the hash lists, work out its type, and record it.
+async fn finish(
+    state: &AppState,
+    uploader_id: u64,
+    f: Saved,
+    tmp_path: &std::path::Path,
+    final_path: &std::path::Path,
+) -> ApiResult<u64> {
+    let Saved { aid, cid, filename, size, sha256, md5, head, description, duration, waveform } = f;
     if size == 0 {
-        let _ = tokio::fs::remove_file(&tmp_path).await;
+        let _ = tokio::fs::remove_file(tmp_path).await;
         return Err(ApiError::bad("That file is empty."));
     }
 
     // Safety check against known abuse-material hash lists.
     if state.blocked_hashes.contains(&sha256) || state.blocked_hashes.contains(&md5) {
-        let _ = tokio::fs::remove_file(&tmp_path).await;
+        let _ = tokio::fs::remove_file(tmp_path).await;
         tracing::warn!(
-            user = user.id,
+            user = uploader_id,
             "upload blocked: matched a known abuse-material hash"
         );
         sqlx::query("INSERT INTO reports (id, reporter_id, target_type, target_id, reason, details) VALUES (?, 0, 'user', ?, 'csam', ?)")
             .bind(state.id())
-            .bind(user.id)
+            .bind(uploader_id)
             .bind(format!("Automatic: upload matched hash list (sha256 {})", hex::encode(&sha256)))
             .execute(&state.db)
             .await?;
@@ -258,7 +316,7 @@ async fn store(
     };
     let audio = content_type.starts_with("audio/") || content_type == "video/webm" || content_type == "video/mp4";
     let (duration, waveform) = if audio { (duration, waveform) } else { (None, None) };
-    tokio::fs::rename(&tmp_path, &final_path)
+    tokio::fs::rename(tmp_path, final_path)
         .await
         .map_err(anyhow::Error::from)?;
     sqlx::query(
@@ -267,7 +325,7 @@ async fn store(
     )
     .bind(aid)
     .bind(cid)
-    .bind(user.id)
+    .bind(uploader_id)
     .bind(&filename)
     .bind(&content_type)
     .bind(size)

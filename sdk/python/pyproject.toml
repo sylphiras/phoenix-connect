@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phoenix-connect"
+version = "0.1.0"
+description = "Official Python SDK for Phoenix Connect bots and apps: REST, gateway, slash commands, components, and interactions."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["aiohttp>=3.9"]
+keywords = ["phoenix-connect", "bot", "chat", "slash-commands", "sdk"]
+
+[project.optional-dependencies]
+# Only needed to receive interactions over HTTP (signature checks).
+http = ["cryptography>=41"]
+
+[tool.setuptools]
+packages = ["phoenix_connect"]

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { ChannelType, displayName, has, MessageType, Perm, timedOut, type Attachment, type Channel, type Member, type Message, type Server, type User } from "@/lib/types";
+import { ChannelType, displayName, has, isChat, MessageType, Perm, timedOut, type Attachment, type Channel, type Member, type Message, type Server, type User } from "@/lib/types";
 import { formatClock, formatDateTime, hexColor, useSettings } from "@/lib/settings";
 import { useProfile } from "./Profile";
 import { EmojiPicker } from "./EmojiPicker";
@@ -36,6 +36,7 @@ import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRi
 import { Logo } from "./Logo";
 import { StickerPicker, StickerView } from "./Expressions";
 import { matchCommands, runCommand } from "@/lib/commands";
+import { AppIcon, AppsMenuButton, CommandForm, EphemeralNote, InteractionRef, MessageComponents, slashEntries, Thinking, useAppCommands, type SlashEntry } from "./Apps";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -113,7 +114,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
     if (lastMine) setReadMark(null);
   }, [lastMine, lastId]);
   const firstNew =
-    readMark && messages ? messages.findIndex((m) => !m.pending && (m.type ?? 0) === 0 && m.author?.id !== state.me?.id && BigInt(m.id) > BigInt(readMark)) : -1;
+    readMark && messages ? messages.findIndex((m) => !m.pending && isChat(m) && m.author?.id !== state.me?.id && BigInt(m.id) > BigInt(readMark)) : -1;
 
   // Mark the channel read while you're looking at it.
   const [visible, setVisible] = useState(true);
@@ -481,6 +482,7 @@ function MessageRow({
       {selecting && !m.pending && (
         <input type="checkbox" className="select-box" checked={selected} onChange={onToggleSelect} aria-label={t("common.mod.select")} />
       )}
+      {!m.reply_to_id && m.interaction_metadata && <InteractionRef m={m} />}
       {m.reply_to_id && (
         <button className="reply-ref muted truncate" onClick={() => m.reply_to_id && onJump?.(m.reply_to_id)}>
           <CornerDownRight aria-hidden="true" /> {replied ? <><strong>{displayName(replied.author)}</strong> {fromTokens(replied.content, state, server).slice(0, 100)}</> : "…"}
@@ -502,7 +504,11 @@ function MessageRow({
             <button className="author" onClick={showProfile} style={{ color: hexColor(topRole?.color) }}>
               {member?.nickname || displayName(m.author)}
             </button>
-            {isBot && <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>}
+            {isBot && (m.imported ? (
+              <span className="app-tag imported-tag" title={t("common.import.tag_hint")}>{t("common.import.tag")}</span>
+            ) : (
+              <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>
+            ))}
             {m.author?.badges?.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}
@@ -542,7 +548,10 @@ function MessageRow({
         {m.forwarded && <ForwardedView snap={m.forwarded} />}
         {m.poll && <PollView message={m} canEnd={mine || canManage} />}
         {isVoiceMessage(m) ? <VoiceMessagePlayer message={m} /> : <Attachments items={m.attachments ?? []} />}
+        <Thinking m={m} />
         <Embeds items={m.embeds ?? []} />
+        <MessageComponents m={m} server={server ?? null} />
+        <EphemeralNote m={m} />
         {m.thread && (
           <button className="thread-chip" onClick={() => onOpenThread?.(m.thread!.id)} title={t("common.threads.open")}>
             <MessageSquareText aria-hidden="true" /> <strong className="truncate">{m.thread.name}</strong>{" "}
@@ -565,7 +574,7 @@ function MessageRow({
           </div>
         )}
       </div>
-      {!m.pending && !editing && (
+      {!m.pending && !editing && !((m.flags ?? 0) & 64) && (
         <div className={`message-actions ${fullPicker || picker ? "open" : ""}`} role="toolbar" aria-label="Message actions">
           <button onClick={() => setPicker(!picker)} aria-label={t("common.chat.react")} title={t("common.chat.react")}>
             <SmilePlus />
@@ -573,12 +582,13 @@ function MessageRow({
           <button onClick={onReply} aria-label={t("common.chat.reply")} title={t("common.chat.reply")}>
             <Reply />
           </button>
+          <AppsMenuButton m={m} channel={state.dms[m.channel_id] ?? server?.channels.find((c) => c.id === m.channel_id) ?? server?.threads?.find((c) => c.id === m.channel_id) ?? null} />
           {onThread && (
             <button onClick={onThread} aria-label={t("common.threads.start")} title={t("common.threads.start")}>
               <MessageSquareText />
             </button>
           )}
-          {!m.pending && (m.type ?? 0) === 0 && (
+          {!m.pending && isChat(m) && (
             <button onClick={() => setForwarding(true)} aria-label={t("common.forward.action")} title={t("common.forward.action")}>
               <Forward />
             </button>
@@ -588,7 +598,7 @@ function MessageRow({
               <Pencil />
             </button>
           )}
-          {canPin && (m.type ?? 0) === 0 && (
+          {canPin && isChat(m) && (
             <button onClick={togglePin} className={m.pinned ? "on" : ""} aria-label={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")} title={t(m.pinned ? "common.pins.unpin" : "common.pins.pin")}>
               <Pin />
             </button>
@@ -791,11 +801,21 @@ function Composer({
       window.removeEventListener("keydown", key);
     };
   }, [plusOpen]);
-  const slash = !dismissed && /^\/[\w]*$/.test(text.slice(0, caret)) && caret === text.length ? text.slice(1, caret) : null;
+  const slash = !dismissed && /^\/[\w-]*$/.test(text.slice(0, caret)) && caret === text.length ? text.slice(1, caret) : null;
+  const appList = useAppCommands(channel);
+  const appEntries = useMemo(() => slashEntries(appList), [appList]);
+  const [appCmd, setAppCmd] = useState<SlashEntry | null>(null);
+  useEffect(() => setAppCmd(null), [channel.id]);
+  // App commands can have subcommands ("/remind add"), so spaces are allowed while picking one.
+  const appQuery = !dismissed && caret === text.length && /^\/[\w -]*$/.test(text) ? text.toLowerCase() : null;
+  const appMatches = useMemo(() => (appQuery === null ? [] : appEntries.filter((e) => e.label.startsWith(appQuery)).slice(0, 15)), [appQuery, appEntries]);
   const commands = useMemo(() => (slash === null ? [] : matchCommands(slash, !!server)), [slash, server]);
   const suggestions = useMemo((): Suggestion[] => {
-    if (commands.length)
-      return commands.map((c) => ({ key: c.name, label: `/${c.name}`, token: `/${c.name}`, icon: <SquareSlash />, title: `/${c.name}`, sub: t(`common.commands.${c.name}`) }));
+    if (commands.length || appMatches.length)
+      return [
+        ...appMatches.map((e) => ({ key: `app:${e.key}`, label: e.label, token: e.label, icon: <AppIcon app={e.app} size={20} />, title: e.label, sub: e.app ? `${e.description} · ${e.app.name}` : e.description })),
+        ...commands.map((c) => ({ key: c.name, label: `/${c.name}`, token: `/${c.name}`, icon: <SquareSlash />, title: `/${c.name}`, sub: t(`common.commands.${c.name}`) })),
+      ];
     if (!trigger || dismissed) return [];
     const [, , kind, q] = trigger;
     const query = q.toLowerCase();
@@ -840,10 +860,19 @@ function Composer({
     }
     return out.slice(0, 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger?.[0], dismissed, people, server, members, t, emojiData, state.servers, commands]);
+  }, [trigger?.[0], dismissed, people, server, members, t, emojiData, state.servers, commands, appMatches]);
   useEffect(() => setSel(0), [suggestions.length]);
   const choose = (sug: Suggestion) => {
-    if (commands.length) {
+    if (sug.key.startsWith("app:")) {
+      const entry = appEntries.find((e) => `app:${e.key}` === sug.key);
+      if (entry) {
+        setAppCmd(entry);
+        setText("");
+        setCaret(0);
+      }
+      return;
+    }
+    if (commands.length || appMatches.length) {
       const next = `${sug.label} `;
       setText(next);
       setCaret(next.length);
@@ -880,6 +909,14 @@ function Composer({
     let raw = text.trim();
     const cmd = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(raw);
     if (cmd) {
+      // "/name" typed out in full: open the app command's form.
+      const typed = raw.toLowerCase();
+      const entry = appEntries.filter((e) => typed === e.label || typed.startsWith(`${e.label} `)).sort((a, b) => b.label.length - a.label.length)[0];
+      if (entry && !matchCommands(cmd[1].toLowerCase(), !!server).some((c) => c.name === cmd[1].toLowerCase())) {
+        setAppCmd(entry);
+        setText("");
+        return;
+      }
       const result = await runCommand(cmd[1].toLowerCase(), cmd[2] ?? "", { channel, server, openPoll: () => setPollOpen(true) });
       if (result.error) {
         setError(t(result.error, result.vars));
@@ -931,7 +968,7 @@ function Composer({
       setError(e instanceof ApiError ? e.message : String(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, ready, busy, state.me, channel.id, replyTo, dispatch, clearReply, server, people, t]);
+  }, [text, ready, busy, state.me, channel.id, replyTo, dispatch, clearReply, server, people, t, appEntries]);
 
   // Picking a GIF sends it right away, as a link that shows as the GIF itself.
   const sendGif = async (g: Gif) => {
@@ -1030,7 +1067,7 @@ function Composer({
       {suggestions.length > 0 && (
         <ul className="autocomplete" id="composer-suggestions" role="listbox" aria-label={t("common.mentions.suggestions")}>
           <li className="autocomplete-title" aria-hidden="true">
-            {commands.length ? t("common.commands.title") : trigger?.[2] === "#" ? t("common.mentions.channels") : trigger?.[2] === ":" ? t("common.emoji.title") : t("common.mentions.members")}
+            {commands.length || appMatches.length ? t("common.commands.title") : trigger?.[2] === "#" ? t("common.mentions.channels") : trigger?.[2] === ":" ? t("common.emoji.title") : t("common.mentions.members")}
           </li>
           {suggestions.map((sug, i) => (
             <li key={sug.key} role="option" aria-selected={i === sel}>
@@ -1048,7 +1085,10 @@ function Composer({
           ))}
         </ul>
       )}
-      <div className={`composer-row ${recording ? "recording" : ""}`}>
+      {appCmd && (
+        <CommandForm key={appCmd.key} entry={appCmd} channel={channel} server={server} onDone={() => setAppCmd(null)} onCancel={() => setAppCmd(null)} />
+      )}
+      <div className={`composer-row ${recording ? "recording" : ""}`} style={appCmd ? { display: "none" } : undefined}>
       <div className="attach-anchor">
         <button className="attach-button" onClick={() => setPlusOpen(!plusOpen)} aria-label={t("common.chat.more")} title={t("common.chat.more")} aria-expanded={plusOpen} aria-haspopup="menu">
           <CirclePlus />
@@ -1115,7 +1155,7 @@ function Composer({
           }
           if (e.key === "ArrowUp" && !text && !e.shiftKey && !e.altKey) {
             const list = state.messages[channel.id] ?? [];
-            const last = [...list].reverse().find((m) => m.author?.id === state.me?.id && !m.pending && (m.type ?? 0) === 0 && !m.poll && !m.forwarded && !m.sticker_items?.length && !isVoiceMessage(m));
+            const last = [...list].reverse().find((m) => m.author?.id === state.me?.id && !m.pending && isChat(m) && !m.poll && !m.forwarded && !m.sticker_items?.length && !isVoiceMessage(m));
             if (last) {
               e.preventDefault();
               window.dispatchEvent(new CustomEvent("phoenix:edit", { detail: last.id }));

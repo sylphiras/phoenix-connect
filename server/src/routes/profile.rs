@@ -82,6 +82,7 @@ pub async fn update_settings(
     user: AuthUser,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let Some(patch) = body.as_object() else {
         return Err(ApiError::bad("Settings must be an object."));
     };
@@ -138,6 +139,7 @@ pub async fn update_account(
     user: AuthUser,
     Json(b): Json<AccountBody>,
 ) -> ApiResult<Json<models::Me>> {
+    user.require_human()?;
     check_password(&state, user.id, &b.password).await?;
     if let Some(u) = &b.username {
         let u = u.trim().to_lowercase();
@@ -216,6 +218,7 @@ pub async fn delete_account(
     user: AuthUser,
     Json(b): Json<DeleteBody>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     check_password(&state, user.id, &b.password).await?;
     let (owned,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM servers WHERE owner_id = ?")
         .bind(user.id)
@@ -279,6 +282,7 @@ pub async fn sessions(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<Vec<Value>>> {
+    user.require_human()?;
     let rows: Vec<SessionRow> =
         sqlx::query_as(
             "SELECT token_hash, user_agent, created_at, last_used_at FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC",
@@ -307,6 +311,7 @@ pub async fn revoke_session(
     user: AuthUser,
     Path(sid): Path<String>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     if sid.len() != 16 || !sid.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(ApiError::NotFound("Session"));
     }

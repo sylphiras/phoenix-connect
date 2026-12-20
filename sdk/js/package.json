@@ -1,0 +1,18 @@
+{
+  "name": "@phoenix-connect/sdk",
+  "version": "0.1.0",
+  "description": "Official JavaScript SDK for Phoenix Connect bots and apps: REST, gateway, slash commands, components, and interactions.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" }
+  },
+  "files": ["src", "README.md"],
+  "engines": { "node": ">=22" },
+  "private": true,
+  "keywords": ["phoenix-connect", "bot", "chat", "slash-commands", "sdk"],
+  "scripts": {
+    "test": "node test/e2e.mjs"
+  }
+}

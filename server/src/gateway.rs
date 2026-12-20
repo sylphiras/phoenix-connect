@@ -81,7 +81,7 @@ struct RemoteNode {
 pub const NODE_TIMEOUT: Duration = Duration::from_secs(35);
 
 pub struct Gateway {
-    tx: broadcast::Sender<Arc<Event>>,
+    pub(crate) tx: broadcast::Sender<Arc<Event>>,
     /// People connected to this node.
     presence: Mutex<HashMap<u64, Presence>>,
     /// Voice states for the whole cluster (kept in step over the bus).
@@ -389,7 +389,7 @@ impl Gateway {
     }
 
     /// Returns the visible status if the user just came online (on any node).
-    fn connect(&self, user_id: u64) -> Option<String> {
+    pub(crate) fn connect(&self, user_id: u64) -> Option<String> {
         let elsewhere = self.remote_presence_of(user_id);
         let mut map = self.presence.lock().unwrap();
         let p = map.entry(user_id).or_insert_with(|| Presence {
@@ -420,7 +420,7 @@ impl Gateway {
     }
 
     /// Returns true if the user just went offline everywhere and was visible.
-    fn disconnect(&self, user_id: u64) -> bool {
+    pub(crate) fn disconnect(&self, user_id: u64) -> bool {
         let mut map = self.presence.lock().unwrap();
         let Some(p) = map.get_mut(&user_id) else {
             return false;
@@ -450,7 +450,7 @@ impl Gateway {
     }
 
     /// Change someone's status, and their activities when given. Returns the visible status.
-    fn set_status(&self, user_id: u64, status: &str, activities: Option<Vec<Value>>) -> String {
+    pub(crate) fn set_status(&self, user_id: u64, status: &str, activities: Option<Vec<Value>>) -> String {
         let mut map = self.presence.lock().unwrap();
         let mut current = Vec::new();
         if let Some(p) = map.get_mut(&user_id) {
@@ -715,6 +715,14 @@ async fn run(socket: WebSocket, state: AppState) {
                 .collect()
         })
         .unwrap_or_default();
+    // Bots without the Message Content intent only see text that's meant for them.
+    let redact = user.bot && !crate::routes::apps::has_message_content(&state, user.id).await;
+    let mut ready = ready;
+    if user.bot {
+        if let Ok(Some(app)) = crate::routes::apps::load_app(&state, user.id).await {
+            ready["application"] = json!({ "id": app.id.to_string(), "flags": app.flags });
+        }
+    }
     let mut seq = 1u64;
     if tx.send(dispatch_frame("READY", seq, &ready)).await.is_err() {
         return;
@@ -784,7 +792,14 @@ async fn run(socket: WebSocket, state: AppState) {
                     break;
                 }
                 seq += 1;
-                if tx.send(dispatch_frame(&ev.name, seq, &ev.data)).await.is_err() { break; }
+                let sent = if redact && matches!(&*ev.name, "MESSAGE_CREATE" | "MESSAGE_UPDATE") {
+                    let mut data = ev.data.clone();
+                    crate::routes::apps::redact_for_bot(&mut data, user.id);
+                    tx.send(dispatch_frame(&*ev.name, seq, &data)).await
+                } else {
+                    tx.send(dispatch_frame(&*ev.name, seq, &ev.data)).await
+                };
+                if sent.is_err() { break; }
             }
             _ = check.tick() => {
                 if last_beat.elapsed() > Duration::from_millis(HEARTBEAT_MS * 2) {
@@ -875,7 +890,7 @@ impl Shard {
     }
 }
 
-async fn wants(
+pub(crate) async fn wants(
     state: &AppState,
     user: &AuthUser,
     servers: &HashSet<u64>,
@@ -905,7 +920,7 @@ async fn wants(
     }
 }
 
-fn track_membership(
+pub(crate) fn track_membership(
     me: u64,
     servers: &mut HashSet<u64>,
     cache: &mut HashMap<u64, bool>,

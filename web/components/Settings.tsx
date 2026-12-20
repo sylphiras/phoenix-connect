@@ -15,7 +15,7 @@ import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
 import { ActivitySection, ConnectionsSection } from "./Activity";
-import { Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
+import { Blocks, Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
 import { usePayments } from "@/lib/billing";
 import { DonateSection, EarningsSection, FlaresSection, GiftsSection, PlusSection } from "./Billing";
 import { ShopSection } from "./Cosmetics";
@@ -23,7 +23,7 @@ import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdC
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
-  user: ["account", "profile", "privacy", "devices", "connections"],
+  user: ["account", "profile", "privacy", "devices", "connections", "apps"],
   extras: ["plus", "flares", "shop", "gifts", "donate", "earnings"],
   app: ["appearance", "accessibility", "notifications", "voice", "activity", "keybinds", "language"],
 } as const;
@@ -35,6 +35,7 @@ const ICONS: Record<Section, LucideIcon> = {
   profile: IdCard,
   privacy: Lock,
   devices: Laptop,
+  apps: Blocks,
   connections: Link2,
   activity: Gamepad2,
   appearance: Palette,
@@ -141,6 +142,7 @@ export function UserSettings() {
           {section === "profile" && <ProfileSection />}
           {section === "privacy" && <PrivacySection />}
           {section === "devices" && <DevicesSection />}
+          {section === "apps" && <AppsSection />}
           {section === "appearance" && <AppearanceSection />}
           {section === "accessibility" && <AccessibilitySection />}
           {section === "notifications" && <NotificationsSection />}
@@ -654,6 +656,53 @@ function describeAgent(ua: string | null): { name: string; icon: string } {
   const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
   const phone = /iPhone|Android.*Mobile/.test(ua);
   return { name: os ? `${browser} · ${os}` : browser, icon: phone ? "phone" : "computer" };
+}
+
+type MyApp = { application: { id: string; name: string; bot?: import("@/lib/types").User | null }; scopes: string[]; installed: boolean };
+
+/** Apps you added to your account or signed in to, with a way to remove them. */
+function AppsSection() {
+  const { t } = useT();
+  const [list, setList] = useState<MyApp[] | null>(null);
+  const [error, setError] = useState("");
+  const load = () =>
+    api<MyApp[]>("GET", "/users/@me/applications")
+      .then(setList)
+      .catch((e) => setError(errText(e)));
+  useEffect(() => {
+    load();
+  }, []);
+  const remove = async (a: MyApp) => {
+    if (!confirm(t("common.usettings.apps_remove_confirm", { name: a.application.name }))) return;
+    await api("DELETE", `/users/@me/applications/${a.application.id}`).catch((e) => setError(errText(e)));
+    load();
+  };
+  return (
+    <div className="stack">
+      <p className="muted small">{t("common.usettings.apps_hint")}</p>
+      {error && <p className="error">{error}</p>}
+      {list && list.length === 0 && <p className="muted">{t("common.usettings.apps_none")}</p>}
+      <ul className="settings-list">
+        {(list ?? []).map((a) => (
+          <li key={a.application.id}>
+            <Avatar user={a.application.bot ?? null} size={32} />
+            <span className="grow">
+              <strong>{a.application.name}</strong>
+              <span className="muted small block">
+                {[a.installed && t("common.usettings.apps_installed"), ...a.scopes.filter((s) => s !== "applications.commands").map((s) => t(`common.usettings.apps_scope_${s}`))]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <button className="danger" onClick={() => remove(a)}>{t("common.usettings.apps_remove")}</button>
+          </li>
+        ))}
+      </ul>
+      <p className="small">
+        <a href="/apps" target="_blank" rel="noreferrer">{t("common.usettings.apps_browse")}</a>
+      </p>
+    </div>
+  );
 }
 
 function DevicesSection() {

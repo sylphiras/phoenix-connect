@@ -16,8 +16,16 @@ pub mod rel {
     pub const OUTGOING: u8 = 4;
 }
 
-pub async fn me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<models::Me>> {
-    Ok(Json(models::load_me(&state.db, user.id).await?))
+/// GET /users/@me: your account. Apps with an OAuth2 token (`identify`) get the public profile,
+/// plus the email address with `email`.
+pub async fn me(State(state): State<AppState>, caller: super::oauth::Caller) -> ApiResult<Json<serde_json::Value>> {
+    match caller {
+        super::oauth::Caller::Session(user) => Ok(Json(serde_json::to_value(models::load_me(&state.db, user.id).await?).unwrap_or_default())),
+        super::oauth::Caller::OAuth(o) => {
+            super::oauth::require_identify(&o)?;
+            Ok(Json(super::oauth::oauth_user_json(&state, &o).await?))
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -327,6 +335,7 @@ pub async fn send_friend_request(
     user: AuthUser,
     Json(body): Json<FriendRequest>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let target: Option<(u64,)> = sqlx::query_as("SELECT id FROM users WHERE username = ?")
         .bind(body.username.trim().to_lowercase())
         .fetch_optional(&state.db)
@@ -385,6 +394,7 @@ pub async fn put_relationship(
     Path(other): Path<String>,
     Json(body): Json<PutRelationship>,
 ) -> ApiResult<Json<Value>> {
+    user.require_human()?;
     let other = id(&other)?;
     if models::load_user(&state.db, other).await?.is_none() {
         return Err(ApiError::NotFound("User"));

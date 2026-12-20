@@ -3,7 +3,7 @@
 	handle_path /livekit/* {
 		reverse_proxy voice:7880
 	}
-	@api path /api/* /gateway
+	@api path /api/* /gateway /discord-gateway
 	reverse_proxy @api api:8080
 	reverse_proxy web:3000
 }

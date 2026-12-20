@@ -63,10 +63,66 @@ pub struct AuthUser {
     pub username: String,
     pub staff_rank: Option<String>,
     pub token_hash: Vec<u8>,
+    /// A bot signed in with its bot token.
+    pub bot: bool,
+}
+
+impl AuthUser {
+    /// For things only people can do (friends, creating servers, account settings).
+    pub fn require_human(&self) -> Result<(), ApiError> {
+        if self.bot {
+            return Err(ApiError::forbidden("Bots can't do this."));
+        }
+        Ok(())
+    }
+}
+
+/// A bot token is `<base64 of the app id>.<random>`. Returns (token, hash to store).
+pub fn new_bot_token(app_id: u64) -> (String, Vec<u8>) {
+    use base64::Engine;
+    let mut bytes = [0u8; 30];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let token = format!(
+        "{}.{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(app_id.to_string()),
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    );
+    let hash = token_hash(&token);
+    (token, hash)
+}
+
+/// Looks up a bot by its token (without the "Bot " prefix).
+pub async fn bot_for_token(state: &AppState, token: &str) -> Result<AuthUser, ApiError> {
+    let hash = token_hash(token);
+    let row: Option<(u64, String, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "SELECT u.id, u.username, u.banned, u.suspended_until FROM applications a JOIN users u ON u.id = a.id WHERE a.bot_token_hash = ?",
+    )
+    .bind(&hash)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((id, username, banned, suspended_until)) = row else {
+        return Err(ApiError::Unauthorized);
+    };
+    check_standing(banned, suspended_until)?;
+    Ok(AuthUser {
+        id,
+        username,
+        staff_rank: None,
+        token_hash: hash,
+        bot: true,
+    })
 }
 
 /// Looks up the session for a raw token. Used by both REST and the gateway.
+/// Bot tokens work too, with or without the "Bot " prefix.
 pub async fn user_for_token(state: &AppState, token: &str) -> Result<AuthUser, ApiError> {
+    let token = token.trim();
+    if let Some(bot) = token.strip_prefix("Bot ") {
+        return bot_for_token(state, bot.trim()).await;
+    }
+    if !token.starts_with("phx_") {
+        return bot_for_token(state, token).await;
+    }
     let hash = token_hash(token);
     let row: Option<(u64, String, Option<String>, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
         "SELECT u.id, u.username, u.staff_rank, u.banned, u.suspended_until FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
@@ -87,6 +143,7 @@ pub async fn user_for_token(state: &AppState, token: &str) -> Result<AuthUser, A
         username,
         staff_rank,
         token_hash: hash,
+        bot: false,
     })
 }
 

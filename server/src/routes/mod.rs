@@ -1,14 +1,21 @@
+pub mod apps;
 pub mod attachments;
+pub mod components;
 pub mod auth;
 pub mod billing;
 pub mod channels;
+pub mod oauth;
+pub mod directory;
+pub mod discord_import;
 pub mod community;
 pub mod events;
 pub mod expression;
+pub mod interactions;
 pub mod invites;
 pub mod messages;
 pub mod misc;
 pub mod moderation;
+pub mod outgoing;
 pub mod profile;
 pub mod reading;
 pub mod servers;
@@ -141,6 +148,11 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/users/{user_id}", get(users::get_user))
         // Servers
         .route("/servers", post(servers::create))
+        .route("/discord-import", post(discord_import::create))
+        .route("/discord-import/preview", post(discord_import::preview))
+        .route("/discord-import/bot", post(discord_import::bot_info))
+        .route("/servers/{server_id}/imports", get(discord_import::list))
+        .route("/servers/{server_id}/imports/{import_id}/cancel", post(discord_import::cancel))
         .route(
             "/servers/{server_id}",
             get(servers::get)
@@ -368,6 +380,98 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             get(webhooks::get_with_token)
                 .post(webhooks::execute)
                 .delete(webhooks::remove_with_token),
+        )
+        .route(
+            "/webhooks/{webhook_id}/{token}/messages/{message_id}",
+            get(interactions::get_message)
+                .patch(interactions::edit_message)
+                .delete(interactions::delete_message),
+        )
+        // Apps, bots, slash commands, and interactions (see docs/bots.md)
+        .route("/applications", get(apps::list_mine).post(apps::create))
+        .route("/applications/@me", get(apps::me))
+        .route("/oauth2/applications/@me", get(apps::me))
+        .route(
+            "/applications/{app_id}",
+            get(apps::get).patch(apps::edit).delete(apps::remove),
+        )
+        .route("/applications/{app_id}/bot/reset", post(apps::reset_token))
+        .route(
+            "/applications/{app_id}/commands",
+            get(apps::global_list)
+                .post(apps::global_create)
+                .put(apps::global_overwrite),
+        )
+        .route(
+            "/applications/{app_id}/commands/{command_id}",
+            get(apps::global_get)
+                .patch(apps::global_patch)
+                .delete(apps::global_delete),
+        )
+        .route(
+            "/applications/{app_id}/servers/{server_id}/commands",
+            get(apps::server_list)
+                .post(apps::server_create)
+                .put(apps::server_overwrite),
+        )
+        .route(
+            "/applications/{app_id}/servers/{server_id}/commands/{command_id}",
+            get(apps::server_get)
+                .patch(apps::server_patch)
+                .delete(apps::server_delete),
+        )
+        .route(
+            "/channels/{channel_id}/application-commands",
+            get(apps::channel_commands),
+        )
+        .route(
+            "/oauth2/authorize",
+            get(apps::authorize_info).post(apps::authorize),
+        )
+        .route("/oauth2/token", post(oauth::token))
+        .route("/oauth2/token/revoke", post(oauth::revoke))
+        .route("/oauth2/@me", get(oauth::me))
+        .route("/users/@me/guilds", get(oauth::my_guilds))
+        .route("/users/@me/applications", get(oauth::my_apps))
+        .route("/users/@me/applications/{app_id}", delete(oauth::remove_my_app))
+        .route("/applications/{app_id}/secret/reset", post(oauth::reset_secret))
+        .route("/directory/apps", get(directory::list))
+        .route("/directory/apps/{app_id}", get(directory::get))
+        .route("/applications/{app_id}/directory", get(directory::get_listing).patch(directory::edit_listing))
+        .route("/staff/directory/{app_id}", patch(directory::staff_hide))
+        .route("/servers/{server_id}/integrations", get(apps::integrations))
+        .route(
+            "/servers/{server_id}/integrations/{app_id}",
+            delete(apps::remove_integration),
+        )
+        .route(
+            "/applications/{app_id}/compatibility",
+            get(crate::discord::report).delete(crate::discord::reset),
+        )
+        .route("/discord-compat", get(crate::discord::supported))
+        .route(
+            "/servers/{server_id}/outgoing-webhooks",
+            get(outgoing::list).post(outgoing::create),
+        )
+        .route(
+            "/outgoing-webhooks/{hook_id}",
+            patch(outgoing::edit).delete(outgoing::remove),
+        )
+        .route("/outgoing-webhooks/{hook_id}/test", post(outgoing::test))
+        .route("/outgoing-webhooks/{hook_id}/secret", post(outgoing::rotate_secret))
+        .route("/outgoing-webhooks/{hook_id}/deliveries", get(outgoing::deliveries))
+        .route(
+            "/outgoing-webhooks/{hook_id}/deliveries/{delivery_id}/redeliver",
+            post(outgoing::redeliver),
+        )
+        .route("/interactions", post(interactions::create))
+        .route(
+            "/interactions/{interaction_id}/{token}/callback",
+            post(interactions::callback),
+        )
+        .route(
+            "/channels/{channel_id}/ephemeral/{message_id}",
+            delete(interactions::dismiss),
         )
         .route("/users/@me/mentions", get(expression::mentions_inbox))
         // Voice message transcripts and live captions
