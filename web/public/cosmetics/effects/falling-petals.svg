@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><style>
+.spin{transform-box:view-box;transform-origin:60px 60px;animation:spin 14s linear infinite}
+.spin-r{transform-box:view-box;transform-origin:60px 60px;animation:spin 18s linear infinite reverse}
+.bob{transform-box:fill-box;transform-origin:center;animation:bob 3s ease-in-out infinite}
+.tw{transform-box:fill-box;transform-origin:center;animation:tw 2.4s ease-in-out infinite}
+.pulse{transform-box:view-box;transform-origin:60px 60px;animation:pulse 2.8s ease-in-out infinite}
+.sway{transform-box:fill-box;animation:sway 3.2s ease-in-out infinite}
+.fall{animation:fall 6s linear infinite}
+.rise{animation:rise 5s linear infinite}
+.flick{transform-box:fill-box;transform-origin:50% 100%;animation:flick 1.1s ease-in-out infinite alternate}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes tw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.25;transform:scale(.6)}}
+@keyframes pulse{50%{transform:scale(1.04);opacity:.75}}
+@keyframes sway{50%{transform:rotate(var(--s,6deg))}}
+@keyframes fall{0%{transform:translate(0,-14px);opacity:0}15%{opacity:1}100%{transform:translate(-10px,60px);opacity:0}}
+@keyframes rise{0%{transform:translateY(16px);opacity:0}20%{opacity:.9}100%{transform:translateY(-70px);opacity:0}}
+@keyframes flick{to{transform:scaleY(1.12) skewX(-3deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@keyframes drop{0%{transform:translate(0,-30px) rotate(0)}100%{transform:translate(-40px,440px) rotate(540deg)}}@keyframes up{0%{transform:translateY(30px);opacity:0}15%{opacity:.9}100%{transform:translateY(-430px);opacity:0}}@keyframes shoot{0%,70%{transform:translate(0,0);opacity:0}72%{opacity:1}90%{transform:translate(-180px,120px);opacity:0}100%{opacity:0}}.drop{transform-box:fill-box;animation:drop 9s linear infinite}.up{animation:up 8s linear infinite}.shoot{animation:shoot 7s ease-out infinite}</style><ellipse class="drop" style="animation-delay:-7.64s;animation-duration:11.0s" cx="248" cy="-10" rx="5" ry="3" fill="#f9a8d4"/><ellipse class="drop" style="animation-delay:-4.35s;animation-duration:7.3s" cx="62" cy="-10" rx="5" ry="3" fill="#fce7f3"/><ellipse class="drop" style="animation-delay:-3.08s;animation-duration:8.1s" cx="92" cy="-10" rx="5" ry="3" fill="#fce7f3"/><ellipse class="drop" style="animation-delay:-0.21s;animation-duration:10.8s" cx="280" cy="-10" rx="5" ry="3" fill="#f9a8d4"/><ellipse class="drop" style="animation-delay:-1.32s;animation-duration:9.2s" cx="23" cy="-10" rx="5" ry="3" fill="#fce7f3"/><ellipse class="drop" style="animation-delay:-2.68s;animation-duration:9.6s" cx="56" cy="-10" rx="5" ry="3" fill="#fce7f3"/><ellipse class="drop" style="animation-delay:-7.61s;animation-duration:9.1s" cx="95" cy="-10" rx="5" ry="3" fill="#f9a8d4"/><ellipse class="drop" style="animation-delay:-6.95s;animation-duration:9.1s" cx="267" cy="-10" rx="5" ry="3" fill="#f9a8d4"/><ellipse class="drop" style="animation-delay:-5.73s;animation-duration:9.5s" cx="109" cy="-10" rx="5" ry="3" fill="#fbcfe8"/><ellipse class="drop" style="animation-delay:-7.36s;animation-duration:10.0s" cx="126" cy="-10" rx="5" ry="3" fill="#fbcfe8"/><ellipse class="drop" style="animation-delay:-4.66s;animation-duration:8.4s" cx="24" cy="-10" rx="5" ry="3" fill="#fbcfe8"/><ellipse class="drop" style="animation-delay:-7.11s;animation-duration:8.9s" cx="109" cy="-10" rx="5" ry="3" fill="#fce7f3"/><ellipse class="drop" style="animation-delay:-5.45s;animation-duration:8.4s" cx="188" cy="-10" rx="5" ry="3" fill="#f9a8d4"/><ellipse class="drop" style="animation-delay:-0.72s;animation-duration:7.4s" cx="250" cy="-10" rx="5" ry="3" fill="#fbcfe8"/><ellipse class="drop" style="animation-delay:-3.04s;animation-duration:8.9s" cx="322" cy="-10" rx="5" ry="3" fill="#fbcfe8"/><ellipse class="drop" style="animation-delay:-4.32s;animation-duration:9.6s" cx="53" cy="-10" rx="5" ry="3" fill="#fce7f3"/></svg>

@@ -7,7 +7,8 @@
 /* ---------- Avatar decorations ---------- */
 .avatar { isolation: isolate; }
 .avatar-deco { position: absolute; inset: -12%; pointer-events: none; border-radius: 50%; }
-.avatar-deco-image { width: 124%; height: 124%; object-fit: contain; border-radius: 0; }
+/* .avatar img also matches these, so be at least as specific. */
+.avatar .avatar-deco-image { width: 124%; height: 124%; max-width: none; object-fit: contain; border-radius: 0; display: block; }
 .deco-ember-ring { background: conic-gradient(from 0deg, #ff6a00, #ffb347, #ff3d00, #ff6a00); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); animation: deco-spin 6s linear infinite; }
 .deco-frost-ring { background: conic-gradient(from 90deg, #7dd3fc, #e0f2fe, #38bdf8, #7dd3fc); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); animation: deco-spin 9s linear infinite reverse; }
 .deco-halo { inset: -22% 8% auto; height: 26%; border-radius: 50%; border: 3px solid #fcd34d; box-shadow: 0 0 10px #fbbf24aa; animation: deco-bob 3s ease-in-out infinite; }
@@ -39,6 +40,7 @@
 
 /* ---------- Nameplates (member list) ---------- */
 .nameplate { border-radius: 6px; background-size: 200% 100%; }
+.nameplate[style*="background-image"] { background-size: cover; background-position: center; background-repeat: no-repeat; }
 .plate-dusk { background-image: linear-gradient(90deg, #f9731633, #db277733, transparent); }
 .plate-molten { background-image: linear-gradient(90deg, #ea580c55, #b91c1c44, #f59e0b33); animation: plate-flow 6s ease-in-out infinite; }
 .plate-ocean { background-image: linear-gradient(90deg, #0369a155, #0e749044, #22d3ee22); animation: plate-flow 8s ease-in-out infinite; }
@@ -56,6 +58,14 @@
 .shop-item-preview { height: 96px; display: grid; place-items: center; }
 .shop-item-actions { margin-top: auto; padding-top: 6px; gap: 6px; }
 .shop-collection { color: var(--accent); }
+.shop-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.shop-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.shop-tabs button { background: transparent; border: 1px solid var(--bg-4, #4e5058); border-radius: 99px; padding: 4px 12px; }
+.shop-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.shop-search { flex: 1 1 160px; min-width: 0; }
+.shop-collection-box { padding-top: 16px; }
+.shop-banner { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-height: 72px; border-radius: 8px; padding: 12px 16px; background: linear-gradient(120deg, var(--bg-1), var(--bg-3)) center / cover no-repeat; color: #fff; text-shadow: 0 1px 3px #000a; }
+.shop-banner h2 { margin: 0; color: #fff; font-size: 16px; text-transform: none; letter-spacing: 0; }
 .shop-free { position: absolute; top: 8px; right: 8px; background: var(--success); color: #000; border-radius: 99px; padding: 0 8px; font-weight: 600; }
 .shop-fx-preview { position: relative; width: 120px; height: 90px; border-radius: 8px; background: var(--bg-1); overflow: hidden; display: block; }
 .shop-plate-preview { display: flex; align-items: center; gap: 8px; padding: 6px 10px; width: 150px; }

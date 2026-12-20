@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n";
 import { ChannelType, displayName, has, Perm, type Channel, type Server } from "@/lib/types";
 import { useApp } from "./AppContext";
 import { Avatar } from "./Avatar";
+import { nameplateClass, nameplateStyle } from "./Cosmetics";
 import { Modal } from "./Modal";
 import { VoiceBar, VoiceChannelMembers } from "./Voice";
 import { ServerSettings } from "./Moderation";
@@ -78,7 +79,8 @@ function HomeSidebar() {
             return (
               <li key={c.id}>
                 <button
-                  className={`channel dm ${active ? "active" : ""} ${!active && isUnread(state, c) ? "unread" : ""}`}
+                  className={`channel dm ${active ? "active" : ""} ${!active && isUnread(state, c) ? "unread" : ""} ${nameplateClass(other)}`}
+                  style={nameplateStyle(other)}
                   onClick={() => {
                     setView({ kind: "home", dmId: c.id });
                     closeNav(false);
