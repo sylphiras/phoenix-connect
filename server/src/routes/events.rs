@@ -578,6 +578,10 @@ pub async fn events_loop(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
     loop {
         tick.tick().await;
+        // In a cluster only one node runs this.
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let _ = sweep(&state).await;
     }
 }

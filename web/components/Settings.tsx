@@ -14,17 +14,18 @@ import { ProfileCard } from "./Profile";
 import { VoiceSettingsPanel } from "./Voice";
 import { SoundboardSettings } from "./Expressions";
 import { KEYBIND_GROUPS } from "./Shortcuts";
+import { ActivitySection, ConnectionsSection } from "./Activity";
 import { Blocks, Gem, Flame, ShoppingBag, Gift, Heart, Wallet } from "lucide-react";
 import { usePayments } from "@/lib/billing";
 import { DonateSection, EarningsSection, FlaresSection, GiftsSection, PlusSection } from "./Billing";
 import { ShopSection } from "./Cosmetics";
-import { Accessibility, ArrowLeft, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
+import { Accessibility, ArrowLeft, Gamepad2, Link2, Bell, CircleHelp, Globe, IdCard, Keyboard, Laptop, Lock, LogOut, Mic, Palette, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 const SECTIONS = {
-  user: ["account", "profile", "privacy", "devices", "apps"],
+  user: ["account", "profile", "privacy", "devices", "connections", "apps"],
   extras: ["plus", "flares", "shop", "gifts", "donate", "earnings"],
-  app: ["appearance", "accessibility", "notifications", "voice", "keybinds", "language"],
+  app: ["appearance", "accessibility", "notifications", "voice", "activity", "keybinds", "language"],
 } as const;
 type Section = (typeof SECTIONS)["user"][number] | (typeof SECTIONS)["extras"][number] | (typeof SECTIONS)["app"][number];
 /** Phoenix extras that only show when this Phoenix server takes payments. */
@@ -35,6 +36,8 @@ const ICONS: Record<Section, LucideIcon> = {
   privacy: Lock,
   devices: Laptop,
   apps: Blocks,
+  connections: Link2,
+  activity: Gamepad2,
   appearance: Palette,
   accessibility: Accessibility,
   notifications: Bell,
@@ -128,9 +131,10 @@ export function UserSettings() {
             <ArrowLeft />
           </button>
           <h1>{sectionTitle(t, section)}</h1>
-          <button className="settings-close" onClick={ui.closeSettings} aria-label={t("common.usettings.close")}>
+          <button className="settings-close" onClick={ui.closeSettings}>
+            <span className="sr-only">{t("common.usettings.close")}</span>
             <X aria-hidden="true" />
-            <small>ESC</small>
+            <small aria-hidden="true">ESC</small>
           </button>
         </header>
         <div className="settings-body">
@@ -145,10 +149,12 @@ export function UserSettings() {
           {section === "voice" && (
             <>
               <VoiceSettingsPanel />
-              <h3 className="settings-subhead">{t("common.soundboard.title")}</h3>
+              <h2 className="settings-subhead">{t("common.soundboard.title")}</h2>
               <SoundboardSettings />
             </>
           )}
+          {section === "connections" && <ConnectionsSection />}
+          {section === "activity" && <ActivitySection />}
           {section === "keybinds" && <KeybindsSection />}
           {section === "plus" && <PlusSection />}
           {section === "flares" && <FlaresSection />}
@@ -213,12 +219,12 @@ function AccountSection() {
           <div>
             <dt>{t("common.usettings.display_name")}</dt>
             <dd>{me.display_name || <span className="muted">{t("common.usettings.not_set")}</span>}</dd>
-            <button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => ui.openSettings("profile")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.username")}</dt>
             <dd>{me.username}</dd>
-            <button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("username")}>{t("common.usettings.edit")}</button></dd>
           </div>
           <div>
             <dt>{t("common.usettings.email")}</dt>
@@ -228,7 +234,7 @@ function AccountSection() {
                 {t(reveal ? "common.usettings.hide" : "common.usettings.reveal")}
               </button>
             </dd>
-            <button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button>
+            <dd className="account-edit"><button onClick={() => setEdit("email")}>{t("common.usettings.edit")}</button></dd>
           </div>
         </dl>
       </div>
@@ -870,7 +876,7 @@ function KeybindsSection() {
       <p className="muted small">{t("common.usettings.keybinds_hint")}</p>
       {KEYBIND_GROUPS.map((g) => (
         <section key={g.group}>
-          <h3 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h3>
+          <h2 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h2>
           <ul className="keybinds">
             {g.keys.map(([k, keys]) => (
               <li key={k}>

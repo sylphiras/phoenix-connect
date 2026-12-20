@@ -9,6 +9,8 @@ export class GatewayClient {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private retry = 0;
   private stopped = false;
+  /** Rich presence this device shares, sent again after every reconnect. */
+  private activities: unknown[] | null = null;
 
   constructor(
     private token: string,
@@ -32,6 +34,7 @@ export class GatewayClient {
         if (f.t === "READY") {
           this.retry = 0;
           this.onState("ready");
+          if (this.activities?.length) ws.send(JSON.stringify({ op: "presence_update", d: { activities: this.activities } }));
         }
         this.onDispatch({ t: f.t, d: f.d });
       }
@@ -49,6 +52,9 @@ export class GatewayClient {
   }
 
   send(op: string, d: unknown) {
+    if (op === "presence_update" && d && typeof d === "object" && "activities" in d) {
+      this.activities = (d as { activities: unknown[] }).activities;
+    }
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ op, d }));
   }
 

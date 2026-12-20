@@ -54,7 +54,7 @@ pub async fn update_me(
 ) -> ApiResult<Json<models::Me>> {
     for url in [&b.avatar_url, &b.banner_url].into_iter().flatten() {
         let url = url.trim();
-        if !url.is_empty() && !url.starts_with("/api/v1/attachments/") {
+        if !url.is_empty() && !crate::models::is_own_attachment(&state, url) {
             return Err(ApiError::bad("Upload the picture to this server first."));
         }
     }

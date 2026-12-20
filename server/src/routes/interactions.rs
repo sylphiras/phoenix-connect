@@ -1241,6 +1241,9 @@ pub async fn cleanup_loop(state: AppState) {
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     loop {
         tick.tick().await;
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let stale: Vec<(u64, u64)> = sqlx::query_as(&format!(
             "SELECT i.original_id, i.channel_id FROM interactions i JOIN messages m ON m.id = i.original_id \
              WHERE i.created_at < CURRENT_TIMESTAMP(3) - INTERVAL {TOKEN_MINUTES} MINUTE AND m.flags & {LOADING}"

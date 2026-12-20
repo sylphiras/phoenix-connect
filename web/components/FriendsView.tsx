@@ -53,7 +53,7 @@ export function FriendsView() {
       {tab === "add" ? (
         <AddFriend />
       ) : (
-        <ul className="friend-list" role="tabpanel">
+        <ul className="friend-list" aria-label={t(`common.friends.${tab}`)}>
           {list.length === 0 && <li className="muted empty">{t("common.friends.empty")}</li>}
           {list.map((r) => (
             <li key={r.id} className="friend">

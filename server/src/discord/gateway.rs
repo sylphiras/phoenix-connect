@@ -239,7 +239,7 @@ async fn run(socket: WebSocket, state: AppState, version: u8, etf: bool) {
                         let status = frame["d"]["status"].as_str().unwrap_or("online");
                         let status = if status == "offline" { "invisible" } else { status };
                         if ["online", "idle", "dnd", "invisible"].contains(&status) {
-                            let visible = state.gateway.set_status(me, status);
+                            let visible = state.gateway.set_status(me, status, None);
                             phx::broadcast_presence(&state, me, &visible).await;
                         }
                     }
@@ -446,13 +446,13 @@ async fn translate(state: &AppState, s: &Session, ev: &Event, content: bool) -> 
         if !s.in_shard(g) {
             return vec![];
         }
-    } else if s.shard.0 != 0 && !matches!(ev.name, "SERVER_CREATE" | "SERVER_UPDATE" | "SERVER_DELETE") {
+    } else if s.shard.0 != 0 && !matches!(&*ev.name, "SERVER_CREATE" | "SERVER_UPDATE" | "SERVER_DELETE") {
         // DMs and other events with no guild go to shard 0, like Discord.
         return vec![];
     }
     let guild_or_dm = |g: u64, dm: u64| if guild.is_some() { has(g) } else { has(dm) };
     let one = |name: &'static str, d: Value| vec![(name, d)];
-    match ev.name {
+    match &*ev.name {
         "MESSAGE_CREATE" | "MESSAGE_UPDATE" => {
             if !guild_or_dm(intents::GUILD_MESSAGES, intents::DIRECT_MESSAGES) {
                 return vec![];
@@ -461,14 +461,14 @@ async fn translate(state: &AppState, s: &Session, ev: &Event, content: bool) -> 
                 apps::redact_for_bot(&mut d, s.user.id);
             }
             shape::message(state, &mut d).await;
-            one(ev.name, d)
+            one(if ev.name == "MESSAGE_CREATE" { "MESSAGE_CREATE" } else { "MESSAGE_UPDATE" }, d)
         }
         "MESSAGE_DELETE" | "MESSAGE_DELETE_BULK" => {
             if !guild_or_dm(intents::GUILD_MESSAGES, intents::DIRECT_MESSAGES) {
                 return vec![];
             }
             shape::rename_server_ids(&mut d);
-            one(ev.name, d)
+            one(if ev.name == "MESSAGE_DELETE" { "MESSAGE_DELETE" } else { "MESSAGE_DELETE_BULK" }, d)
         }
         "REACTION_ADD" | "REACTION_REMOVE" => {
             if !guild_or_dm(intents::GUILD_MESSAGE_REACTIONS, intents::DIRECT_MESSAGE_REACTIONS) {
@@ -538,7 +538,7 @@ async fn translate(state: &AppState, s: &Session, ev: &Event, content: bool) -> 
                 return vec![];
             }
             shape::channel(state, &mut d);
-            let name = match ev.name {
+            let name = match &*ev.name {
                 "CHANNEL_CREATE" => "CHANNEL_CREATE",
                 "CHANNEL_UPDATE" => "CHANNEL_UPDATE",
                 "CHANNEL_DELETE" => "CHANNEL_DELETE",
@@ -655,7 +655,7 @@ async fn translate(state: &AppState, s: &Session, ev: &Event, content: bool) -> 
                 return vec![];
             }
             shape::rename_server_ids(&mut d);
-            let name = match ev.name {
+            let name = match &*ev.name {
                 "SCHEDULED_EVENT_CREATE" => "GUILD_SCHEDULED_EVENT_CREATE",
                 "SCHEDULED_EVENT_UPDATE" => "GUILD_SCHEDULED_EVENT_UPDATE",
                 "SCHEDULED_EVENT_DELETE" => "GUILD_SCHEDULED_EVENT_DELETE",

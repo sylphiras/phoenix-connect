@@ -465,7 +465,8 @@ pub async fn worker(state: AppState) {
                 visible.clear();
                 continue;
             }
-            _ = tokio::time::sleep(Duration::from_secs(300)) => {
+            // Edits made on another node only reach us through this reload.
+            _ = tokio::time::sleep(Duration::from_secs(if state.cfg.cluster.valkey_url.is_empty() { 300 } else { 30 })) => {
                 hooks = reload(&state).await;
                 visible.clear();
                 continue;
@@ -479,7 +480,11 @@ pub async fn worker(state: AppState) {
             }
             Err(_) => return,
         };
-        let Some(name) = discord_name(ev.name) else { continue };
+        // In a cluster every node sees every event, so only the leader sends them.
+        if !state.gateway.is_leader() {
+            continue;
+        }
+        let Some(name) = discord_name(&ev.name) else { continue };
         let server = match &ev.target {
             Target::Server(s) => *s,
             Target::ServerChannel { server_id, .. } => *server_id,
@@ -526,7 +531,7 @@ pub async fn worker(state: AppState) {
         if targets.is_empty() {
             continue;
         }
-        let data = shape_event(&state, ev.name, ev.data.clone()).await;
+        let data = shape_event(&state, &ev.name, ev.data.clone()).await;
         for h in targets {
             let state = state.clone();
             let payload = envelope(&state, &h, name, data.clone());

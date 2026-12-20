@@ -99,10 +99,11 @@ export function ServerRail() {
             e.preventDefault();
             setMenu({ x: e.clientX, y: e.clientY, serverId: id });
           }}
-          aria-label={u.mentions ? `${s.name}, ${t("common.unread.mentions", { count: u.mentions })}` : s.name}
           aria-current={active ? "page" : undefined}
           title={s.name}
         >
+          {/* The name is the button's text for screen readers; the initials are only a picture. */}
+          <span className="sr-only">{s.name}</span>
           <ServerIcon name={s.name} icon={s.icon_url} />
           <MentionBadge count={u.mentions} />
         </button>

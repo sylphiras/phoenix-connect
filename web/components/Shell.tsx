@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeBridge } from "./Activity";
 import { CheckoutReturnNotice } from "./Billing";
 import { useEffect, useRef } from "react";
 import { useT } from "@/lib/i18n";
@@ -183,6 +184,7 @@ function Layout() {
       <SoundboardEffects />
       <ShortcutsModal />
       <Tooltips />
+      <NativeBridge />
       {ui.settings && <UserSettings />}
       {ui.switcher && <QuickSwitcher onClose={() => ui.setSwitcher(false)} />}
       <AppModalHost />

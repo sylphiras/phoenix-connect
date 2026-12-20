@@ -34,6 +34,19 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
     Router::new()
         // Instance and health
         .route("/health", get(misc::health))
+        // Rich presence and connected accounts
+        .route("/applications/detectable", get(crate::activity::detectable))
+        .route("/connections", get(crate::connections::providers))
+        .route("/connections/{kind}/callback", get(crate::connections::callback))
+        .route("/users/@me/connections", get(crate::connections::list))
+        .route(
+            "/users/@me/connections/{kind}/authorize",
+            post(crate::connections::authorize),
+        )
+        .route(
+            "/users/@me/connections/{connection_id}",
+            patch(crate::connections::update).delete(crate::connections::remove),
+        )
         .route("/instance", get(misc::instance))
         .route("/reports", post(misc::create_report))
         // Owner and staff dashboard

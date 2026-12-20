@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-detectable"
+description = "Enables the set_detectable command without any pre-configured scope."
+commands.allow = ["set_detectable"]
+
+[[permission]]
+identifier = "deny-set-detectable"
+description = "Denies the set_detectable command without any pre-configured scope."
+commands.deny = ["set_detectable"]

@@ -253,7 +253,6 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
       <ol
         className="messages"
         ref={listRef}
-        role="log"
         aria-live="polite"
         aria-relevant="additions"
         onScroll={(e) => {
@@ -1131,8 +1130,7 @@ function Composer({
         onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         aria-autocomplete="list"
-        aria-expanded={suggestions.length > 0}
-        aria-controls="composer-suggestions"
+        aria-controls={suggestions.length ? "composer-suggestions" : undefined}
         onKeyDown={(e) => {
           if (suggestions.length) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {

@@ -5,14 +5,14 @@ Connect a WebSocket to `/gateway`. Every frame is JSON: `{ "op": string, "d": an
 | Direction | op | Payload |
 |---|---|---|
 | server → client | `hello` | `{ heartbeat_interval }` in ms |
-| client → server | `identify` | `{ token }`, within 10 seconds. Bots send `Bot <token>` (see [bots.md](bots.md)) |
+| client → server | `identify` | `{ token, shard? }`, within 10 seconds. Bots send `Bot <token>` (see [bots.md](bots.md)). `shard: [shard_id, num_shards]` splits a big bot's servers across connections (see [scaling](scaling.md#2-gateway-sharding-for-big-bots)) |
 | client → server | `heartbeat` | none; send every `heartbeat_interval` |
 | server → client | `heartbeat_ack` | none |
 | client → server | `presence_update` | `{ status: "online" \| "idle" \| "dnd" \| "invisible" }` |
 | client → server | `voice_state_update` | `{ channel_id, self_mute, self_deaf, self_video, self_stream, self_captions }`; `channel_id: null` to leave. Join with `POST /channels/{id}/voice` first; it returns the LiveKit `url` and `token` |
 | server → client | `dispatch` | event name in `t`, sequence in `s`, data in `d` |
 
-A bad token closes the socket with code `4004`. Missing two heartbeats closes the connection.
+A bad token closes the socket with code `4004`; an invalid shard with `4010`. Missing two heartbeats closes the connection.
 
 ## Events
 

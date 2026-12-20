@@ -392,7 +392,12 @@ pub async fn serve(
     );
     h.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
+        // The URL is signed and never changes, so a CDN may keep it.
+        HeaderValue::from_static(if state.cfg.cdn.url.is_empty() {
+            "private, max-age=31536000, immutable"
+        } else {
+            "public, max-age=31536000, immutable"
+        }),
     );
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -433,6 +438,10 @@ pub async fn cleanup_loop(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30 * 60));
     loop {
         tick.tick().await;
+        // In a cluster only one node runs this.
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let stale: Result<Vec<(u64,)>, _> = sqlx::query_as(
             "SELECT id FROM attachments WHERE message_id IS NULL AND created_at < CURRENT_TIMESTAMP(3) - INTERVAL 1 HOUR",
         )

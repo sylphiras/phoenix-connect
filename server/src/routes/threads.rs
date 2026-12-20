@@ -646,6 +646,10 @@ pub async fn archive_loop(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
     loop {
         tick.tick().await;
+        // In a cluster only one node runs this.
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let due: Result<Vec<(u64,)>, _> = sqlx::query_as(
             "SELECT channel_id FROM threads WHERE archived = FALSE \
              AND last_activity_at < (CURRENT_TIMESTAMP(3) - INTERVAL auto_archive_minutes MINUTE) LIMIT 500",

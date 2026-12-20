@@ -608,6 +608,10 @@ async fn load_job(state: &AppState, job_id: u64) -> ApiResult<Option<Value>> {
 
 /// Imports that were running when the server stopped can't go on: the bot token is gone.
 pub async fn recover(state: &AppState) {
+    // In a cluster another node may still be running an import, so leave them be.
+    if !state.cfg.cluster.valkey_url.is_empty() {
+        return;
+    }
     let _ = sqlx::query(
         "UPDATE server_imports SET status = 'failed', error = 'Phoenix restarted during the import. Start a new import to copy the rest.', \
          finished_at = CURRENT_TIMESTAMP(3) WHERE status = 'running'",

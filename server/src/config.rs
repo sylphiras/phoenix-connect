@@ -16,8 +16,42 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub transcription: TranscriptionConfig,
     pub gifs: GifsConfig,
+    pub cluster: ClusterConfig,
+    pub cdn: CdnConfig,
+    /// Connected accounts: `[connections.github] client_id = "..." client_secret = "..."`.
+    /// A service shows up in settings once it has a client id (Steam: `enabled = true`).
+    pub connections: std::collections::HashMap<String, ConnectionProvider>,
     pub developers: DevelopersConfig,
     pub payments: PaymentsConfig,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct ConnectionProvider {
+    pub client_id: String,
+    pub client_secret: String,
+    /// Steam only: turn it on (it needs no client id). `api_key` fetches the Steam display name.
+    pub enabled: bool,
+    pub api_key: String,
+}
+
+/// Running more than one Phoenix node behind a load balancer. See docs/scaling.md.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct ClusterConfig {
+    /// Valkey (or Redis) URL, e.g. `redis://127.0.0.1:6379`. Empty means this is the only node.
+    pub valkey_url: String,
+    /// This node's id (0-1023), used in message ids. Leave unset to have one assigned from Valkey.
+    pub node_id: Option<u16>,
+}
+
+/// Serve uploaded files and media through a CDN. See docs/scaling.md.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct CdnConfig {
+    /// Origin of a pull-through CDN in front of this server, e.g. `https://cdn.example.com`.
+    /// Attachment and media-proxy links point there instead of at the API. Empty means no CDN.
+    pub url: String,
 }
 
 /// Bots, apps, and outgoing requests to developers' servers.
@@ -234,6 +268,9 @@ pub struct ServerConfig {
 pub struct DatabaseConfig {
     pub url: String,
     pub max_connections: u32,
+    /// Read-only replicas. Heavy reads (search, discovery, dashboards) are spread across them;
+    /// everything else uses `url`. Empty means all reads go to the primary.
+    pub replica_urls: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -256,6 +293,9 @@ impl Default for Config {
             transcription: TranscriptionConfig::default(),
             gifs: GifsConfig::default(),
             developers: DevelopersConfig::default(),
+            cluster: ClusterConfig::default(),
+            cdn: CdnConfig::default(),
+            connections: Default::default(),
             payments: PaymentsConfig::default(),
         }
     }
@@ -277,6 +317,7 @@ impl Default for DatabaseConfig {
         Self {
             url: "mysql://phoenix:phoenix@localhost:3306/phoenix".into(),
             max_connections: 20,
+            replica_urls: Vec::new(),
         }
     }
 }
@@ -350,6 +391,43 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PHOENIX_ALLOW_PRIVATE_ENDPOINTS") {
             cfg.developers.allow_private_endpoints = matches!(v.as_str(), "1" | "true" | "yes");
+        }
+        if let Ok(v) = std::env::var("PHOENIX_VALKEY_URL") {
+            cfg.cluster.valkey_url = v;
+        }
+        if let Ok(v) = std::env::var("PHOENIX_NODE_ID") {
+            cfg.cluster.node_id = v.parse().ok();
+        }
+        if let Ok(v) = std::env::var("PHOENIX_DATABASE_REPLICAS") {
+            cfg.database.replica_urls = v
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+        if let Ok(v) = std::env::var("PHOENIX_CDN_URL") {
+            cfg.cdn.url = v.trim_end_matches('/').to_owned();
+        }
+        // PHOENIX_CONNECT_GITHUB_ID / PHOENIX_CONNECT_GITHUB_SECRET, PHOENIX_CONNECT_STEAM_KEY ...
+        for (k, v) in std::env::vars() {
+            let Some(rest) = k.strip_prefix("PHOENIX_CONNECT_") else {
+                continue;
+            };
+            let Some((name, field)) = rest.rsplit_once('_') else {
+                continue;
+            };
+            let p = cfg.connections.entry(name.to_lowercase()).or_default();
+            match field {
+                "ID" => p.client_id = v,
+                "SECRET" => p.client_secret = v,
+                "KEY" => {
+                    p.api_key = v;
+                    p.enabled = true;
+                }
+                "ENABLED" => p.enabled = v == "1" || v.eq_ignore_ascii_case("true"),
+                _ => {}
+            }
         }
         // PHOENIX_PAYMENTS=stripe|test|off
         if let Ok(v) = std::env::var("PHOENIX_PAYMENTS") {
