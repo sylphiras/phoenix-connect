@@ -1,5 +1,7 @@
 "use client";
 
+import { Wallet } from "lucide-react";
+import { RevenuePage } from "./Revenue";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, getToken } from "@/lib/api";
@@ -56,6 +58,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { tab: "team", icon: ShieldCheck, perms: ["view_users", "manage_staff"] },
       { tab: "audit", icon: ScrollText, perms: ["view_audit"] },
       { tab: "system", icon: Activity, perms: ["view_system"] },
+      { tab: "revenue", icon: Wallet, perms: ["view_revenue"] },
     ],
   },
 ];
@@ -141,6 +144,9 @@ export function StaffDashboard() {
       break;
     case "official":
       page = <OfficialPage me={me} />;
+      break;
+    case "revenue":
+      page = <RevenuePage me={me} go={go} />;
       break;
     default:
       page = <OverviewPage me={me} go={go} />;

@@ -193,7 +193,7 @@ pub async fn create(
             ));
         }
     }
-    let max = state.cfg.limits.message_length;
+    let max = crate::payments::message_length(&state, user.id).await;
     if content.chars().count() > max {
         return Err(ApiError::bad(format!(
             "Messages can be up to {max} characters."
@@ -352,11 +352,9 @@ pub async fn edit(
             "Messages can't be empty. Delete the message instead.",
         ));
     }
-    if content.chars().count() > state.cfg.limits.message_length {
-        return Err(ApiError::bad(format!(
-            "Messages can be up to {} characters.",
-            state.cfg.limits.message_length
-        )));
+    let max = crate::payments::message_length(&state, user.id).await;
+    if content.chars().count() > max {
+        return Err(ApiError::bad(format!("Messages can be up to {max} characters.")));
     }
     crate::automod::check(&state, &ch, user.id, &content).await?;
     // Edits update who's mentioned (for highlights and search) but don't notify anyone again.

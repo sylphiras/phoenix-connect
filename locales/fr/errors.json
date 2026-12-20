@@ -1,0 +1,5 @@
+{
+  "generic": "Une erreur s'est produite. Veuillez réessayer.",
+  "network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+  "unauthorized": "Vous devez vous connecter."
+}

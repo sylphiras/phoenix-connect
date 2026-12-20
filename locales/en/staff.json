@@ -37,6 +37,7 @@
     "team": "Staff team",
     "audit": "Audit log",
     "system": "System",
+    "revenue": "Revenue",
     "official": "Official account"
   },
   "overview": {
@@ -244,6 +245,12 @@
       "report_resolve": "resolved a report about",
       "report_dismiss": "dismissed a report about",
       "report_reopen": "reopened a report about",
+      "payout_paid": "sent a payout to",
+      "payout_rejected": "declined a payout for",
+      "perks_give": "gave Plus or Flares to",
+      "payment_refund": "refunded a payment for",
+      "shop_item_create": "added a Shop item",
+      "shop_item_update": "changed a Shop item",
       "official_message": "sent an official message to"
     }
   },

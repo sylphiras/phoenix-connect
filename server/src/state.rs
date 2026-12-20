@@ -7,6 +7,9 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct AppState {
     pub db: MySqlPool,
+    /// Read replicas for heavy reads that can be a moment behind (search, discovery,
+    /// dashboards). The primary when no replicas are configured.
+    pub replicas: Arc<Vec<MySqlPool>>,
     pub cfg: Arc<Config>,
     pub ids: Arc<IdGen>,
     pub gateway: Arc<Gateway>,
@@ -21,5 +24,14 @@ pub struct AppState {
 impl AppState {
     pub fn id(&self) -> u64 {
         self.ids.next()
+    }
+
+    /// A pool for reads that may lag the primary by a moment.
+    pub fn read_db(&self) -> &MySqlPool {
+        if self.replicas.is_empty() {
+            return &self.db;
+        }
+        let i = rand::random::<usize>() % self.replicas.len();
+        &self.replicas[i]
     }
 }

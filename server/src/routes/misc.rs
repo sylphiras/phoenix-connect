@@ -26,6 +26,12 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Json<Value>> {
         "limits": {
             "message_length": state.cfg.limits.message_length,
             "max_upload_mb": state.cfg.storage.max_upload_mb,
+            // The most anyone can upload here (Phoenix Plus, or a server with Flares).
+            "max_upload_mb_any": if crate::payments::enabled(&state) { crate::payments::max_body_mb(&state.cfg) } else { state.cfg.storage.max_upload_mb },
+        },
+        "payments": {
+            "enabled": crate::payments::enabled(&state),
+            "test_mode": crate::payments::test_mode(&state),
         },
         "gifs": {
             "enabled": crate::gifs::enabled(&state),

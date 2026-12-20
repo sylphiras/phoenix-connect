@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/lib/i18n";
 import { THEME_BOOT } from "@/lib/ui";
 import "./globals.css";
+import "./apps.css";
+import "./billing.css";
 
 export const metadata: Metadata = {
   title: "Phoenix Connect",

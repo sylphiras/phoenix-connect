@@ -185,7 +185,7 @@ fieldset input { width: auto; }
 .tabs { display: flex; gap: 6px; }
 .tabs button { background: none; padding: 4px 10px; }
 .tabs button.active { background: var(--bg-3); }
-.tabs button.primary { background: var(--success); color: #062; }
+.tabs button.primary { background: var(--success); color: #03200e; }
 .count { background: var(--danger); color: white; border-radius: 10px; padding: 0 6px; margin-inline-start: 6px; font-size: 12px; }
 .friend-list { list-style: none; margin: 0; padding: 8px 16px; overflow-y: auto; }
 .friend { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid var(--bg-3); }
@@ -199,7 +199,8 @@ fieldset input { width: auto; }
 .member { border-radius: var(--radius); }
 .member-button { display: flex; align-items: center; gap: 10px; padding: 5px 8px; width: 100%; background: none; text-align: left; color: inherit; border-radius: var(--radius); }
 .member-button:hover { background: var(--bg-3); }
-.member.offline { opacity: 0.45; }
+/* Dimmed, but still readable (WCAG AA contrast) */
+.member.offline { opacity: 0.62; }
 
 /* Modal */
 .modal { border: none; border-radius: 12px; padding: 0; background: var(--bg-1); color: var(--text); width: min(460px, 92vw); }
@@ -663,6 +664,7 @@ input.switch:checked::after { transform: translateX(16px); }
 .account-fields dt { font-size: 12px; text-transform: uppercase; font-weight: 700; color: var(--muted); grid-column: 1; }
 .account-fields dd { margin: 2px 0 0; grid-column: 1; word-break: break-all; }
 .account-fields button:not(.link) { grid-column: 2; grid-row: 1 / span 2; }
+.account-fields dd.account-edit { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
 .status-picker { display: flex; flex-wrap: wrap; gap: 6px; }
 .status-picker button { display: flex; align-items: center; gap: 8px; background: var(--bg-1); }
 .status-picker button.active { background: var(--bg-4); outline: 2px solid var(--accent); }

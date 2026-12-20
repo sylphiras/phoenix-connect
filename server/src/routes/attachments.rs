@@ -69,13 +69,21 @@ pub async fn upload(
     form: Multipart,
 ) -> ApiResult<Json<Attachment>> {
     let cid = id(&channel_id)?;
-    let (_, p) = visible_channel(&state, cid, user.id).await?;
+    let (ch, p) = visible_channel(&state, cid, user.id).await?;
     perms::require(
         p,
         perms::ATTACH_FILES | perms::SEND_MESSAGES,
         "upload files here",
     )?;
-    let aid = store(&state, &user, cid, form, state.cfg.storage.max_upload_mb).await?;
+    let (max_mb, normal_mb) = crate::payments::upload_limit_mb(&state, user.id, ch.server_id).await;
+    let aid = store(&state, &user, cid, form, max_mb).await?;
+    // Phoenix Plus files over the normal limit only stay for a few days.
+    sqlx::query("UPDATE attachments SET expires_at = CURRENT_TIMESTAMP(3) + INTERVAL ? DAY WHERE id = ? AND size > ?")
+        .bind(state.cfg.payments.plus_large_file_days.max(1))
+        .bind(aid)
+        .bind(normal_mb * 1024 * 1024)
+        .execute(&state.db)
+        .await?;
     let att = models::load_attachments_by_ids(&state, &[aid])
         .await?
         .pop()
@@ -326,7 +334,12 @@ pub async fn serve(
     );
     h.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
+        // The URL is signed and never changes, so a CDN may keep it.
+        HeaderValue::from_static(if state.cfg.cdn.url.is_empty() {
+            "private, max-age=31536000, immutable"
+        } else {
+            "public, max-age=31536000, immutable"
+        }),
     );
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -367,6 +380,10 @@ pub async fn cleanup_loop(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30 * 60));
     loop {
         tick.tick().await;
+        // In a cluster only one node runs this.
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let stale: Result<Vec<(u64,)>, _> = sqlx::query_as(
             "SELECT id FROM attachments WHERE message_id IS NULL AND created_at < CURRENT_TIMESTAMP(3) - INTERVAL 1 HOUR",
         )
@@ -376,6 +393,18 @@ pub async fn cleanup_loop(state: AppState) {
             let ids: Vec<u64> = rows.into_iter().map(|r| r.0).collect();
             if !ids.is_empty() {
                 tracing::info!("removing {} unused uploads", ids.len());
+                delete_files(&state, &ids).await;
+            }
+        }
+        let expired: Result<Vec<(u64,)>, _> = sqlx::query_as(
+            "SELECT id FROM attachments WHERE expires_at IS NOT NULL AND expires_at < CURRENT_TIMESTAMP(3)",
+        )
+        .fetch_all(&state.db)
+        .await;
+        if let Ok(rows) = expired {
+            let ids: Vec<u64> = rows.into_iter().map(|r| r.0).collect();
+            if !ids.is_empty() {
+                tracing::info!("removing {} expired large uploads", ids.len());
                 delete_files(&state, &ids).await;
             }
         }

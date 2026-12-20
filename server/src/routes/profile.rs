@@ -446,6 +446,8 @@ pub async fn profile(
         "relationship": relationship.map(|r| r.0),
         "member": member,
         "status": state.gateway.status_of(target),
+        "activities": state.gateway.activities_of(target),
+        "connections": crate::connections::public_for(&state, target).await.unwrap_or_default(),
         "is_friend": relationship.is_some_and(|r| r.0 == rel::FRIEND),
     })))
 }

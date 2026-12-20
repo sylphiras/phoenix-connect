@@ -23,6 +23,22 @@ export interface User {
   bot?: boolean;
   /** The instance's official account: announcements from the owner and staff. */
   official?: boolean;
+  /** Phoenix Plus is active. */
+  plus?: boolean;
+  /** Phoenix Shop items being worn. */
+  cosmetics?: Cosmetics | null;
+}
+
+export interface Cosmetic {
+  id: Id;
+  style: string;
+  asset_url: string | null;
+}
+
+export interface Cosmetics {
+  avatar_decoration?: Cosmetic;
+  profile_effect?: Cosmetic;
+  nameplate?: Cosmetic;
 }
 
 export interface Me extends User {
@@ -85,6 +101,8 @@ export interface Profile {
   member: Member | null;
   status: string;
   is_friend: boolean;
+  activities?: import("./native").Activity[];
+  connections?: import("./native").Connection[];
 }
 
 export const ChannelType = { TEXT: 0, DM: 1, VOICE: 2, GROUP_DM: 3, CATEGORY: 4, ANNOUNCEMENT: 5, THREAD_PUBLIC: 11, THREAD_PRIVATE: 12, STAGE: 13, FORUM: 15, MEDIA: 16 } as const;
@@ -186,6 +204,11 @@ export interface Server {
   join_messages?: boolean;
   screening?: Screening | null;
   welcome_screen?: WelcomeScreen | null;
+  /** Flares given to the server and the Flare Level they add up to. */
+  flare_count?: number;
+  flare_level?: number;
+  banner_url?: string | null;
+  vanity_code?: string | null;
 }
 
 export interface Screening {
@@ -429,7 +452,7 @@ export interface Ready {
   servers: Server[];
   dms: Channel[];
   relationships: Relationship[];
-  presences: { user_id: Id; status: string }[];
+  presences: { user_id: Id; status: string; activities?: import("./native").Activity[] }[];
   voice_states: VoiceState[];
   voice_enabled: boolean;
   transcription?: { enabled: boolean; live_captions: boolean };

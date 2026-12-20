@@ -21,7 +21,7 @@ check(true, "first account is the Owner");
 const mod = await reg("mod"); const sup = await reg("sup"); const joe = await reg("joe");
 const O = owner.token;
 let r = await call("GET", "/staff/@me", joe.token); check(r.status === 403, "non-staff blocked");
-r = await call("GET", "/staff/@me", O); check(r.json.permissions.length === 15, "owner has all perms");
+r = await call("GET", "/staff/@me", O); check(r.json.permissions.length === 17, "owner has all perms");
 r = await call("PUT", `/staff/users/${mod.user.id}/rank`, O, { rank: "moderator" }); check(r.status === 400, "rank change needs reason");
 r = await call("PUT", `/staff/users/${mod.user.id}/rank`, O, { rank: "moderator", reason: "hired" }); check(r.json.user?.staff_rank === "moderator" && r.json.badges.some(b => b.id === "moderator"), "make moderator + badge");
 r = await call("PUT", `/staff/users/${sup.user.id}/rank`, O, { rank: "support", reason: "hired" }); check(r.status === 200, "make support");

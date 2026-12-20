@@ -48,6 +48,10 @@ pub enum Perm {
     ViewSystem,
     /// Send DMs as the official account.
     SendOfficial,
+    /// Sales, subscriptions, refunds and payouts (owner and admins).
+    ViewRevenue,
+    /// The Phoenix Shop catalog, giving Plus or Flares, and approving payouts.
+    ManageRevenue,
 }
 
 const ALL_PERMS: &[Perm] = &[
@@ -66,6 +70,8 @@ const ALL_PERMS: &[Perm] = &[
     Perm::ViewAudit,
     Perm::ViewSystem,
     Perm::SendOfficial,
+    Perm::ViewRevenue,
+    Perm::ManageRevenue,
 ];
 
 /// Least privilege, following "Platform staff and admin" in the README.
@@ -111,7 +117,7 @@ pub struct Staff {
 }
 
 impl Staff {
-    fn require(&self, perm: Perm) -> ApiResult<()> {
+    pub(crate) fn require(&self, perm: Perm) -> ApiResult<()> {
         if can(&self.rank, perm) {
             Ok(())
         } else {
@@ -204,7 +210,7 @@ impl FromRequestParts<AppState> for Staff {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn log(
+pub(crate) async fn log(
     state: &AppState,
     staff: &Staff,
     action: &str,
@@ -1490,6 +1496,16 @@ pub async fn system(State(state): State<AppState>, staff: Staff) -> ApiResult<Js
         "registration_open": cfg.registration_open(),
         "database": { "version": db_version, "ping_ms": (db_ms * 10.0).round() / 10.0 },
         "gateway": { "online_users": state.gateway.online_count() },
+        "cluster": {
+            "enabled": state.gateway.clustered(),
+            "node_id": state.gateway.node_id(),
+            "leader": state.gateway.is_leader(),
+            "nodes": state.gateway.cluster_nodes().into_iter()
+                .map(|(id, users)| json!({ "id": id, "connected_users": users }))
+                .collect::<Vec<_>>(),
+            "read_replicas": state.replicas.len(),
+            "cdn_url": cfg.cdn.url,
+        },
         "storage": {
             "files": files,
             "bytes": bytes,
