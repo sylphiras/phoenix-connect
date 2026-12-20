@@ -1,12 +1,12 @@
 //! Phase 6 creator tools: server subscriptions (tiers that come with a role), tip jars, content
 //! drops (scheduled posts with optional early access for subscribers), and the creator dashboard.
 //!
-//! Money goes through the payments layer (see `creator_pay`); Phoenix's 15% cut and the creator's
+//! Money goes through the payments layer (`crate::payments`, which calls back through `creator_hooks`); Phoenix's 15% cut and the creator's
 //! 85% are recorded in the shared seller ledger, and creators cash out through the same payout
 //! flow as app developers.
 
 use crate::auth::AuthUser;
-use crate::creator_pay::{self, Purchase};
+use crate::payments::{self, Checkout, Purchase};
 use crate::error::{ApiError, ApiResult};
 use crate::gateway::Target;
 use crate::models;
@@ -359,7 +359,7 @@ pub async fn subscribe(
     State(state): State<AppState>,
     user: AuthUser,
     Path((server_id, tier_id)): Path<(String, String)>,
-) -> ApiResult<Json<creator_pay::Checkout>> {
+) -> ApiResult<Json<Checkout>> {
     let sid = id(&server_id)?;
     member_perms(&state, sid, user.id).await?;
     let tier = load_tier(&state, sid, id(&tier_id)?).await?;
@@ -376,7 +376,7 @@ pub async fn subscribe(
         return Err(ApiError::bad("You already subscribe here. Cancel first to switch tiers."));
     }
     let server = models::load_server(&state.db, sid).await?.ok_or(ApiError::NotFound("Server"))?;
-    let co = creator_pay::checkout(
+    let co = payments::checkout(
         &state,
         user.id,
         Purchase {
@@ -409,7 +409,19 @@ pub async fn cancel(
     let Some((tier_id,)) = sub else {
         return Err(ApiError::NotFound("Subscription"));
     };
-    creator_pay::cancel_recurring(&state, user.id, "creator_tier", tier_id).await?;
+    // Stop the recurring charge; perks last until the paid period ends.
+    let billing: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM billing_subscriptions WHERE user_id = ? AND kind = 'creator_tier' AND ref_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+    )
+    .bind(user.id)
+    .bind(tier_id)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((bid,)) = billing {
+        if let Some(b) = payments::load_subscription(&state, bid).await? {
+            payments::set_cancel(&state, &b, true).await?;
+        }
+    }
     sqlx::query("UPDATE creator_subscriptions SET status = 'canceled' WHERE server_id = ? AND user_id = ?")
         .bind(sid)
         .bind(user.id)
@@ -430,7 +442,7 @@ pub async fn tip(
     user: AuthUser,
     Path(server_id): Path<String>,
     Json(body): Json<TipBody>,
-) -> ApiResult<Json<creator_pay::Checkout>> {
+) -> ApiResult<Json<Checkout>> {
     let sid = id(&server_id)?;
     member_perms(&state, sid, user.id).await?;
     let (enabled, min, _) = settings(&state, sid).await?;
@@ -454,7 +466,7 @@ pub async fn tip(
         .execute(&state.db)
         .await?;
     let server = models::load_server(&state.db, sid).await?.ok_or(ApiError::NotFound("Server"))?;
-    let co = creator_pay::checkout(
+    let co = payments::checkout(
         &state,
         user.id,
         Purchase {
@@ -527,7 +539,7 @@ pub async fn on_paid(
             .await?;
             set_role(state, sid, buyer_id, role, true).await?;
             let owner = crate::routes::servers::owner_of(state, sid).await?;
-            creator_pay::record_sale(state, payment_id, owner, Some(sid), &format!("Subscription: {name}"), gross_cents).await?;
+            crate::marketplace::record_sale(state, payment_id, owner, Some(sid), None, &format!("Subscription: {name}"), gross_cents).await?;
             state.gateway.dispatch(
                 Target::Users(vec![buyer_id, owner]),
                 "CREATOR_SUBSCRIPTION_UPDATE",
@@ -546,7 +558,7 @@ pub async fn on_paid(
                 .execute(&state.db)
                 .await?;
             let owner = crate::routes::servers::owner_of(state, sid).await?;
-            creator_pay::record_sale(state, payment_id, owner, Some(sid), "Tip", gross_cents).await?;
+            crate::marketplace::record_sale(state, payment_id, owner, Some(sid), None, "Tip", gross_cents).await?;
             state.gateway.dispatch(
                 Target::Users(vec![owner]),
                 "CREATOR_TIP",
@@ -559,7 +571,6 @@ pub async fn on_paid(
 }
 
 /// A subscription stopped (canceled and run out, or payment failed). Called by the payments layer.
-#[allow(dead_code)]
 pub async fn on_subscription_ended(state: &AppState, buyer_id: u64, kind: &str, ref_id: Option<u64>) -> ApiResult<()> {
     if kind != "creator_tier" {
         return Ok(());
@@ -571,6 +582,20 @@ pub async fn on_subscription_ended(state: &AppState, buyer_id: u64, kind: &str, 
         .await?;
     let Some((sid, role)) = t else { return Ok(()) };
     end_subscription(state, sid, buyer_id, role).await
+}
+
+/// A creator purchase was refunded: a subscription ends now, a tip no longer counts.
+pub async fn on_refund(state: &AppState, buyer_id: u64, kind: &str, ref_id: Option<u64>) -> ApiResult<()> {
+    match kind {
+        "creator_tier" => on_subscription_ended(state, buyer_id, kind, ref_id).await,
+        "creator_tip" => {
+            if let Some(tid) = ref_id {
+                sqlx::query("UPDATE creator_tips SET paid = FALSE WHERE id = ?").bind(tid).execute(&state.db).await?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
 }
 
 async fn end_subscription(state: &AppState, sid: u64, user_id: u64, role: Option<u64>) -> ApiResult<()> {

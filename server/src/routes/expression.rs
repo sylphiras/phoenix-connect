@@ -419,9 +419,10 @@ pub async fn create_emoji(
         .bind(sid)
         .fetch_one(&state.db)
         .await?;
-    if count >= MAX_EMOJIS {
+    let max = crate::flares::perks_for(&state, sid).await.emoji.min(MAX_EMOJIS);
+    if count >= max {
         return Err(ApiError::bad(format!(
-            "A server can have up to {MAX_EMOJIS} emoji."
+            "This server can have up to {max} emoji. Flares unlock more (up to {MAX_EMOJIS})."
         )));
     }
     let taken: Option<(u64,)> = sqlx::query_as("SELECT id FROM emojis WHERE server_id = ? AND name = ?")

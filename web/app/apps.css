@@ -1,0 +1,64 @@
+/* Rich presence, connected accounts, the desktop app's game settings, and the game overlay. */
+
+.member-names { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.activity-line { font-size: 12px; color: var(--muted); }
+
+.activity-card h3 { margin: 0 0 8px; }
+.activity-body { display: flex; gap: 12px; align-items: center; }
+.activity-image { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; flex: none; background: var(--bg-3); }
+.activity-image.placeholder { display: grid; place-items: center; color: var(--muted); }
+.activity-image.placeholder svg { width: 28px; height: 28px; }
+.activity-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; font-size: 13px; }
+.activity-text strong { font-size: 14px; }
+.activity-progress { margin-top: 10px; position: relative; height: 4px; border-radius: 2px; background: var(--bg-3); }
+.activity-progress > span { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--text); }
+.activity-progress small { display: block; padding-top: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.activity-progress + .activity-buttons { margin-top: 26px; }
+.activity-buttons { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.activity-buttons button { width: 100%; }
+
+.profile-connections { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.connection-chip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--bg-3); background: none; color: inherit; text-align: left; }
+.connection-chip:hover:not(:disabled) { background: var(--bg-3); }
+.connection-badge { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; flex: none; font-weight: 700; font-size: 13px; color: #fff; background: #555; }
+.connection-github { background: #24292f; }
+.connection-twitch { background: #6441a5; }
+.connection-spotify { background: #1db954; color: #000; }
+.connection-reddit { background: #d93a00; }
+.connection-youtube { background: #c4302b; }
+.connection-steam { background: #1b2838; }
+
+.connection-picker { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.connection-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 8px; background: var(--bg-3); color: inherit; }
+.connection-add span:not(.connection-badge) { flex: 1; text-align: left; }
+.connection-add svg { width: 16px; height: 16px; }
+.connection-row header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.connection-row header > div { flex: 1; min-width: 0; }
+
+.game-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.game-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 140px) auto auto; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; background: var(--bg-3); }
+.game-list li.muted { display: block; background: none; padding: 0; }
+.game-list svg { width: 18px; height: 18px; }
+.inline-icon { width: 18px; height: 18px; vertical-align: -3px; }
+
+/* The in-game overlay: a transparent window over the game. */
+html.overlay, html.overlay body { background: transparent !important; }
+.overlay-root { position: fixed; inset: 0; pointer-events: none; font-size: 14px; color: #fff; }
+.overlay-root.interactive { pointer-events: auto; background: rgba(0, 0, 0, 0.45); }
+.overlay-panel { pointer-events: auto; position: absolute; width: 300px; max-height: 60vh; overflow: auto; padding: 12px; border-radius: 10px; background: rgba(18, 18, 20, 0.88); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+.overlay-root:not(.interactive) .overlay-panel { pointer-events: none; }
+.overlay-voice { top: 16px; left: 16px; }
+.overlay-messages { top: 16px; right: 16px; }
+.overlay-panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #cfcfd6; }
+.overlay-panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.overlay-panel li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.overlay-panel .speaking { box-shadow: 0 0 0 2px #3ba55d; border-radius: 50%; }
+.overlay-panel .msg { flex-direction: column; align-items: flex-start; gap: 0; }
+.overlay-panel .msg small { color: #a2a2ad; }
+.overlay-controls { display: flex; gap: 6px; margin-top: 10px; }
+.overlay-hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(18, 18, 20, 0.88); font-size: 12px; }
+.overlay-root:not(.interactive) .overlay-hint, .overlay-root:not(.interactive) .overlay-controls { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay-root { transition: background 120ms ease; }
+}

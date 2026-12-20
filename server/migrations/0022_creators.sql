@@ -26,7 +26,7 @@ CREATE TABLE creator_tiers (
     active          BOOLEAN         NOT NULL DEFAULT TRUE,
     created_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     KEY ix_tiers_server (server_id),
-    CONSTRAINT fk_tiers_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+    CONSTRAINT fk_creator_tiers_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE creator_subscriptions (
@@ -41,9 +41,9 @@ CREATE TABLE creator_subscriptions (
     ended_at        DATETIME(3)     NULL,
     UNIQUE KEY uq_sub (server_id, user_id),
     KEY ix_subs_tier (tier_id),
-    CONSTRAINT fk_subs_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE,
-    CONSTRAINT fk_subs_tier FOREIGN KEY (tier_id) REFERENCES creator_tiers(id) ON DELETE CASCADE,
-    CONSTRAINT fk_subs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_creator_subs_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE,
+    CONSTRAINT fk_creator_subs_tier FOREIGN KEY (tier_id) REFERENCES creator_tiers(id) ON DELETE CASCADE,
+    CONSTRAINT fk_creator_subs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE creator_tips (
@@ -57,7 +57,7 @@ CREATE TABLE creator_tips (
     paid            BOOLEAN         NOT NULL DEFAULT FALSE,
     created_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     KEY ix_tips_server (server_id, created_at),
-    CONSTRAINT fk_tips_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+    CONSTRAINT fk_creator_tips_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Content drops: scheduled posts, optionally shown early in a subscriber channel.
@@ -80,5 +80,5 @@ CREATE TABLE content_drops (
     created_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     KEY ix_drops_server (server_id),
     KEY ix_drops_due (status, publish_at),
-    CONSTRAINT fk_drops_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+    CONSTRAINT fk_creator_drops_server FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

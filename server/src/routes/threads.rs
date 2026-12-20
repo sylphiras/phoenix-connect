@@ -213,11 +213,9 @@ pub async fn create(
                 "Media posts need at least one image or video.",
             ));
         }
-        if starter_content.chars().count() > state.cfg.limits.message_length {
-            return Err(ApiError::bad(format!(
-                "Messages can be up to {} characters.",
-                state.cfg.limits.message_length
-            )));
+        let max = crate::payments::message_length(&state, user.id).await;
+        if starter_content.chars().count() > max {
+            return Err(ApiError::bad(format!("Messages can be up to {max} characters.")));
         }
         if attachment_ids.len() > 10 {
             return Err(ApiError::bad("Up to 10 files per message."));
@@ -648,6 +646,10 @@ pub async fn archive_loop(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
     loop {
         tick.tick().await;
+        // In a cluster only one node runs this.
+        if !state.gateway.is_leader() {
+            continue;
+        }
         let due: Result<Vec<(u64,)>, _> = sqlx::query_as(
             "SELECT channel_id FROM threads WHERE archived = FALSE \
              AND last_activity_at < (CURRENT_TIMESTAMP(3) - INTERVAL auto_archive_minutes MINUTE) LIMIT 500",

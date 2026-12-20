@@ -453,7 +453,7 @@ pub async fn list(
     let rows = query
         .bind(limit + 1)
         .bind(offset)
-        .fetch_all(&state.db)
+        .fetch_all(state.read_db())
         .await?;
     let has_more = rows.len() > limit as usize;
     let servers: Vec<Value> = rows

@@ -1,5 +1,6 @@
 pub mod attachments;
 pub mod auth;
+pub mod billing;
 pub mod channels;
 pub mod community;
 pub mod events;
@@ -26,6 +27,19 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
     Router::new()
         // Instance and health
         .route("/health", get(misc::health))
+        // Rich presence and connected accounts
+        .route("/applications/detectable", get(crate::activity::detectable))
+        .route("/connections", get(crate::connections::providers))
+        .route("/connections/{kind}/callback", get(crate::connections::callback))
+        .route("/users/@me/connections", get(crate::connections::list))
+        .route(
+            "/users/@me/connections/{kind}/authorize",
+            post(crate::connections::authorize),
+        )
+        .route(
+            "/users/@me/connections/{connection_id}",
+            patch(crate::connections::update).delete(crate::connections::remove),
+        )
         .route("/instance", get(misc::instance))
         .route("/reports", post(misc::create_report))
         // Owner and staff dashboard
@@ -55,6 +69,39 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         )
         .route("/staff/audit", get(staff::audit))
         .route("/staff/system", get(staff::system))
+        // Billing: Phoenix Plus, donations, Flares, the Shop, gifts, and the marketplace
+        .route("/billing", get(billing::overview))
+        .route("/billing/plus", post(billing::subscribe_plus))
+        .route("/billing/plus/gift", post(billing::gift_plus))
+        .route("/billing/donate", post(billing::donate))
+        .route("/billing/subscriptions/{subscription_id}/cancel", post(billing::cancel))
+        .route("/billing/payments/{payment_id}", get(billing::payment))
+        .route("/billing/webhooks/stripe", post(billing::stripe_webhook))
+        .route("/users/@me/flares", get(crate::flares::mine).post(crate::flares::buy))
+        .route("/users/@me/flares/{flare_id}", put(crate::flares::apply))
+        .route("/servers/{server_id}/flares", get(crate::flares::server))
+        .route("/shop", get(crate::shop::catalog))
+        .route("/shop/items/{item_id}/purchase", post(crate::shop::buy))
+        .route("/users/@me/cosmetics", put(crate::shop::equip))
+        .route("/users/@me/gifts", get(crate::shop::my_gifts))
+        .route("/gifts/{code}", get(crate::shop::preview))
+        .route("/gifts/{code}/claim", post(crate::shop::claim))
+        .route("/marketplace", get(crate::marketplace::list))
+        .route("/marketplace/listings", post(crate::marketplace::create))
+        .route("/marketplace/listings/{listing_id}", patch(crate::marketplace::update))
+        .route("/marketplace/listings/{listing_id}/purchase", post(crate::marketplace::purchase))
+        .route("/marketplace/listings/{listing_id}/entitlements", get(crate::marketplace::check))
+        .route("/users/@me/entitlements", get(crate::marketplace::my_entitlements))
+        .route("/users/@me/earnings", get(crate::marketplace::earnings))
+        .route("/users/@me/payout-account", post(crate::marketplace::payout_account))
+        .route("/users/@me/payouts", post(crate::marketplace::request_payout))
+        .route("/staff/revenue", get(billing::staff_revenue))
+        .route("/staff/users/{user_id}/perks", post(billing::staff_grant))
+        .route("/staff/payments/{payment_id}/refund", post(billing::staff_refund))
+        .route("/staff/payouts", get(crate::marketplace::staff_payouts))
+        .route("/staff/payouts/{payout_id}", post(crate::marketplace::staff_decide))
+        .route("/staff/shop/items", get(crate::shop::staff_items).post(crate::shop::staff_create))
+        .route("/staff/shop/items/{item_id}", patch(crate::shop::staff_update))
         // Auth
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))

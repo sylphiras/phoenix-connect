@@ -1,0 +1,16 @@
+:80 {
+	encode zstd gzip
+	handle_path /livekit/* {
+		reverse_proxy voice:7880
+	}
+	@api path /api/* /gateway
+	reverse_proxy @api {
+		# Every "api" container, found through Docker's DNS.
+		dynamic a api 8080 {
+			refresh 10s
+		}
+		lb_policy least_conn
+		health_uri /api/v1/health
+	}
+	reverse_proxy web:3000
+}

@@ -144,7 +144,7 @@ export function ShortcutsModal() {
   const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
   return (
     <Modal title={t("common.usettings.shortcuts_title")} onClose={() => setOpen(false)}>
-      <div className="shortcut-groups">
+      <div className="shortcut-groups" tabIndex={0} role="region" aria-label={t("common.usettings.shortcuts_title")}>
         {KEYBIND_GROUPS.map((g) => (
           <section key={g.group}>
             <h3 className="label-text">{t(`common.usettings.kb_group_${g.group}`)}</h3>

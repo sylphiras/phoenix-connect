@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The built-in server picker page. Pages from your Phoenix server get their own capability at runtime, for that server's address only (see src/instance.rs).",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-native-info",
+    "allow-get-instance",
+    "allow-set-instance",
+    "allow-open-external"
+  ]
+}

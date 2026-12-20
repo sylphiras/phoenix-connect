@@ -1,4 +1,5 @@
 import { channelPrefs, serverPrefs } from "./notify";
+import type { Activity } from "./native";
 import type { Caption, Channel, Me, Member, Message, Nest, Ready, ReadState, Relationship, Role, ScheduledEvent, Server, User, VoiceState } from "./types";
 
 export interface State {
@@ -10,6 +11,8 @@ export interface State {
   nests: Record<string, Nest>;
   relationships: Record<string, Relationship>;
   presences: Record<string, string>;
+  /** What people are doing (rich presence), by user id. Mine too, when this device shares it. */
+  activities: Record<string, Activity[]>;
   messages: Record<string, Message[]>;
   hasMore: Record<string, boolean>;
   members: Record<string, Member[]>;
@@ -37,6 +40,7 @@ export const initialState: State = {
   nests: {},
   relationships: {},
   presences: {},
+  activities: {},
   messages: {},
   hasMore: {},
   members: {},
@@ -228,6 +232,10 @@ function applyDispatch(state: State, t: string, d: any): State {
         nests: Object.fromEntries((r.nests ?? []).map((n) => [n.id, n])),
         relationships: Object.fromEntries(r.relationships.map((x) => [x.id, x])),
         presences: Object.fromEntries(r.presences.map((p) => [p.user_id, p.status])),
+        activities: {
+          ...Object.fromEntries(r.presences.filter((p) => p.activities?.length).map((p) => [p.user_id, p.activities!])),
+          ...(state.activities[r.user.id] ? { [r.user.id]: state.activities[r.user.id] } : {}),
+        },
         instanceName: r.instance.name,
         voice: Object.fromEntries((r.voice_states ?? []).map((v) => [v.user_id, v])),
         voiceEnabled: !!r.voice_enabled,
@@ -442,7 +450,13 @@ function applyDispatch(state: State, t: string, d: any): State {
       return { ...state, voice };
     }
     case "PRESENCE_UPDATE":
-      return { ...state, presences: { ...state.presences, [d.user_id]: d.status } };
+      return {
+        ...state,
+        presences: { ...state.presences, [d.user_id]: d.status },
+        activities: { ...state.activities, [d.user_id]: (d.activities as Activity[] | undefined) ?? [] },
+      };
+    case "MY_ACTIVITIES":
+      return state.me ? { ...state, activities: { ...state.activities, [state.me.id]: d as Activity[] } } : state;
     case "USER_UPDATE":
       return updateUserEverywhere(state, d as User);
     case "USER_SETTINGS_UPDATE":

@@ -20,6 +20,11 @@ impl IdGen {
         }
     }
 
+    /// This node's worker id (0-1023).
+    pub fn worker(&self) -> u64 {
+        self.worker
+    }
+
     pub fn next(&self) -> u64 {
         loop {
             let now = SystemTime::now()

@@ -139,8 +139,15 @@ pub async fn join(
         "can_speak": can_speak,
         "stage": stage,
         "moderator": stage && perms::is_stage_moderator(p),
-        // The same limits for everyone: there is no paid tier.
-        "limits": { "camera": { "width": 1280, "height": 720, "fps": 30 }, "screen": { "width": 1920, "height": 1080, "fps": 60 } },
+        // Video is the same for everyone. Flares raise the server's voice audio quality.
+        "limits": {
+            "camera": { "width": 1280, "height": 720, "fps": 30 },
+            "screen": { "width": 1920, "height": 1080, "fps": 60 },
+            "audio_kbps": match ch.server_id {
+                Some(sid) => crate::flares::perks_for(&state, sid).await.audio_kbps,
+                None => 96,
+            },
+        },
     })))
 }
 

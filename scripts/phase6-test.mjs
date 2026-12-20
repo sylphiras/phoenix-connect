@@ -1,6 +1,6 @@
 // End-to-end check of Phase 6: encrypted-DM plumbing, disappearing messages, Nests, and creator tools.
 // Usage: node scripts/phase6-test.mjs [http://localhost:8080]
-// Subscription and tip checks need the server started with PHOENIX_TEST_PAYMENTS=1 (no real money).
+// Subscription and tip checks need the server started with PHOENIX_PAYMENTS=test (no real money).
 
 const BASE = process.argv[2] ?? process.env.PHOENIX_API ?? "http://localhost:8080";
 const API = `${BASE}/api/v1`;
@@ -87,9 +87,9 @@ await call("PATCH", `/servers/${cserver.id}/creator`, ann.token, { tips_enabled:
 const ov = await call("GET", `/servers/${cserver.id}/creator`, cat.token);
 ok(ov.tiers.length === 1 && ov.tips_enabled, "fans see tiers and the tip jar");
 let co = null;
-try { co = await call("POST", `/servers/${cserver.id}/creator/tiers/${tier.id}/subscribe`, cat.token); } catch (e) { if (!/Payments aren't set up/.test(e.message)) throw e; }
+try { co = await call("POST", `/servers/${cserver.id}/creator/tiers/${tier.id}/subscribe`, cat.token); } catch (e) { if (!/Payments aren.t (set up|turned on)/.test(e.message)) throw e; }
 if (!co) {
-  console.log("- payments are off (start the server with PHOENIX_TEST_PAYMENTS=1 to test buying); skipping the rest");
+  console.log("- payments are off (start the server with PHOENIX_PAYMENTS=test to test buying); skipping the rest");
 } else {
 ok(co.completed, "subscribing completes (test payments)");
 const m = await call("GET", `/servers/${cserver.id}/members`, ann.token);

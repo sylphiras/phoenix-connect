@@ -1,6 +1,7 @@
 "use client";
 
 import { CreatorTab } from "./Creator";
+import { FlaresTab, StoreTab } from "./ServerPerks";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, reasonHeader } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -291,13 +292,13 @@ function AuditRow({ e, name }: { e: AuditEntry; name: (id: string | null) => str
 
 // ---------- Server settings ----------
 
-type Tab = "overview" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans" | "creator";
+type Tab = "overview" | "flares" | "store" | "roles" | "emoji" | "stickers" | "soundboard" | "integrations" | "invites" | "community" | "safety" | "automod" | "audit" | "bans" | "creator";
 
 export function ServerSettings({ server, onClose }: { server: Server; onClose: () => void }) {
   const { t } = useT();
   const p = server.permissions;
   const tabs: Tab[] = [];
-  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview");
+  if (has(p, Perm.MANAGE_SERVER)) tabs.push("overview", "flares", "store");
   if (has(p, Perm.MANAGE_ROLES)) tabs.push("roles");
   if (has(p, Perm.MANAGE_EXPRESSIONS)) tabs.push("emoji", "stickers", "soundboard");
   if (has(p, Perm.MANAGE_WEBHOOKS)) tabs.push("integrations");
@@ -312,12 +313,14 @@ export function ServerSettings({ server, onClose }: { server: Server; onClose: (
         <nav className="tabs" role="tablist">
           {tabs.map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "active" : ""} onClick={() => setTab(x)}>
-              {x === "creator" ? t("creator.tab") : t(`common.settings.tab_${x}`)}
+              {x === "creator" ? t("creator.tab") : x === "flares" ? t("billing.flares.server_title") : x === "store" ? t("billing.store.tab") : t(`common.settings.tab_${x}`)}
             </button>
           ))}
         </nav>
         <div className="settings-pane">
           {tab === "overview" && <OverviewTab server={server} />}
+          {tab === "flares" && <FlaresTab server={server} />}
+          {tab === "store" && <StoreTab server={server} />}
           {tab === "roles" && <RolesTab server={server} />}
           {tab === "emoji" && <EmojiTab server={server} />}
           {tab === "stickers" && <StickersTab server={server} />}
