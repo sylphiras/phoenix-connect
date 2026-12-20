@@ -3,6 +3,7 @@
 
 mod activity;
 mod admin;
+mod antispam;
 mod audit;
 mod auth;
 mod automod;
@@ -19,6 +20,8 @@ mod i18n;
 mod ids;
 mod marketplace;
 mod models;
+mod official;
+mod passkeys;
 mod payments;
 mod perms;
 mod routes;
@@ -233,11 +236,13 @@ async fn serve(cfg: config::Config, db: sqlx::MySqlPool, ids: ids::IdGen) -> any
         gateway: Arc::new(gateway::Gateway::new()),
         secret: Arc::new(secret),
         blocked_hashes: Arc::new(blocked),
+        antispam: Arc::new(antispam::AntiSpam::new()),
     };
     cluster::start(&state).await?;
     tokio::spawn(routes::attachments::cleanup_loop(state.clone()));
     tokio::spawn(routes::threads::archive_loop(state.clone()));
     tokio::spawn(routes::events::events_loop(state.clone()));
+    tokio::spawn(antispam::voice_loop(state.clone()));
     tokio::spawn(connections::spotify_loop(state.clone()));
     tokio::spawn(payments::billing_loop(state.clone()));
     if payments::test_mode(&state) {

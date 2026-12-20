@@ -14,6 +14,7 @@ anyhow = "1"
 base64 = "0.22"
 argon2 = "0.5"
 axum = { version = "0.8", features = ["ws", "macros", "multipart"] }
+ciborium = "0.2"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 futures = "0.3"
@@ -22,13 +23,15 @@ hmac = "0.12"
 imagesize = "0.13"
 infer = "0.16"
 md-5 = "0.10"
+p256 = { version = "0.13", features = ["ecdsa"] }
 rand = "0.8"
 redis = { version = "1.8", default-features = false, features = ["tokio-comp", "aio", "connection-manager", "script"] }
 regex = "1"
+rsa = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "gzip", "brotli", "multipart", "json"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = { version = "0.10", features = ["oid"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "chrono", "migrate", "macros"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }

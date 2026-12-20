@@ -68,6 +68,8 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
             delete(staff::delete_message),
         )
         .route("/staff/audit", get(staff::audit))
+        .route("/staff/official", get(staff::official))
+        .route("/staff/official/messages", post(staff::send_official))
         .route("/staff/system", get(staff::system))
         // Billing: Phoenix Plus, donations, Flares, the Shop, gifts, and the marketplace
         .route("/billing", get(billing::overview))
@@ -109,6 +111,20 @@ pub fn api(upload_limit: usize) -> Router<AppState> {
         .route("/auth/mfa/setup", post(auth::mfa_setup))
         .route("/auth/mfa/enable", post(auth::mfa_enable))
         .route("/auth/mfa/disable", post(auth::mfa_disable))
+        .route("/auth/passkeys/options", post(crate::passkeys::login_options))
+        .route("/auth/passkeys/login", post(crate::passkeys::login))
+        .route(
+            "/users/@me/passkeys",
+            get(crate::passkeys::list).post(crate::passkeys::add),
+        )
+        .route(
+            "/users/@me/passkeys/options",
+            post(crate::passkeys::add_options),
+        )
+        .route(
+            "/users/@me/passkeys/{passkey_id}",
+            delete(crate::passkeys::remove),
+        )
         // Users, friends, DMs
         .route(
             "/users/@me",

@@ -1,5 +1,6 @@
 "use client";
 
+import { BlockButton } from "./Safety";
 import { ProfileExtras } from "./Activity";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
@@ -284,11 +285,14 @@ function ProfileButtons({
     !!server &&
     !self &&
     [Perm.KICK_MEMBERS, Perm.BAN_MEMBERS, Perm.MODERATE_MEMBERS, Perm.MANAGE_ROLES].some((p) => has(server.permissions, p));
-  const rel = data?.relationship;
+  // Live from the gateway, so blocking or friending updates the buttons right away.
+  const rel: number | null | undefined = state.relationships[user.id]?.type ?? (data ? null : undefined);
   return (
     <>
       <div className="profile-actions">
-        {self ? (
+        {user.official ? (
+          <p className="official-notice small">{t("common.official.notice")}</p>
+        ) : self ? (
           <button
             className="primary"
             onClick={() => {
@@ -312,6 +316,7 @@ function ProfileButtons({
               </button>
             )}
             {rel === 3 && <button onClick={addFriend}><UserCheck /> {t("common.profile.accept_request")}</button>}
+            {!user.official && <BlockButton user={user} />}
           </>
         )}
         {onFull && <button onClick={onFull}>{t("common.profile.view_full")}</button>}

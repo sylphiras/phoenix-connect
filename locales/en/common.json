@@ -21,7 +21,9 @@
     "have_account": "Already have an account?",
     "register_link": "Register",
     "login_link": "Log in",
-    "registration_closed": "Sign-up is closed on this server."
+    "registration_closed": "Sign-up is closed on this server.",
+    "or": "or",
+    "passkey": "Sign in with a passkey"
   },
   "nav": {
     "home": "Home",
@@ -1112,5 +1114,37 @@
     "deafen": "Deafen",
     "undeafen": "Undeafen",
     "click_through": "Click-through"
+  },
+  "safety": {
+    "system_name": "Phoenix",
+    "system_tag": "SYSTEM",
+    "only_you": "Only you can see this",
+    "dismiss": "Dismiss",
+    "auto_slowmode": "Things got busy, so slowmode turned on by itself: one message every {seconds} seconds for about {minutes, plural, one {# more minute} other {# more minutes}}.",
+    "block": "Block",
+    "unblock": "Unblock",
+    "block_confirm": "Block {name}? They won't be able to message you, and their messages will be hidden from you.",
+    "blocked_message": "Blocked message",
+    "show": "Show",
+    "you_blocked": "You blocked {name}. Unblock them to send a message."
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "hint": "Sign in with your fingerprint, face, device PIN or a security key instead of your password. Passkeys can't be phished, and they count as two-factor.",
+    "add": "Add a passkey",
+    "add_hint": "Confirm your password, then follow your device's prompt to make the passkey.",
+    "name": "Name",
+    "continue": "Continue",
+    "remove": "Remove",
+    "remove_confirm": "Remove the passkey \"{name}\"? You won't be able to sign in with it anymore.",
+    "added": "Added {date}",
+    "last_used": "Last used {date}",
+    "unsupported": "This browser doesn't support passkeys."
+  },
+  "official": {
+    "tag": "OFFICIAL",
+    "tag_hint": "The official account of this Phoenix server. Only staff can post as it.",
+    "notice": "This is the official account. We will never ask for your password, two-factor codes, or payment details. If someone does, report them.",
+    "cant_reply": "You can't reply to the official account."
   }
 }

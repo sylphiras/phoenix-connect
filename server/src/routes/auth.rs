@@ -34,7 +34,7 @@ fn user_agent(headers: &HeaderMap) -> Option<String> {
         .map(|s| s.chars().take(255).collect())
 }
 
-async fn start_session(state: &AppState, user_id: u64, headers: &HeaderMap) -> ApiResult<String> {
+pub async fn start_session(state: &AppState, user_id: u64, headers: &HeaderMap) -> ApiResult<String> {
     let (token, hash) = new_session_token();
     sqlx::query("INSERT INTO sessions (token_hash, user_id, user_agent) VALUES (?, ?, ?)")
         .bind(hash)
@@ -55,6 +55,11 @@ pub async fn register(
     if !valid_username(&username) {
         return Err(ApiError::bad(
             "Usernames are 2 to 32 characters: lowercase letters, numbers, _ and . only.",
+        ));
+    }
+    if crate::official::reserved_username(&username) {
+        return Err(ApiError::Conflict(
+            "That username is reserved. Try another one.".into(),
         ));
     }
     if !email.contains('@') || email.len() > 255 {

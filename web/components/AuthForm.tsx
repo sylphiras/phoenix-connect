@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { api, ApiError, getToken, setToken } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { Logo } from "./Logo";
+import { KeyRound } from "lucide-react";
+import { passkeyError, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 
 interface Instance {
   name: string;
@@ -60,6 +62,25 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const [canPasskey, setCanPasskey] = useState(false);
+  useEffect(() => setCanPasskey(passkeysSupported()), []);
+  const passkey = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await signInWithPasskey();
+      if (res?.token) {
+        setToken(res.token);
+        router.replace(next);
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : passkeyError(err);
+      if (msg) setError(msg);
     } finally {
       setBusy(false);
     }
@@ -139,6 +160,16 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <button className="primary" type="submit" disabled={busy}>
             {t(mode === "login" ? "common.auth.submit_login" : "common.auth.submit_register")}
           </button>
+        )}
+        {mode === "login" && canPasskey && !mfa && (
+          <>
+            <div className="auth-or" aria-hidden="true">
+              <span>{t("common.auth.or")}</span>
+            </div>
+            <button type="button" className="passkey-button" onClick={passkey} disabled={busy}>
+              <KeyRound aria-hidden="true" /> {t("common.auth.passkey")}
+            </button>
+          </>
         )}
         {!owner && (
           <p className="muted">

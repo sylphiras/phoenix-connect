@@ -215,6 +215,19 @@ pub async fn create(
         if blocked.is_some() {
             return Err(ApiError::forbidden("You can't message this person."));
         }
+        let official: Option<(u64,)> = sqlx::query_as(
+            "SELECT c.user_id FROM channel_recipients c JOIN users u ON u.id = c.user_id \
+             WHERE c.channel_id = ? AND c.user_id <> ? AND u.official LIMIT 1",
+        )
+        .bind(cid)
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await?;
+        if official.is_some() {
+            return Err(ApiError::forbidden(
+                "This is the official account. It only sends announcements and can't receive messages.",
+            ));
+        }
     }
     if ch.slowmode_seconds > 0 && p & perms::MANAGE_MESSAGES == 0 {
         let recent: Option<(u64,)> = sqlx::query_as(
@@ -236,6 +249,8 @@ pub async fn create(
         crate::routes::moderation::check_can_talk(&state, sid, user.id).await?;
     }
     crate::automod::check(&state, &ch, user.id, &content).await?;
+    let can_manage = p & perms::MANAGE_MESSAGES != 0;
+    crate::antispam::check_message(&state, &ch, user.id, can_manage, &content).await?;
     let reply_to = body.reply_to_id.as_deref().map(id).transpose()?;
     let mut reply_author = None;
     if let Some(r) = reply_to {

@@ -7,9 +7,10 @@ import { useRouter } from "next/navigation";
 import { api, ApiError, getToken } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeft, Flag, LayoutDashboard, Menu, ScrollText, Server, ShieldAlert, ShieldCheck, Users, X } from "lucide-react";
+import { Activity, ArrowLeft, BadgeCheck, Flag, LayoutDashboard, Menu, ScrollText, Server, ShieldAlert, ShieldCheck, Users, X } from "lucide-react";
 import { Logo } from "../Logo";
 import { AuditPage } from "./Audit";
+import { OfficialPage } from "./Official";
 import { ReportsPage } from "./Reports";
 import { ServerDetailPage, ServersPage } from "./Servers";
 import { asUser, UserDetailPage, UsersPage } from "./Users";
@@ -48,6 +49,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { tab: "reports", icon: Flag, perms: ["view_reports"] },
       { tab: "users", icon: Users, perms: ["view_users"] },
       { tab: "servers", icon: Server, perms: ["view_servers"] },
+      { tab: "official", icon: BadgeCheck, perms: ["send_official"] },
     ],
   },
   {
@@ -139,6 +141,9 @@ export function StaffDashboard() {
       break;
     case "system":
       page = <SystemPage />;
+      break;
+    case "official":
+      page = <OfficialPage me={me} />;
       break;
     case "revenue":
       page = <RevenuePage me={me} go={go} />;

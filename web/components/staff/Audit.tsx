@@ -24,6 +24,7 @@ const ACTIONS = [
   "report_resolve",
   "report_dismiss",
   "report_reopen",
+  "official_message",
 ];
 
 /** Audit entries as a timeline. Names link to the user or server. */

@@ -16,6 +16,8 @@ pub struct AppState {
     /// Key for signed attachment and media-proxy URLs.
     pub secret: Arc<Vec<u8>>,
     /// Known abuse-material hashes (SHA-256 and MD5) that uploads are checked against.
+    /// Message rate limits, automatic slowmode, and empty-call tracking.
+    pub antispam: Arc<crate::antispam::AntiSpam>,
     pub blocked_hashes: Arc<std::collections::HashSet<Vec<u8>>>,
 }
 

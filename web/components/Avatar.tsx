@@ -1,5 +1,6 @@
 import type { User } from "@/lib/types";
 import { displayName } from "@/lib/types";
+import { Logo } from "./Logo";
 import { AvatarDecoration } from "./Cosmetics";
 
 const COLORS = ["#ff6a00", "#e0457b", "#7c5cff", "#2bb3a3", "#3b82f6", "#d97706"];
@@ -12,13 +13,17 @@ export function Avatar({ user, size = 40, status }: { user: User | null | undefi
       {user?.avatar_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={user.avatar_url} alt="" width={size} height={size} />
+      ) : user?.official ? (
+        <span className="avatar-fallback avatar-official">
+          <Logo size={Math.round(size * 0.62)} />
+        </span>
       ) : (
         <span className="avatar-fallback" style={{ background: color, fontSize: size * 0.42 }}>
           {name.slice(0, 1).toUpperCase()}
         </span>
       )}
       {user?.cosmetics?.avatar_decoration && size >= 24 && <AvatarDecoration deco={user.cosmetics.avatar_decoration} />}
-      {status && <span className={`presence presence-${status}`} />}
+      {status && !user?.official && <span className={`presence presence-${status}`} />}
     </span>
   );
 }

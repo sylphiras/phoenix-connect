@@ -36,6 +36,7 @@ import { ChartBar, CirclePlus, Sticker as StickerIcon, SquareSlash, CornerDownRi
 import { Logo } from "./Logo";
 import { StickerPicker, StickerView } from "./Expressions";
 import { matchCommands, runCommand } from "@/lib/commands";
+import { AutoSlowmodeBanner, BlockedComposer, BlockedMessage, DmBlockButton, EphemeralNotes, OfficialComposer, OfficialTag } from "./Safety";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "😮"];
 const PAGE = 50;
@@ -175,6 +176,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
     requestAnimationFrame(() => el && (el.scrollTop = el.scrollHeight - before));
   };
 
+  const dmOther = channel.type === ChannelType.DM ? channel.recipients?.find((u) => u.id !== state.me?.id) : undefined;
   const typingNames = Object.values(state.typing[channel.id] ?? {}).map((x) => x.username);
   const [dragging, setDragging] = useState(false);
   const [dropped, setDropped] = useState<File[]>([]);
@@ -230,6 +232,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
               <Phone />
             </button>
           )}
+          {dmOther && !dmOther.official && <DmBlockButton user={dmOther} />}
           {server && <MembersToggle />}
           <SearchBox channel={channel} />
         </header>
@@ -265,7 +268,9 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
             <p className="muted">
               {channel.server_id
                 ? t("common.chat.welcome_hint")
-                : t("common.chat.dm_welcome", { name: title })}
+                : dmOther?.official
+                  ? t("common.official.notice")
+                  : t("common.chat.dm_welcome", { name: title })}
             </p>
           </li>
         )}
@@ -305,6 +310,7 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           />
           </Fragment>
         ))}
+        {!embedded && <EphemeralNotes />}
       </ol>
       {error && <p className="error" role="alert">{error}</p>}
       {selecting && (
@@ -316,14 +322,21 @@ export function ChatView({ channel, embedded = false }: { channel: Channel; embe
           <button onClick={() => { setSelecting(false); setSelected(new Set()); }}>{t("common.mod.done_selecting")}</button>
         </div>
       )}
-      <Composer
-        channel={channel}
-        title={title}
-        replyTo={replyTo}
-        clearReply={() => setReplyTo(null)}
-        dropped={dropped}
-        clearDropped={() => setDropped([])}
-      />
+      <AutoSlowmodeBanner channelId={channel.id} />
+      {dmOther?.official ? (
+        <OfficialComposer />
+      ) : dmOther && state.relationships[dmOther.id]?.type === 2 ? (
+        <BlockedComposer user={dmOther} />
+      ) : (
+        <Composer
+          channel={channel}
+          title={title}
+          replyTo={replyTo}
+          clearReply={() => setReplyTo(null)}
+          dropped={dropped}
+          clearDropped={() => setDropped([])}
+        />
+      )}
       {threadFrom && (
         <CreateThreadModal
           channel={channel}
@@ -391,7 +404,9 @@ function MessageRow({
   const [fullPicker, setFullPicker] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const [revealBlocked, setRevealBlocked] = useState(false);
   const { state } = useApp();
+  const blockedAuthor = !mine && !!m.author && state.relationships[m.author.id]?.type === 2;
   const { settings } = useSettings();
   const { openProfile } = useProfile();
   const grouped = !settings.compact && sameGroup(previous, m);
@@ -472,6 +487,14 @@ function MessageRow({
     );
   }
 
+  if (blockedAuthor && !revealBlocked) {
+    return (
+      <li className="message system" id={`msg-${m.id}`}>
+        <BlockedMessage onShow={() => setRevealBlocked(true)} />
+      </li>
+    );
+  }
+
   return (
     // tabIndex lets a tap on touch screens focus the message and show its actions.
     <li
@@ -503,6 +526,7 @@ function MessageRow({
               {member?.nickname || displayName(m.author)}
             </button>
             {isBot && <span className="app-tag" title={t("common.webhooks.tag_hint")}>{t("common.webhooks.tag")}</span>}
+            {m.author?.official && <OfficialTag />}
             {m.author?.badges?.some((b) => b.id === "founder") && <span className="badge-chip" title={t("common.badges.founder")}><Logo size={14} /></span>}
             <time dateTime={m.created_at} className="muted">
               {formatTime(m.created_at)}

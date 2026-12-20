@@ -41,10 +41,13 @@ pub struct User {
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bot: bool,
+    /// The instance's official account (see official.rs).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub official: bool,
 }
 
 pub const USER_COLS: &str =
-    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, \
+    "id, username, display_name, avatar_url, banner_url, bio, pronouns, status_text, staff_rank, created_at, accent_color, official, \
      plus_until, (SELECT JSON_OBJECTAGG(i.kind, JSON_OBJECT('id', CAST(i.id AS CHAR), 'style', i.style, 'asset_url', i.asset_url)) \
      FROM shop_items i WHERE i.id IN (users.avatar_decoration, users.profile_effect, users.nameplate)) AS cosmetics";
 
@@ -706,6 +709,7 @@ pub async fn hydrate_messages(
                 cosmetics: None,
                 badges: Vec::new(),
                 bot: true,
+                official: false,
             });
         }
         if let Some(raw) = &m.sticker_json {

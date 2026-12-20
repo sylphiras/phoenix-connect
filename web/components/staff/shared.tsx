@@ -21,6 +21,7 @@ export type Perm =
   | "remove_content"
   | "view_audit"
   | "view_system"
+  | "send_official"
   | "view_revenue"
   | "manage_revenue";
 
@@ -121,6 +122,7 @@ export type StaffView =
   | { tab: "team" }
   | { tab: "audit" }
   | { tab: "system" }
+  | { tab: "official" }
   | { tab: "revenue" };
 
 export function errText(e: unknown) {

@@ -3,6 +3,7 @@
 import { ServerFlaresModal, ServerShopModal } from "./ServerPerks";
 import { usePayments } from "@/lib/billing";
 import { useEffect, useMemo, useState } from "react";
+import { OfficialCheck } from "./Safety";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { ChannelType, displayName, has, Perm, type Channel, type Server } from "@/lib/types";
@@ -87,6 +88,7 @@ function HomeSidebar() {
                 >
                   <Avatar user={other} size={28} status={other ? state.presences[other.id] ?? "offline" : undefined} />
                   <span className="truncate">{dmName(c, meId)}</span>
+                  {other?.official && <OfficialCheck />}
                   <MentionBadge count={mentionCount(state, c.id)} />
                 </button>
               </li>

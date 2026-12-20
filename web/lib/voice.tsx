@@ -409,6 +409,16 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", bye);
   }, [room]);
 
+  // The server hangs up calls you've been alone in for a while (see antispam.rs on the server).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const ev = (e as CustomEvent<{ t: string; d: { channel_id: string } }>).detail;
+      if (ev?.t === "VOICE_AUTO_DISCONNECT" && ev.d.channel_id === channelId) void leave();
+    };
+    window.addEventListener("phoenix:event", on);
+    return () => window.removeEventListener("phoenix:event", on);
+  }, [channelId, leave]);
+
   const participants: Participant[] = room
     ? [room.localParticipant, ...Array.from(room.remoteParticipants.values())]
     : [];
